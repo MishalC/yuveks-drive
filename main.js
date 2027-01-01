@@ -82,9 +82,9 @@ const [tuk,sky]=await Promise.all([gpu?new GLTFLoader().loadAsync(key+'.glb'):Pr
 sky.colorSpace=T.SRGBColorSpace;sky.mapping=T.EquirectangularReflectionMapping;s.environment=sky;s.environmentIntensity=.58;s.background=sky;s.backgroundRotation.y=2.65
 s.fog=new T.FogExp2(0xc2e5f6,.00415)
 const sun=new T.DirectionalLight(0xffefd5,2.68);s.add(new T.HemisphereLight(0xc3ddff,0xffce90,1.47),sun,sun.target)
-r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,near:1,far:170});sun.shadow.normalBias=.035;sun.shadow.bias=-.00025
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,near:1,far:170});sun.shadow.normalBias=.035;sun.shadow.bias=-.00025
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
-const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2'].map(async name=>{
+const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster'].map(async name=>{
  let img=new Image();img.src=name+'.webp';try{await img.decode();return img}catch{return null}
 }))
 const asphalt=tex(512,512,c=>{
@@ -109,7 +109,45 @@ const facade=tex(512,512,c=>{
  c.fillStyle='#252d3533';c.fillRect(0,0,256,15);c.restore()
  }
 })
-const cube=new T.BoxGeometry(),mat=(map=null)=>new T.MeshLambertMaterial({map}),solid=mat(),road=mat(asphalt),wall=mat(facade),flat=new T.MeshBasicMaterial({side:T.DoubleSide}),groups=new Map(),o=new T.Object3D()
+// Four 3.25 m storeys in one repeating sheet. Keep glass and railings opaque.
+const coastSheet=tex(1024,1024,c=>{
+ const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ const fade=(y,h,...tones)=>{let g=c.createLinearGradient(0,y,0,y+h);tones.forEach((v,i)=>g.addColorStop(i/(tones.length-1),v));return g}
+ rect(0,0,1024,1024,'#fffaf2')
+ if(atlases[3]){c.globalAlpha=.72;c.drawImage(atlases[3],0,0,1024,1024);c.globalAlpha=1}
+ for(let row=0;row<4;row++)for(let j=0;j<4;j++){
+ c.save();c.translate(j*256,row*256)
+ const glass=row===2,shop=row===3,bal=row===1
+ let left=glass?0:shop?9:bal?20:38,top=glass?8:shop?52:37,bottom=shop?256:glass?217:bal?235:177
+ rect(left-4,top-5,264-left*2,bottom-top+11,'#38454a')
+ const sky=fade(top,bottom-top,'#203743','#577a8b','#a4c9d4','#718f98','#2c4147','#1b282b')
+ for(let i=0;i<3;i++){
+ let w=(256-2*left)/3,x=left+i*w
+ rect(x,top,w-3,bottom-top,sky)
+ rect(x,top,w-3,bottom-top,'rgba(8,26,36,'+(shop?.56:((j*7+i*3+row)%5)*.09)+')')
+ if(!glass&&!shop&&(i+j)%3===0)for(let l=0;l<32;l+=4)rect(x+l,top,4,bottom-top,l%8?'#efdfc99c':'#c7baa9a1')
+ rect(x,top,1.5,bottom-top,'#fff9')
+ }
+ rect(0,0,256,68,fade(0,68,'#10192393','#10192300'))
+ if(bal){
+ rect(0,156,256,77,'#32596380')
+ for(let x=0;x<256;x+=32)rect(x,155,3,80,'#32444a')
+ rect(0,152,256,6,'#283a42');rect(0,152,256,2,'#fff')
+ rect(0,231,256,25,'#e9e5da')
+ }else if(shop){
+ rect(0,0,256,50,['#184b53','#184b53','#953f2f','#953f2f'][j])
+ rect(0,50,256,30,fade(50,30,'#10151ee6','#10151e00'))
+ rect(0,245,256,11,'#777a77');rect(87,141,4,28,'#eee')
+ for(let x=22;x<240;x+=83)rect(x,90,32,3,'#ffe7ad')
+ }else if(glass)rect(0,220,256,36,'#415f6a')
+ else{
+ rect(26,186,205,24,fade(186,24,'#1b223c70','#1110'));rect(26,178,205,9,'#fffcf3')
+ if(j===2){rect(141,197,88,52,'#5556');rect(137,193,88,50,'#eeeae0');for(let y=199;y<239;y+=4)rect(144,y,74,2,'#757e80')}
+ }
+ rect(0,0,256,3,'#fff9');c.restore()
+ }
+})
+const cube=new T.BoxGeometry(),mat=(map=null)=>new T.MeshLambertMaterial({map}),solid=mat(),road=mat(asphalt),coastWall=mat(coastSheet),wall=mat(facade),flat=new T.MeshBasicMaterial({side:T.DoubleSide}),groups=new Map(),o=new T.Object3D()
 function box(x,y,z,w,h,d,color,angle=0,m=solid,tilt=0,roll=0,g=cube){
  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(tilt,angle,roll,'YXZ');o.updateMatrix()
  const key=[m.id,g.id].join('/')
@@ -203,20 +241,33 @@ for(let {k,p,levels} of items){
  if(k!='b'||p.length<3)continue
  let [x,z]=p[0],h=levels*3.25,color=new T.Color(pick([0xffefd7,0xfff6e6,0xfffbf4,0xbfd3de,0xeeb492,0xa8caca,0xeedc9a]))
  if(near(x,z).best<-.4)continue
- let b=blocks.all??={v:[],c:[],u:[]}
+ let coast=z>-1800&&z<5200&&abs(x-shore(z))<265
+ let style=Math.abs(Math.round(x*31+z*19))%3
+ if(coast)color.lerp(new T.Color(0xfffcfa),.58)
+ let b=blocks[coast?'front':'all']??={v:[],c:[],u:[],material:coast?coastWall:wall}
  let pts=p.map(([u,v])=>new T.Vector2(u,v))
- function vert(i,y,u,v){b.v.push(pts[i].x,y,pts[i].y);b.u.push(u*.5,v*.5);b.c.push(...color.toArray())}
+ function vert(i,y,u,v){b.v.push(pts[i].x,y,pts[i].y);b.u.push(coast?u*.25:u*.5,coast?v:v*.5);b.c.push(...color.toArray())}
  for(let i=0;i<pts.length;i++){
  let j=(i+1)%pts.length,w=max(1,Math.round(pts[i].distanceTo(pts[j])/3)),t=Math.round(h/3.25)
+ if(coast&&w>1){
+ for(let floor=0;floor<t;floor++){
+ let y=floor*3.25,H=y+3.25,row=floor===0?3:style
+ let low=(3-row)*.25+.003,high=low+.244
+ vert(i,y,0,low);vert(i,H,0,high);vert(j,H,w,high)
+ vert(i,y,0,low);vert(j,H,w,high);vert(j,y,w,low)
+ }
+ continue
+ }
+ if(coast){vert(i,0,.04,.255);vert(i,h,.04,.26);vert(j,h,.05,.26);vert(i,0,.04,.255);vert(j,h,.05,.26);vert(j,0,.05,.255);continue}
  vert(i,0,0,0);vert(i,h,0,t);vert(j,h,w,t);vert(i,0,0,0);vert(j,h,w,t);vert(j,0,w,0)}
  color.multiplyScalar(.7)
  for(let tri of T.ShapeUtils.triangulateShape(pts,[]))for(let i of tri)vert(i,h,0,0)
 }
-wall.vertexColors=true;wall.side=T.DoubleSide
-for(let {v,c,u} of Object.values(blocks)){
+wall.vertexColors=coastWall.vertexColors=true;wall.side=coastWall.side=T.DoubleSide
+for(let {v,c,u,material} of Object.values(blocks)){
  let g=new T.BufferGeometry()
  for(let [name,a,d] of [['position',v,3],['color',c,3],['uv',u,2]])g.setAttribute(name,new T.Float32BufferAttribute(a,d))
- g.computeVertexNormals();let obj=mesh(g,wall,root);obj.custom=true;obj.castShadow=obj.receiveShadow=true
+ g.computeVertexNormals();let obj=mesh(g,material,root);obj.custom=true;obj.castShadow=obj.receiveShadow=true
 }
 for(let {m,g,a} of groups.values()){
  let obj=new T.InstancedMesh(g,m,a.length)
@@ -441,6 +492,10 @@ function storefront(col,n){
  c.fillStyle='#26384b';c.fillRect(X,Y,26,32);c.fillStyle='#7fa2af';c.fillRect(X+2,Y+3,22,19);c.fillStyle='#a3c3cd';c.fillRect(X+2,Y+4,22,7)
  c.fillStyle='#516677';c.fillRect(X+12,Y,2,31);c.fillStyle='#0003';c.fillRect(X-2,Y+32,30,3)
  }
+ if(coastSheet.image)for(let i=0;i<n;i++){
+ let row=i===n-1?3:col.charCodeAt(2)%3
+ c.drawImage(coastSheet.image,0,row*256,1024,256,0,i*48,160,48)
+ }
  sideTextures.set(id,canvas)
  }
  return sideTextures.get(id)
@@ -662,6 +717,7 @@ function loop(now){
  if(now-fpsAt>=1000){
  fps=Math.round(frameCount*1000/(now-fpsAt));let cpu=Math.round(spent/max(1,frameCount));spent=0;frameCount=0;fpsAt=now
  $('#perf').textContent=$('#bench').textContent=fps+' FPS  ·  '+cpu+' ms JS  ·  '+stats.downloads+' map files  ·  '+Math.round(stats.bytes/1000)+' KB'
+ if(gpu&&fps<12&&ratio<=.74)r.shadowMap.enabled=false
  if(fps>0&&fps<31&&ratio>(gpu?.74:.51)){ratio=max(gpu?.7:.5,ratio*.78);resize()}
  }
  frameCount++
