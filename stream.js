@@ -1,0 +1,56 @@
+import RBush from 'rbush'
+import QuickLRU from 'quick-lru'
+import PQueue from 'p-queue'
+import {gunzipSync,strFromU8} from 'fflate'
+const tiles=new QuickLRU({maxSize:6}),queue=new PQueue({concurrency:2}),busy=new Map()
+let atlas,bytes=0,downloads=0
+const ranges=fetch('map/ranges.json').then(r=>r.json())
+const bundles=new QuickLRU({maxSize:3})
+async function readSection(key){
+ let [n,start,length]=(await ranges)[key],url='map/area'+n+'.dat'
+ if(bundles.has(n))return bundles.get(n).subarray(start,start+length)
+ let res=await fetch(url,{headers:{Range:'bytes='+start+'-'+(start+length-1)}})
+ if(!res.ok)throw Error('Map section unavailable')
+ let buf=new Uint8Array(await res.arrayBuffer());bytes+=buf.length;downloads++
+ if(res.status===206)return buf
+ bundles.set(n,buf);return buf.subarray(start,start+length)
+}
+function tile(k){
+ if(tiles.has(k))return tiles.get(k)
+ if(!busy.has(k))busy.set(k,queue.add(async()=>{
+  let data=await readSection(k)
+  let rows=JSON.parse(strFromU8(gunzipSync(data))),tree=new RBush(),items=[]
+  for(let [id,k,p,n='',type,one] of rows){
+   if(k=='r'||k=='t'){
+    let w=n=='Marine Drive'?15:n=='Galle Road'?14:['primary','trunk','motorway'].includes(type)?12:type=='secondary'?10:type=='tertiary'?9:type=='service'?5.2:6.7
+    for(let i=1;i<p.length;i++){
+     let [x,z]=p[i-1],[u,v]=p[i],a=Math.atan2(u-x,v-z),d=Math.hypot(u-x,v-z)
+     if(d>.05)items.push({minX:(x+u)/2,minY:(z+v)/2,id:id+'.'+i,t:{k,x,z,u,v,a,d,w,n,one,id,i}})
+    }
+   }else{
+    let [minX,minY]=p[0]
+    items.push({minX,minY,id,t:{id,k,p,n}})
+   }
+  }
+  for(let it of items){it.maxX=it.minX;it.maxY=it.minY}
+  tree.load(items);tiles.set(k,tree);return tree
+ }).finally(()=>busy.delete(k)))
+ return busy.get(k)
+}
+self.onmessage=async({data:{cx,cz,keep,keys}})=>{
+ try{
+ if(keys)atlas=new Set(keys)
+ let req=[]
+ for(let i=Math.floor((cx-2)*.16);i<=Math.floor((cx+3)*.16);i++)for(let j=Math.floor((cz-2)*.16);j<=Math.floor((cz+3)*.16);j++){let key=i+'_'+j;if(atlas.has(key))req.push(tile(key))}
+ let trees=await Promise.all(req),cells=[]
+ for(let i=cx-2;i<=cx+2;i++)for(let j=cz-2;j<=cz+2;j++){
+ let key=i+':'+j
+ if(keep.includes(key))continue
+ let rows=new Map()
+ for(let tree of trees)for(let it of tree.search({minX:i*160,minY:j*160,maxX:(i+1)*160,maxY:(j+1)*160})){
+ if(Math.floor(it.minX/160)==i&&Math.floor(it.minY/160)==j)rows.set(it.id,it.t)}
+ cells.push({key,i,j,items:[...rows.values()]})
+ }
+ self.postMessage({cx,cz,cells,downloads,bytes})
+ }catch(err){self.postMessage({error:err.message})}
+}
