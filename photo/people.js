@@ -36,7 +36,7 @@ function shape(detail){
   const trunk=(x,y,z)=>{let j=1;while(j<rows.length-1&&rows[j][0]<y)j++;const u=rows[j-1],v=rows[j],t=min(1,max(0,(y-u[0])/(v[0]-u[0]))),a=u[1]+(v[1]-u[1])*t,b=u[2]+(v[2]-u[2])*t,c=u[3]+(v[3]-u[3])*t;return (pow(pow(abs(x)/a,2.3)+pow(abs(z-c)/b,2.3),1/2.3)-1)*b*.95}
   const sleeve=(x,y,z)=>{const ax=.15,ay=1.368,bx=.216,by=1.14,ux=bx-ax,uy=by-ay,t=min(1,max(0,((abs(x)-ax)*ux+(y-ay)*uy)/(ux*ux+uy*uy)));return Math.hypot(abs(x)-ax-ux*t,y-ay-uy*t,(z+.007)*.93)-.047-.01*t}
   const f=(x,y,z)=>{const a=trunk(x,y,z),b=max(sleeve(x,y,z),1.172-y),h=max(.05-abs(a-b),0)/.05;return max(min(a,b)-h*h*.0125,.85-y,y-1.468)}
-  const s=[.06,.032,.0135][detail],lo=[-.3,.79,-.15],size=[.6,.71,.3].map(v=>Math.ceil(v/s)+1),[X,Y]=size,at=(i,j,k)=>i+X*(j+Y*k),F=new Float32Array(X*Y*size[2]),cell=new Map()
+  const s=[.06,.032,.0135][detail],lo=[-.36,.72,-.22],size=[.72,.84,.44].map(v=>Math.ceil(v/s)+1),[X,Y]=size,at=(i,j,k)=>i+X*(j+Y*k),F=new Float32Array(X*Y*size[2]),cell=new Map()
   for(let k=0;k<size[2];k++)for(let j=0;j<Y;j++)for(let i=0;i<X;i++)F[at(i,j,k)]=f(lo[0]+i*s,lo[1]+j*s,lo[2]+k*s)
   for(let k=0;k<size[2]-1;k++)for(let j=0;j<Y-1;j++)for(let i=0;i<X-1;i++){
    let m=0,sx=0,sy=0,sz=0
@@ -64,7 +64,7 @@ function shape(detail){
   loft([[1.24,s*.19,-.006,.04,.044,0],[1.17,s*.208,-.006,.042,.046,0],[1.1,s*.214,-.006,.038,.041,0],[1.03,s*.219,.0,.037,.039,0],[.93,s*.223,.006,.03,.032,0],[.86,s*.225,.01,.0235,.029,0],[.825,s*.226,.013,.022,.037,0],[.77,s*.225,.017,.021,.042,0],[.72,s*.222,.022,.0175,.035,0],[.67,s*.217,.026,.012,.024,0],[.655,s*.215,.027,.004,.01,0]],14,s*2,0)
   loft([[.82,s*.212,.045,.012,.012,0],[.78,s*.203,.062,.0115,.0125,0],[.745,s*.198,.07,.009,.01,0],[.735,s*.197,.072,.003,.004,0]],8,s*2,0)
   // Trouser leg.
-  loft([[.9,s*.078,0,.092,.11,2],[.8,s*.086,0,.086,.1,2],[.66,s*.09,.004,.074,.086,2],[.5,s*.092,.008,.064,.074,2],[.36,s*.093,-.003,.061,.07,2],[.2,s*.094,-.006,.057,.066,2],[.09,s*.094,-.004,.058,.07,2],[.045,s*.094,0,.06,.074,2],[.044,s*.094,0,.045,.056,2]],16,s,1,2.15)
+  loft([[.9,s*.078,0,.08,.094,2],[.8,s*.086,0,.086,.1,2],[.66,s*.09,.004,.074,.086,2],[.5,s*.092,.008,.064,.074,2],[.36,s*.093,-.003,.061,.07,2],[.2,s*.094,-.006,.057,.066,2],[.09,s*.094,-.004,.058,.07,2],[.045,s*.094,0,.06,.074,2],[.044,s*.094,0,.045,.056,2]],16,s,1,2.15)
   // Bare leg under a wrap.
   loft([[.56,s*.08,0,.06,.065,0],[.45,s*.082,.004,.05,.055,0],[.33,s*.084,-.01,.05,.056,0],[.18,s*.086,-.006,.035,.04,0],[.06,s*.088,-.004,.034,.042,0]],12,s,2)
   ball(s*.094,.034,.046,.044,.046,.132,14,10,s,4,0,(x,y,z)=>[x*(z<0?.8:1-.15*max(0,z-.6)),max(y*(z>0?1-.35*z:1),-.74),z])
@@ -91,9 +91,14 @@ void pose(inout vec3 P,inout vec3 N){
  }else if(abs(limb)>3.5){
   // Shirt: the sleeves swing with the arms and the trunk turns a little.
   float w=(abs(limb)-4.)/.98,q=f+(s>0.?3.14159:0.),arm=-.42*k*sin(q)*w*smoothstep(1.43,1.3,P.y),twist=.07*k*sin(f)*smoothstep(1.,1.35,P.y)*(1.-w);
+  // The thighs push the loose hem out in front and behind.
+  float push=k*sin(f)*clamp(P.x*12.,-1.,1.)*(1.-w)*(wrap>.5?.3:1.),low=wrap>1.5?0.:smoothstep(1.04,.86,P.y);
+  P.z+=low*(.006*sign(P.z)+.05*(P.z>0.?max(push,0.)*smoothstep(0.,.06,P.z):min(push,0.)*smoothstep(0.,-.06,P.z)));
+  if(wrap>1.5)P.xz*=1.-.14*smoothstep(1.03,.94,P.y)*(1.-w); // A blouse is tucked in.
   if(wrap>1.5)P.z+=.022*exp(-pow((abs(P.x)-.07)*16.,2.)-pow((P.y-1.25)*14.,2.))*step(0.,P.z);
   P.yz=swing(P.yz-vec2(1.38,0.),arm)+vec2(1.38,0.);N.yz=swing(N.yz,arm);P.xz+=vec2(P.z,-P.x)*twist;
  }else if(limb==3.){
+  if(wrap<1.5)P.xz*=1.-.18*smoothstep(.8,.88,P.y); // A sarong is tied under the shirt.
   float side=clamp(P.x*9.,-1.,1.),a=-.2*k*sin(f)*side*smoothstep(1.,.2,P.y);P.yz=swing(P.yz-vec2(.95,0.),a)+vec2(.95,0.);
  }else{float twist=.07*k*sin(f)*smoothstep(1.,1.35,P.y);P.xz+=vec2(P.z,-P.x)*twist;}
  P.y+=.022*k*abs(cos(f))-.012*k;
@@ -143,7 +148,7 @@ export function createPeople({wear,limit=32}){
    if(cover>.5&&cover<2.5)c*=.78+.34*drape+.08*weave;
    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;')
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   {vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float det=dot(sx,r1)*faceDirection;normal=normalize(abs(det)*normal-sign(det)*(dFdx(fold)*r1+dFdy(fold)*r2));}`)
+   {vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float det=dot(sx,r1)*faceDirection;vec3 lean=(dFdx(fold)*r1+dFdy(fold)*r2)/(abs(det)<1e-12?1e-12:det);normal=normalize(normal-lean*(1.-smoothstep(.8,1.2,length(lean))));}`)
  }
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
  depth.onBeforeCompile=sh=>{sh.vertexShader=joints+sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position,bent=vec3(0.,1.,0.);pose(transformed,bent);')}
