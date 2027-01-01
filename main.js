@@ -1,3 +1,5 @@
+import {fixedClock,rideState,ride,cameraRig} from './motion.js'
+import {createEngine} from './engine.js'
 import {controller} from './pad.js'
 import {drive,powertrain} from './drive.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -48,9 +50,15 @@ let ratio=initialRatio
 function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(ratio);r.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
 const [key,title,,,,top,accel,steering]=choices[sel],origin=atlas.starts[+$('#area').value]
-let x,z,yaw,v,turn,follow,view=0,keys={},paused=false,time=0,ctx,osc,gain,muted=true
-let motor=powertrain()
-function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0}
+let x,z,yaw,v,turn,follow,view=0,keys={},paused=false,time=0,audio,muted=true
+let motor=powertrain(),suspension=rideState(),rig=cameraRig(suspension,view,sel)
+let oldX,oldZ,oldYaw,oldFollow,started=false,tick=0
+const simulation=fixedClock(step)
+function sync(){
+ if(!started||paused||document.hidden)return 0
+ return simulation.advance(performance.now())
+}
+function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0;suspension=rideState();oldX=x;oldZ=z;oldYaw=oldFollow=a;simulation.reset(performance.now())}
 reset()
 const worker=new Worker('stream.js'),cells=new Map()
 let roads=[],rails=[],sprites=[],parks=[],pending=[],active=false,cx,cz,first=true,stats={},readyWorld,rejectWorld,firstWorld=new Promise((a,b)=>{readyWorld=a;rejectWorld=b})
@@ -522,29 +530,50 @@ function hall(x,z,span){
 hall(1473,-1578,60);hall(-1195,-4517,90)
 const distantColor=new T.Color()
 landmarks.children.forEach(p=>p.userData.tint=p.material.color.clone())
-const player=new T.Group();s.add(player)
+const player=new T.Group(),chassis=new T.Group(),axles=new T.Group()
+s.add(player);player.add(chassis,axles)
 tuk.scene.updateMatrixWorld(true)
-let batches=new Map()
+const bodyParts=new Map(),wheelParts=new Map()
+function gather(list,m,g){
+ if(!list.has(m))list.set(m,[])
+ list.get(m).push(g)
+}
 tuk.scene.traverse(obj=>{
  if(!obj.isMesh)return
  let g=obj.geometry.clone().applyMatrix4(obj.matrixWorld)
- if(!batches.has(obj.material))batches.set(obj.material,[])
- batches.get(obj.material).push(g)
+ const m=obj.material
+ // The two Blender car exports share one metallic material between trim and hubs.
+ if(sel<2&&m.name==='91959a'&&g.index){
+  const split=[[],[]],p=g.attributes.position,idx=g.index.array
+  const radius=sel===0?.38:.37*.86
+  for(let j=0;j<idx.length;j+=3){
+   const k=idx[j],z=p.getZ(k),wheelZ=sel===0?1.45:1.515*(z>0?.68:.73)
+   const hub=hypot(abs(z)-wheelZ,p.getY(k)-radius)<radius*.8
+   split[Number(hub)].push(idx[j],idx[j+1],idx[j+2])
+  }
+  for(let i=0;i<2;i++)if(split[i].length)gather(i?wheelParts:bodyParts,m,g.clone().setIndex(split[i]))
+  return
+ }
+ g.computeBoundingBox()
+ const box=g.boundingBox,centre=box.getCenter(new T.Vector3())
+ const wheel=sel<2?['0f0f0f','121315'].includes(m.name):
+  sel===2?box.max.y<.66&&abs(abs(centre.z)-.69)<.24:
+  box.max.y<.54&&abs(abs(centre.z)-1.02)<.09
+ gather(wheel?wheelParts:bodyParts,m,g)
 })
-for(let [material,geos] of batches){
+for(let [parts,group] of [[bodyParts,chassis],[wheelParts,axles]])for(let [material,geos] of parts){
  let g=geos.length>1?mergeGeometries(geos):geos[0]
- if(g)mesh(g,material,player)
- else for(let piece of geos)mesh(piece,material,player)
+ if(g)mesh(g,material,group)
+ else for(let piece of geos)mesh(piece,material,group)
 }
-
 player.traverse(a=>{if(a.isMesh){a.castShadow=true;a.receiveShadow=true}})
-if(sel==3)label('WP  ABJ  0427','#ffc331','#151922',0,.605,1.389,.495,.136,0,player)
+if(sel==3)label('WP  ABJ  0427','#ffc331','#151922',0,.605,1.389,.495,.136,0,chassis)
 const shadowMat=new T.MeshBasicMaterial({transparent:true,opacity:photo?.5:1,depthWrite:false,map:tex(64,64,c=>{let g=c.createRadialGradient(32,32,6,32,32,32);g.addColorStop(0,'#080a16cc');g.addColorStop(1,'#080a1600');c.fillStyle=g;c.fillRect(0,0,64,64)})})
-const body={object:player};if(photo){const b=new T.Box3().setFromObject(player).expandByScalar(.06);body.min=b.min;body.max=b.max}
+const body={object:chassis};if(photo){const b=new T.Box3().setFromObject(player).expandByScalar(.06);body.min=b.min;body.max=b.max}
 function shadow(obj,w,d){let a=mesh(new T.PlaneGeometry(w,d),shadowMat,obj);a.rotation.x=-PI/2;a.position.y=.05}
 shadow(player,sel==2?1.35:3.4,sel<2?6:3.4)
 const fleet=photo&&createTraffic(surf),people=photo&&createPeople(surf),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
-if(photo){s.add(...people.crowds);fleet.dust(player);fleet.shade(player)}
+if(photo){s.add(...people.crowds);fleet.dust(player);fleet.shade(chassis);fleet.shade(axles)}
 const traffic=[],models=[]
 for(let i=0;i<5&&!photo;i++){
  let m=new T.Group()
@@ -711,27 +740,28 @@ function updateCars(dt){
  }
  }}
 function sound(){
- if(!ctx){ctx=new AudioContext();osc=ctx.createOscillator();gain=ctx.createGain();osc.type='triangle';osc.connect(gain).connect(ctx.destination);osc.start()}
- ctx.resume();muted=!muted;$('#wave').setAttribute('d',muted?'M17 10L22 15M22 10L17 15':'M17 9Q20 12 17 15M20 6Q25 12 20 18')
+ if(!audio)audio=createEngine(new AudioContext())
+ muted=!muted;audio.enable(!muted);$('#sound').setAttribute('aria-pressed',String(!muted));$('#wave').setAttribute('d',muted?'M17 10L22 15M22 10L17 15':'M17 9Q20 12 17 15M20 6Q25 12 20 18')
 }
 const dlg=$('dialog')
-function pause(){$('#bench').textContent=sampleCount>2?fps+' FPS · '+frameStats():'Measuring frame time…';pad.stop();paused=true;keys={};if(gain)gain.gain.value=0;dlg.showModal()}
-dlg.onclose=()=>{paused=false;frameCount=0;fpsAt=last=performance.now()}
+function pause(){$('#bench').textContent=sampleCount>2?fps+' FPS · '+frameStats():'Measuring frame time…';pad.stop();paused=true;keys={};audio?.enable(false);dlg.showModal()}
+dlg.onclose=()=>{paused=false;frameCount=0;fpsAt=last=performance.now();simulation.reset(last);if(!muted)audio?.enable(true)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&started)pause()})
 $('#pause').onclick=pause;$('#resume').onclick=()=>dlg.close();$('#reset').onclick=()=>{if(hypot(x-origin[1],z-origin[2])>220){location.reload();return}reset();dlg.close()}
 $('#cam').onclick=()=>{view=(view+1)%3;$('#cam').title=['Chase','Wide chase','Cockpit'][view]};$('#sound').onclick=sound
 onkeydown=e=>{if(paused)return
  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
- keys[e.code]=1;if(e.repeat)return
+ sync();keys[e.code]=1;if(e.repeat)return
  if(e.code=='Escape'||e.code=='KeyP'){e.preventDefault();pause()}
  if(e.code=='KeyF')toggleStats()
  if(e.code=='KeyR')reset()
  if(e.code=='KeyC')$('#cam').click()
  if(e.code=='KeyM')sound()}
-onkeyup=e=>delete keys[e.code]
-onblur=()=>{keys={};if(!paused&&abs(v)>.1)pause()}
+onkeyup=e=>{sync();delete keys[e.code]}
+onblur=()=>{keys={};if(!paused&&started)pause()}
 for(let b of document.querySelectorAll('[data-key]')){
- b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.key]=1}
- b.onlostpointercapture=()=>delete keys[b.dataset.key]
+ b.onpointerdown=e=>{sync();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=1}
+ b.onlostpointercapture=()=>{sync();delete keys[b.dataset.key]}
 }
 
 $('#change').onclick=()=>location.reload()
@@ -772,7 +802,7 @@ if(!gpu){
  }}
 let streetPattern,lawnPattern
 function lite(){
- let c=$('#view').getContext('2d',{alpha:false,desynchronized:true}),W=innerWidth,H=innerHeight,F=H*.86,h=H*.32,cs=cos(follow),sn=sin(follow),eye=[3.4,6,1.9][view],dist=[6.8,10,-.45][view],ox=x+sn*dist,oz=z+cs*dist
+ let c=$('#view').getContext('2d',{alpha:false,desynchronized:true}),W=innerWidth,H=innerHeight,F=H/(2*Math.tan(rig.fov*PI/360)),h=H*(.345+suspension.pitch*.18),cs=cos(follow),sn=sin(follow),eye=rig.height,dist=rig.distance,ox=x+sn*dist,oz=z+cs*dist
  c.setTransform(c.canvas.width/W,0,0,c.canvas.height/H,0,0)
  let skyW=F*PI*2,offset=(((follow/PI/2)%1+1)%1)*skyW
  for(let i=-1;i<=1;i++){
@@ -840,7 +870,7 @@ function lite(){
  }
  let haze=c.createLinearGradient(0,h-55,0,h+75);haze.addColorStop(0,'#e5f7ff00');haze.addColorStop(.42,'#d5efff9a');haze.addColorStop(1,'#ffffff00');rect(0,h-55,W,130,haze)
  if(view!==2&&rear.naturalWidth){
- let height=H*(view?.225:.32),w=height*rear.naturalWidth/rear.naturalHeight;c.save();c.translate(W/2,H*.87);c.rotate(turn*v*(sel===2?.017:.004));c.fillStyle='#10102195';c.beginPath();c.ellipse(0,-height*.028,w*.61,height*.086,0,0,7);c.fill();c.drawImage(rear,-w/2,-height,w,height);c.restore()}
+ let height=H*(view?.225:.32),w=height*rear.naturalWidth/rear.naturalHeight;c.save();c.translate(W/2,H*.87);c.rotate(-suspension.bank);c.fillStyle='#10102195';c.beginPath();c.ellipse(0,-height*.028,w*.61,height*.086,0,0,7);c.fill();c.drawImage(rear,-w/2,-height,w,height);c.restore()}
 
  let touch=matchMedia('(pointer:coarse),(max-width:900px)').matches
  let rad=touch?67:86,Y=H-rad-(touch?125:34),L=30+rad,R=W-L
@@ -936,6 +966,10 @@ function cockpit(){
 
 const pad=controller({pause:()=>paused?dlg.close():pause(),paused:()=>paused,camera:()=>$('#cam').click(),reset})
 function step(dt){
+ oldX=x;oldZ=z;oldYaw=yaw;oldFollow=follow
+ const prev=v
+ time+=dt
+ if(++tick%2===0)updateCars(dt*2)
  let f=keys.KeyW||keys.ArrowUp||pad.gas,b=keys.KeyS||keys.ArrowDown||pad.brake,steer=(keys.KeyA||keys.ArrowLeft||0)-(keys.KeyD||keys.ArrowRight||0)
  let input=drive(motor,dt,v,turn,f,b,steer||pad.steer,keys.Space||pad.hand,top,accel,steering,sel)
  v=input.v;turn=input.turn;yaw+=input.rate*dt
@@ -952,7 +986,9 @@ function step(dt){
  if(abs(dx*cos(ang)-dz*sin(ang))<(sel==2?1.17:1.64)&&abs(dx*sin(ang)+dz*cos(ang))<(isBus(a.slot)?5.7:3.5)){
  if((dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
  }}
- follow+=(yaw-follow)*(1-Math.exp(-dt*(view===2?21:6)))
+ ride(suspension,dt,v,(v-prev)/dt,input.rate,b||keys.Space||pad.hand?0:f,sel)
+ follow+=(yaw-follow)*(1-Math.exp(-dt*(view===2?24:8)))
+ if(audio&&!muted&&tick%4===0)audio.update(sel,v,top,motor,suspension.load,view)
 }
 while(pending.length){
  const deadline=performance.now()+6
@@ -962,7 +998,8 @@ while(pending.length){
 if(photo){look.movers=[player,scenery,...people.shades,...traffic.map(c=>c.m),...parkedModels];await look.warm()}
 let nextCull=0,lastCullYaw=99,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
-let fixed=false
+let fixed=gpu
+if(fixed)quality.textContent="Graphics · Full"
 quality.hidden=!gpu
 function restoreQuality(){
  limited=false;r.shadowMap.enabled=true;if(!photo)s.fog.density=.00415
@@ -975,19 +1012,24 @@ quality.onclick=()=>{
 }
 function loop(now){
  let before=performance.now()
- requestAnimationFrame(loop);pad.read();if(paused)return
+ requestAnimationFrame(loop);if(document.hidden)return
+ const blend=sync();pad.read();if(paused)return
  if(now>last)samples[sampleCount++%samples.length]=now-last
- let dt=min(.25,max(0,(now-last)/1000));last=now;time+=dt;clockSea.value=time
- for(let t=dt;t>0;t-=1/90)step(min(t,1/90))
+ last=now;clockSea.value=time
  pad.feedback(now,abs(v)/top,motor.delay>0,abs(motor.slip)>.09)
  if(abs(v)>1&&!$('#hint').style.opacity)$('#hint').style.opacity=0
- if(ctx){osc.frequency.value=55+abs(v)*10/(1+.31*(motor.gear-1));gain.gain.value=muted?0:.042}
- player.position.set(x,.025,z);player.rotation.set(0,yaw,motor.roll,'YXZ')
-
- pump()
- cityLife();updateCars(dt);cockpit()
- let d=[sel<2?7.4:5.75,10,-.45][view],height=[3.02,5.1,1.75][view]
- cam.position.set(x+d*sin(follow),height,z+d*cos(follow));cam.lookAt(x-8*sin(follow),[.03,-1.2,1.22][view],z-8*cos(follow))
+ const rx=oldX+(x-oldX)*blend,rz=oldZ+(z-oldZ)*blend,heading=oldFollow+(follow-oldFollow)*blend
+ player.position.set(rx,.014,rz);player.rotation.y=oldYaw+(yaw-oldYaw)*blend
+ chassis.rotation.set(suspension.pitch,0,suspension.bank,'YXZ')
+ chassis.position.y=suspension.lift
+ axles.rotation.z=sel===2?suspension.bank:0
+ player.visible=view!==2
+ pump();cityLife();cockpit()
+ rig=cameraRig(suspension,view,sel)
+ if(abs(cam.fov-rig.fov)>.01){cam.fov=rig.fov;cam.updateProjectionMatrix()}
+ cam.position.set(rx+rig.distance*sin(heading),rig.height,rz+rig.distance*cos(heading))
+ cam.lookAt(rx-8*sin(heading),rig.aim,rz-8*cos(heading))
+ cam.rotateZ(suspension.bank*(view===2?.22:.05))
  if(gpu&&(time>=nextCull||abs(lastCullYaw-follow)>.08||lastView!==view)){
   updateVisibility();nextCull=time+.1;lastCullYaw=follow;lastView=view
  }
@@ -1024,5 +1066,8 @@ function loop(now){
  if(photo)look.render(view===2?null:body);else r.render(s,cam)
  if(gpu){renderCalls=r.info.render.calls;triangles=r.info.render.triangles}spent+=performance.now()-before
 }
-fpsAt=last=performance.now();loop(last);$('#load').hidden=true
+// A timer can advance physics between draws. The clock consumes each interval only once.
+fpsAt=last=performance.now();simulation.reset(last);started=true
+setInterval(()=>{if(!paused&&!document.hidden){sync();pad.read()}},1000/60)
+loop(last);$('#load').hidden=true
 }

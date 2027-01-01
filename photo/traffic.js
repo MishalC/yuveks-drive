@@ -66,7 +66,7 @@ export function createTraffic({wear}){
  const fleet={
   // One plain copy casts the shadow for all the parts of the player's vehicle.
   shade(group){
-   const parts=group.children.filter(o=>o.isMesh&&o.castShadow).map(o=>{o.castShadow=false;const g=new T.BufferGeometry();g.setAttribute('position',o.geometry.attributes.position);g.setIndex(o.geometry.index||[...Array(g.attributes.position.count).keys()]);return g.clone().applyMatrix4(o.matrix)})
+   const parts=group.children.filter(o=>o.isMesh&&o.castShadow).map(o=>{o.castShadow=false;const g=new T.BufferGeometry();g.setAttribute('position',o.geometry.attributes.position);g.setIndex(o.geometry.index||[...Array(g.attributes.position.count).keys()]);return g.clone().applyMatrix4(o.matrix)});if(!parts.length)return
    const o=new T.Mesh(mergeGeometries(parts),plain);o.castShadow=true;o.layers.set(1);group.add(o)
   },
   // The same road dust, lighter, on the player's own vehicle.
