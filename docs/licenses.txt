@@ -526,3 +526,25 @@ https://www.openstreetmap.org/copyright
 Signs are game illustrations. Businesses may have moved. No affiliation is implied.
 DualSense USB report layout reference — jsDualsense 1.5.3
 https://github.com/amerca9664/jsDualsense
+
+Colombo photographic textures
+
+arcade.webp and ballast.webp — cropped and rectified details of Bambalapitiya
+by Honeplus. Both adaptations are licensed under CC BY-SA 3.0.
+https://commons.wikimedia.org/wiki/File:Bambalapitiya.jpg
+https://creativecommons.org/licenses/by-sa/3.0/
+
+weathered.webp — cropped, perspective corrected and graded from Marine Drive Colombo,
+Pol van den Scheetek… on Panoramio, CC BY 3.0.
+https://commons.wikimedia.org/wiki/File:Marine_Drive_Colombo_-_panoramio.jpg
+https://creativecommons.org/licenses/by/3.0/
+
+kiosk.webp and glazing.webp — cropped, perspective corrected and colour adjusted
+from Mapillary image 295564462179898, gazaly, Colombo, 29 December 2019.
+Both adaptations are licensed under CC BY-SA 4.0.
+https://commons.wikimedia.org/wiki/File:Mapillary_(295564462179898,_cIq8o9K6cBIlxeHaWXdLLQ)_(gazaly)_2019-12-29_10H17M01S000.jpg
+https://www.mapillary.com/app/?pKey=295564462179898
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The game uses these architectural details illustratively. Locations and heights
+are approximate. The photographers and businesses do not endorse this game.
