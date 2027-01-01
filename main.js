@@ -10,7 +10,12 @@ import {createLook} from './photo/look.js'
 import {createTraffic} from './photo/traffic.js'
 import {createPeople} from './photo/people.js'
 import {createSurfaces} from './photo/surfaces.js'
-import {createStreet,createTrees} from './photo/street.js'
+import {createStreet} from './photo/street.js'
+import {createTrees,createPlants} from './photo/plants.js'
+import {createRoads} from './photo/roads.js'
+import {createBuildings} from './photo/buildings.js'
+import {createGround} from './photo/ground.js'
+import {createFurniture} from './photo/furniture.js'
 // The photo look is the default. Add ?look=old to the address to compare with the earlier one.
 const wantPhoto=new URLSearchParams(location.search).get('look')!=='old'
 const $=s=>document.querySelector(s),{sin,cos,abs,min,max,floor,PI,hypot,atan2}=Math,clamp=T.MathUtils.clamp
@@ -107,6 +112,8 @@ if(photo)$('#shade').style.background='linear-gradient(#0a162433,transparent 18%
 // Matt and sign surfaces. The photo look lights both from the sky, the earlier look keeps its simpler shading.
 const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshLambertMaterial(o),sign=map=>photo?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshBasicMaterial({map})
 const street=photo?createStreet({surf,near}):null
+// Each part of the map has its own file. A hook that returns nothing leaves the earlier drawing in place.
+const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box},city=photo?{roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
 const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster','veranda','tower','glass','weathered','glazing','kiosk','arcade','ballast'].map(async name=>{
  let img=new Image();img.src=name+'.webp';try{await img.decode();return img}catch{return null}
@@ -376,11 +383,11 @@ function build(cell){
  if(!gpu&&near(X,Z).best>4)cell.sprites.push([X,Z,0,min(19,q.levels),pick(['#ffdeae','#d8d6ca','#aad5db','#f7f1e5']),rand()<.24?pick(signs):null])
  }
  if(q.k=='g'||q.k=='w'){
- if(!gpu)continue
+ if(!gpu||city.ground?.area(q,cell))continue
  let g=new T.ShapeGeometry(new T.Shape(q.p.map(([x,z])=>new T.Vector2(x,-z))))
  let obj=mesh(g,q.k=='g'?green:pool,root);obj.custom=true;obj.rotation.x=-PI/2;obj.position.y=-.046
  }
- if(q.k=='t'){
+ if(q.k=='t'&&!city.ground?.rail(q,cell)){
  let {x,z,u,v,a,d}=q
  for(let start=0;start<d;start+=24){
   const len=min(24,d-start),f=start+len*.5
@@ -400,12 +407,13 @@ function build(cell){
  let u=X-2.4*off*cos(a),v=Z+2.4*off*sin(a)
  if(w>=9&&near(u,v).best>4)cell.sprites.push([u,v,0,2+Math.floor(rand()*4),pick(['#ece3ca','#c5d5d4','#e6b783']),pick(signs)])
  }
+ else if(city.plants?.roadside(X,Z,q,cell)){}
  else if(n=='Marine Drive'||n.includes('Galle Face')||rand()<.17)palm(X,Z)
  else if(photo)tree(X,Z,.85+rand()*.5)
  else{box(X,2.6,Z,.39,5.2,.39,0x705441);for(let i=0;i<4;i++)box(X+rand()*3-1.5,5+rand()*3,Z+rand()*3-1.5,2.65,2.54,2.51,pick([0x588444,0x638b42,0x427148]),0,solid,0,0,leaf)}
  if(!gpu||w<9)continue
  let U=X-2*off*cos(a),V=Z+2*off*sin(a)
- if(near(U,V).best<1)continue
+ if(near(U,V).best<1||city.furniture?.roadside(U,V,side,q,cell))continue
  box(U,3.6,V,.105,7.2,.105,0x515961)
  box(U+side*cos(a),7.24,V-side*sin(a),2.1,.13,.13,0x4c5155,a)
  box(U+side*2*cos(a),7.22,V-side*2*sin(a),.83,.19,.38,0xe2e4df,a)
@@ -422,7 +430,7 @@ function build(cell){
  let u=shore(j+5)
  if(Math.floor(u/160)==cell.i||cell.i==cx-2&&u<cell.i*160)box(u-550,-.115,j+5,1100,.16,10.08,0xffffff,0,sea)
  }
-for(let q of items){let {k,x,z,u,v,a,d,w,n}=q;if(k!="r"||street?.ownsRoad(q))continue
+if(!city.roads?.build(cell))for(let q of items){let {k,x,z,u,v,a,d,w,n}=q;if(k!="r"||street?.ownsRoad(q))continue
  let X=(x+u)/2,Z=(z+v)/2,h=w*.001
  box(X,-.09,Z,w+3,.154,d+1,0xc7bdab,a)
  box(X,h,Z,w,.1,d+.75,0xffffff,a,road,0,0,roadGeo)
@@ -432,7 +440,7 @@ for(let q of items){let {k,x,z,u,v,a,d,w,n}=q;if(k!="r"||street?.ownsRoad(q))con
  if(w>=9&&w<14)for(let k=1;k<d;k+=6)mark(0,2,k-d/2,0xffffff)
 }
 const blocks={}
-for(let q of items){
+if(!city.buildings?.build(cell))for(let q of items){
  let {k,p,levels,n:mapped}=q
  if(k!='b'||p.length<3||street?.ownsHouse(q))continue
  let [x,z]=p[0],h=levels*3.25,color=new T.Color(pick([0xffefd7,0xfff6e6,0xfffbf4,0xbfd3de,0xeeb492,0xa8caca,0xeedc9a]))
@@ -673,6 +681,7 @@ function cityLife(){
  let a=t.a+(X===t.x&&Z===t.z?PI:0),[back,out]=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):[6,t.w/2+.5],u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
  let light=phase(a)
  extras.push([u,w,6,light])
+ if(city.furniture?.signal(u,w,a,light,t,part))continue
  part(u,2,w,.12,4,.12,a,0x313740);part(u,3.7,w,.55,1.38,.32,a,0x171e27)
  for(let i=0;i<3;i++)part(u-.18*sin(a),4.12-i*.42,w-.18*cos(a),.32,.32,.06,a,i==light?[0xff2424,0xffb915,0x25ee76][i]:0x394044)
  if(!street?.ownsRoad(t))for(let i=-3;i<=3;i++)part(X-8*sin(a)+i*.86*cos(a),.038,Z-8*cos(a)-i*.86*sin(a),.48,.012,2.5,a,0xe7e0ca)
