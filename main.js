@@ -34,7 +34,7 @@ window.onkeydown=e=>{if(e.target.tagName=='SELECT')return
 async function start(){
 const context=$('#view').getContext('webgl2',{antialias:true,powerPreference:'high-performance'}),gpu=!!context
 const r=gpu?new T.WebGLRenderer({context,canvas:$('#view'),antialias:true,powerPreference:'high-performance'}):{shadowMap:{},setPixelRatio(){},setSize(w,h){$('#view').width=w*ratio;$('#view').height=h*ratio;$('#view').style.width=w+'px';$('#view').style.height=h+'px'},render:lite},s=new T.Scene(),cam=new T.PerspectiveCamera(59,1,.14,3500)
-let ratio=gpu?min(devicePixelRatio,1.35):1
+let ratio=gpu?min(devicePixelRatio,1.35):.75
 function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(ratio);r.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
 const [key,title,,,,top,accel,steering]=choices[sel],origin=atlas.starts[+$('#area').value]
@@ -78,12 +78,35 @@ function near(x,z){
 const rear=new Image();rear.src=key+'Rear.webp'
 const [tuk,sky]=await Promise.all([gpu?new GLTFLoader().loadAsync(key+'.glb'):Promise.resolve({scene:new T.Group()}),new T.TextureLoader().loadAsync('sky.jpg'),firstWorld,rear.decode(),Promise.allSettled([document.fonts.load('32px LocalSI'),document.fonts.load('32px LocalTA')])])
 sky.colorSpace=T.SRGBColorSpace;sky.mapping=T.EquirectangularReflectionMapping;s.environment=sky;s.environmentIntensity=.58;s.background=sky;s.backgroundRotation.y=2.65
-s.fog=new T.FogExp2(0xb6ddee,.00445)
-const sun=new T.DirectionalLight(0xffedcf,2.12);s.add(new T.HemisphereLight(0xe4f5ff,0xddbdac,1.78),sun,sun.target)
+s.fog=new T.FogExp2(0xc2e5f6,.00415)
+const sun=new T.DirectionalLight(0xffefd5,2.68);s.add(new T.HemisphereLight(0xc3ddff,0xffce90,1.47),sun,sun.target)
 r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,near:1,far:170});sun.shadow.normalBias=.035;sun.shadow.bias=-.00025
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
-const asphalt=tex(256,256,c=>{for(let i=0;i<65536;i++){let a=79+rand()*28;c.fillStyle='rgb('+a+','+(a+3)+','+(a+10)+')';c.fillRect(i%256,i>>8,1,1)}})
-const facade=tex(128,128,c=>{c.fillStyle='white';c.fillRect(0,0,128,128);c.fillStyle='#b6babc';c.fillRect(0,0,128,8);c.fillStyle='#384957';c.fillRect(13,23,103,80);c.fillStyle='#7094a8';c.fillRect(17,32,95,67);c.fillStyle='#96b7c4';c.fillRect(18,34,93,28);c.fillStyle='#333f4b';c.fillRect(63,24,4,76);c.fillStyle='#dadfea';c.fillRect(9,101,111,8)})
+const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2'].map(async name=>{
+ let img=new Image();img.src=name+'.webp';try{await img.decode();return img}catch{return null}
+}))
+const asphalt=tex(512,512,c=>{
+ c.fillStyle='#515660';c.fillRect(0,0,512,512)
+ if(atlases[0]){c.globalAlpha=.78;c.drawImage(atlases[0],0,0);c.globalAlpha=1}
+ for(let j of [.12,.36,.64,.88]){
+ let g=c.createLinearGradient(j*512-24,0,j*512+24,0)
+ g.addColorStop(0,'#15191e00');g.addColorStop(.5,'#15191e32');g.addColorStop(1,'#15191e00');c.fillStyle=g;c.fillRect(j*512-24,0,48,512)}
+})
+const grass=tex(512,512,c=>{c.fillStyle='#96a969';c.fillRect(0,0,512,512);if(atlases[2]){c.globalAlpha=.76;c.drawImage(atlases[2],0,0)}})
+grass.repeat.set(110,110)
+const facade=tex(512,512,c=>{
+ c.fillStyle='#faf6ec';c.fillRect(0,0,512,512)
+ if(atlases[1]){c.globalAlpha=.52;c.drawImage(atlases[1],0,0);c.globalAlpha=1}
+ for(let y=0;y<512;y+=256)for(let x=0;x<512;x+=256){
+ c.save();c.translate(x,y)
+ let g=c.createLinearGradient(0,40,0,204);g.addColorStop(0,'#182a3c');g.addColorStop(.3,'#7698b1');g.addColorStop(.75,'#bad8df');g.addColorStop(.77,'#577180');g.addColorStop(1,'#273743')
+ c.fillStyle='#233342';c.fillRect(24,43,208,153);c.fillStyle=g;c.fillRect(29,48,198,142)
+ c.fillStyle='#e4dac988';c.fillRect(x===0?30:175,50,51,138)
+ c.fillStyle='#273342';for(let u of [90,162])c.fillRect(u,48,5,145)
+ c.fillStyle='#18202955';c.fillRect(14,202,225,18);c.fillStyle='white';c.fillRect(10,195,228,9)
+ c.fillStyle='#252d3533';c.fillRect(0,0,256,15);c.restore()
+ }
+})
 const cube=new T.BoxGeometry(),mat=(map=null)=>new T.MeshLambertMaterial({map}),solid=mat(),road=mat(asphalt),wall=mat(facade),flat=new T.MeshBasicMaterial({side:T.DoubleSide}),groups=new Map(),o=new T.Object3D()
 function box(x,y,z,w,h,d,color,angle=0,m=solid,tilt=0,roll=0,g=cube){
  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(tilt,angle,roll,'YXZ');o.updateMatrix()
@@ -96,7 +119,7 @@ function label(text,bg,fg,x,y,z,w,h,angle=0,parent=s){
  let a=mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t}),parent);a.position.set(x,y,z);a.rotation.y=angle;return a
 }
 const roadGeo=cube.clone(),uv=roadGeo.attributes.uv
-for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*3,uv.getY(i)*6)
+for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i),uv.getY(i)*2.5)
 const leaf=new T.SphereGeometry(1,6,4),trunk=new T.CylinderGeometry(.66,1,1,7)
 function palm(x,z){
  const h=6+rand()*5,sl=rand()*.28-.14
@@ -115,7 +138,7 @@ const plates=signs.map((str,i)=>new T.MeshBasicMaterial({map:tex(512,128,c=>{
  c.fillStyle=['#126970','#d84b31','#214878','#147f54'][i%4];c.fillRect(0,0,512,128);c.fillStyle='white';c.textAlign='center';c.font='bold 58px Arial';c.fillText(str,256,58,475);c.font='36px LocalSI, LocalTA, Arial';c.fillText(localNames[i],256,106,475)
 })}))
 const signPlane=new T.PlaneGeometry(),pool=new T.MeshLambertMaterial({color:0x349aaa,side:T.DoubleSide}),green=new T.MeshLambertMaterial({color:0x8eb260,side:T.DoubleSide})
-const ground=mesh(new T.PlaneGeometry(1500,1500),new T.MeshLambertMaterial({color:0xb1b394}));ground.rotation.x=-PI/2;ground.receiveShadow=true
+const ground=mesh(new T.PlaneGeometry(1500,1500),new T.MeshLambertMaterial({color:0xffffff,map:grass}));ground.rotation.x=-PI/2;ground.receiveShadow=true
 function build(cell){
  let {items,root}=cell;cell.sprites=[];seed=1+abs(131*cell.i+7919*cell.j)
  for(let q of items){
@@ -162,7 +185,7 @@ function build(cell){
  if(!gpu){groups.clear();sprites=[...cells.values()].flatMap(a=>a.sprites||[]);return}
  for(let j=cell.j*160;j<(cell.j+1)*160;j+=10){
  let u=shore(j+5)
- if(Math.floor(u/160)==cell.i||cell.i==cx-2&&u<cell.i*160)box(u-550,-.115,j+5,1100,.16,10.08,0x199eb5)
+ if(Math.floor(u/160)==cell.i||cell.i==cx-2&&u<cell.i*160)box(u-550,-.115,j+5,1100,.16,10.08,0x209eb6)
  }
 for(let {k,x,z,u,v,a,d,w,n} of items){if(k!="r")continue
  let X=(x+u)/2,Z=(z+v)/2,h=w*.001
@@ -170,7 +193,7 @@ for(let {k,x,z,u,v,a,d,w,n} of items){if(k!="r")continue
  box(X,h-.05,Z,w,.1,d+.75,0xffffff,a,road,0,0,roadGeo)
  if(w<9)continue
  function mark(offset,len,mid,c,width=.11){box(X+offset*cos(a)+mid*sin(a),h+.009,Z-offset*sin(a)+mid*cos(a),width,.014,len,c,a)}
- for(let j of [-1,1]){mark(j*(w/2-.32),d,0,0xffd454,.16);if(w>=14){mark(j*.13,d,0,0xfff1bf);for(let k=1;k<d-1;k+=7)mark(j*w/4,2.8,k-d/2,0xffffff)}}
+ for(let j of [-1,1]){mark(j*(w/2-.32),d,0,0xeec05a,.16);if(w>=14){mark(j*.13,d,0,0xfff1bf);for(let k=1;k<d-1;k+=7)mark(j*w/4,2.8,k-d/2,0xffffff)}}
  if(w>=9&&w<14)for(let k=1;k<d;k+=6)mark(0,2,k-d/2,0xffffff)
 }
 const blocks={}
@@ -180,7 +203,7 @@ for(let {k,p,levels} of items){
  if(near(x,z).best<-.4)continue
  let b=blocks.all??={v:[],c:[],u:[]}
  let pts=p.map(([u,v])=>new T.Vector2(u,v))
- function vert(i,y,u,v){b.v.push(pts[i].x,y,pts[i].y);b.u.push(u,v);b.c.push(...color.toArray())}
+ function vert(i,y,u,v){b.v.push(pts[i].x,y,pts[i].y);b.u.push(u*.5,v*.5);b.c.push(...color.toArray())}
  for(let i=0;i<pts.length;i++){
  let j=(i+1)%pts.length,w=max(1,Math.round(pts[i].distanceTo(pts[j])/3)),t=Math.round(h/3.25)
  vert(i,0,0,0);vert(i,h,0,t);vert(j,h,w,t);vert(i,0,0,0);vert(j,h,w,t);vert(j,0,w,0)}
@@ -204,7 +227,7 @@ s.add(root)
 function pump(){
  request()
  if(pending.length)build(pending.shift())
- ground.position.set(x,-.09,z)
+ ground.position.set(x,-.09,z);grass.offset.set(x*110/1500,-z*110/1500)
 }
 const landmarks=new T.Group();s.add(landmarks)
 function piece(x,y,z,w,h,d,c,g=cube,angle=0){
@@ -324,7 +347,7 @@ function storefront(col,n){
  if(!sideTextures.has(id)){
  let canvas=document.createElement('canvas');canvas.width=160;canvas.height=48*n
  let c=canvas.getContext('2d')
- c.fillStyle=col;c.fillRect(0,0,160,48*n);c.fillStyle='#1112';c.fillRect(126,0,34,48*n)
+ c.fillStyle=col;c.fillRect(0,0,160,48*n);if(atlases[1]){c.globalAlpha=.32;c.drawImage(atlases[1],0,0,160,48*n);c.globalAlpha=1}c.fillStyle='#1112';c.fillRect(126,0,34,48*n)
  for(let i=0;i<n;i++)for(let j=0;j<4;j++){
  let X=13+32*j,Y=48*i+7
  c.fillStyle='#26384b';c.fillRect(X,Y,26,32);c.fillStyle='#7fa2af';c.fillRect(X+2,Y+3,22,19);c.fillStyle='#a3c3cd';c.fillRect(X+2,Y+4,22,7)
@@ -347,6 +370,7 @@ if(!gpu){
  for(let j=1;j<9;j++){let u=j/10;p.fillRect(reach*u,62*u*u-25*u,2,11*(1-u))}
  p.restore()
  }}
+let streetPattern,lawnPattern
 function lite(){
  let c=$('#view').getContext('2d',{alpha:false,desynchronized:true}),W=innerWidth,H=innerHeight,F=H*.86,h=H*.32,cs=cos(follow),sn=sin(follow),eye=[3.4,6,1.9][view],dist=[6.8,10,1.2][view],ox=x+sn*dist,oz=z+cs*dist
  c.setTransform(c.canvas.width/W,0,0,c.canvas.height/H,0,0)
@@ -356,7 +380,12 @@ function lite(){
  if(hi>lo)c.drawImage(sky.image,(lo-left)/skyW*sky.image.width,sky.image.height*(.5-h*2/skyW),(hi-lo)/skyW*sky.image.width,h*2/skyW*sky.image.height,lo,0,hi-lo+.4,h+1)
  }
  function rect(x,y,w,d,col){c.fillStyle=col;c.fillRect(x,y,w,d)}
- rect(0,h,W,H,'#9fad76')
+ if(!streetPattern){
+ let tile=document.createElement('canvas');tile.width=256;tile.height=128
+ let g=tile.getContext('2d');g.fillStyle='#545b62';g.fillRect(0,0,256,128);g.globalAlpha=.6;g.drawImage(asphalt.image,0,0,256,128)
+ streetPattern=c.createPattern(tile,'repeat')
+ }
+ rect(0,h,W,H,'#99ad70')
  function project(u,v){return [(u-ox)*cs-(v-oz)*sn,(ox-u)*sn+(oz-v)*cs]}
  function poly(points,col){
  let p=points.map(q=>project(...q)),out=[]
@@ -376,7 +405,7 @@ function lite(){
  if(min(t.z,t.v)>z+260||max(t.z,t.v)<z-260||min(t.x,t.u)>x+260||max(t.x,t.u)<x-260)continue
  let A=cos(t.a),B=sin(t.a)
  function stripe(w,o,start,d,col){let pt=(q,j)=>[t.x+A*q+B*j,t.z-B*q+A*j];poly([pt(o-w/2,start),pt(o+w/2,start),pt(o+w/2,start+d),pt(o-w/2,start+d)],col)}
- stripe(t.w+3,0,0,t.d,'#cfbfa5');stripe(t.w,0,-.35,t.d+.7,'#515965')
+ stripe(t.w+3,0,0,t.d,'#cfbfa5');stripe(t.w,0,-.35,t.d+.7,forward<45?streetPattern:'#575d61')
  if(t.w>8)for(let j of [-1,1]){
  stripe(.13,j*(t.w/2-.3),0,t.d,'#ffd259');stripe(.09,j*.12,0,t.d,'#fff4ce')
  if(t.w>12)for(let k=0;k<t.d;k+=7)stripe(.13,j*t.w*.25,k,min(3,t.d-k),'#fff')
@@ -389,7 +418,9 @@ function lite(){
  if(!k){
  c.drawImage(storefront(col,n),-5,-n*3,10,n*3)
  if(name)c.drawImage(plates[signs.indexOf(name)].map.image,-5,-4.4,10,2.15)}
- else if(k==1)c.drawImage(palmSprite,-4.2,-n-2.6,8.4,n+2.6)
+ else if(k==1){
+ c.fillStyle='#15223944';c.beginPath();c.ellipse(2.4,0,3.8,.27,-.045,0,PI*2);c.fill()
+ c.drawImage(palmSprite,-4.2,-n-2.6,8.4,n+2.6)}
  else if(k==3){rect(-8,-282,16,282,'#42a385');rect(-2,-350,4,90,'#c6cccc');c.fillStyle='#e75094';c.beginPath();c.ellipse(0,-237,25,30,0,0,7);c.fill();rect(-24,-248,48,4,'#ffbc7c')}
  else if(k==4){rect(-29,-154,58,154,'#486998');for(let i=0;i<40;i++)rect(-29,-154+3.85*i,58,1,'#92aaba')}
  else if(n<0&&images[name%2].naturalWidth){c.drawImage(images[name%2],-1, -1.65,2,1.65)}

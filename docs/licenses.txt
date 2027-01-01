@@ -482,3 +482,8 @@ License: OFL-1.1
 
 License: GPL-3+
 License-Reference: /usr/share/common-licenses/GPL-3
+
+Sunny street materials, CC0 from Poly Haven. Resized and converted to WebP.
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/concrete_wall_004
+https://polyhaven.com/a/grass_path_2
