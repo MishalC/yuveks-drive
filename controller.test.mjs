@@ -1,0 +1,26 @@
+import {controller} from './pad.js'
+import {drive,powertrain} from './drive.js'
+import assert from 'node:assert/strict'
+const ui={},reports=[],rumble=[]
+let device={opened:false,collections:[{outputReports:[{reportId:2}]}],async open(){this.opened=true},async close(){this.opened=false},async sendReport(id,data){assert.equal(id,2);reports.push(data)}}
+const buttons=Array.from({length:17},()=>({value:0,pressed:false}))
+const game={connected:true,mapping:'standard',buttons,axes:[.02],id:'DualSense',vibrationActuator:{playEffect:(type,e)=>rumble.push([type,e])}}
+globalThis.document={querySelector:k=>ui[k]??={},hasFocus:()=>true}
+globalThis.window={addEventListener(){}}
+Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>[game],hid:{requestDevice:async()=>[device],addEventListener(){}}}})
+let cams=0,stopped=false
+const p=controller({camera:()=>cams++,pause:()=>{p.stop();stopped=!stopped},paused:()=>stopped})
+await ui['#adaptive'].onclick()
+buttons[7].value=.52;buttons[3].pressed=true;p.read();p.read()
+assert.equal(cams,1);assert(Math.abs(p.gas-.5)<1e-8);assert(p.steer===0)
+const accel=g=>drive(powertrain(),1/90,0,0,g,0,0,false,32,5.8,.218,0).v
+assert(Math.abs(accel(p.gas)-accel(1)/2)<1e-8)
+game.axes[0]=-1;buttons[6].value=1;p.read()
+assert.equal(p.steer,1);assert.equal(p.brake,1)
+p.hit(16);p.feedback(250,.8,true,false);await Promise.resolve()
+assert.equal(rumble[0][1].strongMagnitude,1)
+assert.equal(reports[0].length,47);assert.equal(reports[0][10],1);assert.equal(reports[0][21],1)
+buttons[9].pressed=true;p.read();await Promise.resolve()
+assert.equal(reports.at(-1)[10],0);assert.equal(reports.at(-1)[21],0)
+assert.equal(p.gas,0)
+console.log('Simulated pad checks passed')

@@ -16,8 +16,8 @@ export function drive(p,dt,v,turn,f,b,steer,hand,top,accel,steering,sel){
  const target=slide?turn*.52:0
  p.slip+=(target-p.slip)*(1-Math.exp(-dt*(slide?4:grip)))
  if(hand||(!f&&!b))v=Math.sign(v)*Math.max(0,speed-dt*(hand?(slide&&Math.abs(turn)>.2?5:11):.95+.004*v*v))
- else if(b)v=Math.max(-5,v-dt*(v>0?10:3))
- else v=Math.min(top,v+dt*(v<0?10:p.delay?0:accel*(.68+.42*Math.max(0,power))/(1+.12*(p.gear-1))))
+ else if(b)v=Math.max(-5,v-dt*b*(v>0?10:3))
+ else v=Math.min(top,v+dt*f*(v<0?10:p.delay?0:accel*(.68+.42*Math.max(0,power))/(1+.12*(p.gear-1))))
  const rate=(turn*(slide?1.4:1)-.52*p.slip)*v*steering/(1+.165*speed+.006*speed*speed)
  p.roll+=(rate*(sel===2?.38:-.065)-p.roll)*(1-Math.exp(-dt*6))
  return {v,turn,rate}

@@ -511,3 +511,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.SOFTWARE.
 Marine Drive façade plaster, Poly Haven, CC0, resized to WebP
 https://polyhaven.com/a/plastered_wall_02
+
+Marine Drive façade texture crops, CC0 1.0
+tower.webp — Apartment building balconies, Naomi Hutchinson, perspective corrected
+https://commons.wikimedia.org/wiki/File:Apartment_building_balconies_(Unsplash).jpg
+veranda.webp — Pink apartment building facade, Rio de Janeiro, cropped and colour adjusted
+https://commons.wikimedia.org/wiki/File:Pink_apartment_building_facade,_Rio_de_Janeiro.jpg
+glass.webp — ambientCG Facade006, cropped
+https://ambientcg.com/view?id=Facade006
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Business names and approximate positions © OpenStreetMap contributors, ODbL.
+https://www.openstreetmap.org/copyright
+Signs are game illustrations. Businesses may have moved. No affiliation is implied.
+DualSense USB report layout reference — jsDualsense 1.5.3
+https://github.com/amerca9664/jsDualsense

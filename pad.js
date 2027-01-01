@@ -1,0 +1,75 @@
+// Standard Gamepad input. USB trigger output is opt-in and separate from rumble.
+export function controller({pause,camera,reset,paused}){
+ const button=document.querySelector('#adaptive'), status=document.querySelector('#padStatus')
+ let device=null,active=null,last=0,next=0,prevForce='',busy=false,pending=null,impact=0
+ const pad={gas:0,brake:0,steer:0,hand:false,read,feedback,stop,hit:s=>impact=Math.max(impact,Math.min(1,Math.abs(s)/13))}
+ button.hidden=!navigator.hid
+ function clear(){pad.gas=pad.brake=pad.steer=0;pad.hand=false}
+ function stop(){clear();impact=0;prevForce='';active?.vibrationActuator?.reset?.()?.catch(()=>{});output(0,0)}
+ async function output(gas,brake){
+  if(!device?.opened)return
+  // USB output 0x02. Only the two trigger fields are enabled.
+  const data=new Uint8Array(47)
+  data[0]=12
+  if(gas)data.set([1,40,gas],10)
+  if(brake)data.set([1,55,brake],21)
+  pending=data
+  if(busy)return
+  busy=true
+  try{while(pending&&device?.opened){const packet=pending;pending=null;await device.sendReport(2,packet)}}
+  catch{status.textContent='Trigger output unavailable. Disconnect and reconnect the pad.';device=null;button.textContent='Enable USB triggers'}
+  finally{busy=false}
+ }
+ button.onclick=async()=>{
+  if(device){
+   await output(0,0)
+   await device?.close().catch(()=>{})
+   device=null;button.textContent='Enable USB triggers';status.textContent='Adaptive triggers off';return
+  }
+  try{
+   const [d]=await navigator.hid.requestDevice({filters:[{vendorId:0x054c,productId:0x0ce6}]})
+   if(!d)return
+   if(!d.collections.some(c=>c.outputReports?.some(r=>r.reportId===2)))throw Error()
+   await d.open();device=d;prevForce=''
+   button.textContent='Disable USB triggers';status.textContent='USB triggers connected. Resume to feel resistance.'
+  }catch{status.textContent='USB triggers unavailable. Try a wired DualSense in desktop Chrome or Edge.'}
+ }
+ navigator.hid?.addEventListener('disconnect',e=>{if(e.device===device){device=null;button.textContent='Enable USB triggers';status.textContent='USB disconnected'}})
+ window.addEventListener('pagehide',stop)
+ window.addEventListener('blur',stop)
+ document.addEventListener?.('visibilitychange',()=>{if(document.hidden)stop()})
+ function read(){
+  let p
+  try{
+   const list=navigator.getGamepads?.()
+   for(let i=0;i<(list?.length||0);i++)if(list[i]?.connected&&list[i].mapping==='standard'){p=list[i];break}
+  }catch{if(active)stop();active=null;return}
+  if(!p||!document.hasFocus()||document.hidden){if(active)stop();active=null;last=0;return}
+  active=p
+  const down=i=>p.buttons[i]?.pressed,val=i=>Math.max(0,Math.min(1,((p.buttons[i]?.value||0)-.04)/.96))
+  const bits=(down(9)?1:0)|(down(3)?2:0)|(down(2)?4:0),press=bits&~last;last=bits
+  if(press&1){pause();return}
+  if(paused())return
+  if(press&2)camera()
+  if(press&4)reset()
+  const x=p.axes[0]||0
+  pad.steer=-Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-.12)/.88),1.35)
+  pad.gas=val(7);pad.brake=val(6);pad.hand=down(5)||down(0)
+ }
+ function feedback(now,speed,shift,slide){
+  if(!active||now<next)return
+  next=now+95
+  if(device&&/054c|dualsense|wireless controller/i.test(active.id)){
+   const gas=shift?68:18+Math.round(speed*5)*5,brake=38+Math.round(pad.brake*4)*13
+   const code=gas+':'+brake
+   if(prevForce!==code){prevForce=code;output(gas,brake)}
+  }
+  const strength=Math.max(impact,shift?.28:0,slide?.34:0,pad.brake*speed*.24)
+  const a=active.vibrationActuator
+  if(a?.playEffect&&strength>.05){
+   try{a.playEffect('dual-rumble',{duration:impact?155:92,startDelay:0,strongMagnitude:strength,weakMagnitude:Math.min(1,strength*1.3)})?.catch(()=>{})}catch{}
+  }
+  impact=0
+ }
+ return pad
+}
