@@ -1,7 +1,7 @@
 // Boundary walls, railings and gates. The map does not hold them, so they come from rules: only along a plot that has a mapped
 // building, and only where that building stands back from the road. Empty plots stay open.
 // Everything solid is written into the cell's own mesh. Railings are boxes, because their gaps have to show what is behind.
-import {hex,SKIN,MARK,BOX,plane,crate,panel} from './pen.js'
+import {hex,GROUND,SKIN,plane,crate,panel} from './pen.js'
 const {hypot,sin,abs,min,max,floor,round,ceil}=Math
 const PLASTER=0,BLOCK=1,STONE=2,SHEETS=3,TWO=4,BRICK=5,BARS=6
 // What people build, by place. Each number is a weight.
@@ -20,7 +20,7 @@ export function createFences({near,occupied,street,verge,inPark,large,paints,too
   for(let i=0;i<=N;i++){
    const t=-half+i*half*2/N,x=mx+ux*t,z=mz+uz*t;let p=null;const s=((x-R.x)*(R.u-R.x)+(z-R.z)*(R.v-R.z))/(R.d*R.d),k=s>=0&&s<=1?{R,X:R.x+s*(R.u-R.x),Z:R.z+s*(R.v-R.z)}:near(x+f.nx*(f.gap-3),z+f.nz*(f.gap-3)) // on the road's own straight piece no search is needed
    if(k.R&&abs(sin(k.R.a-R.a))<.5){const a=x-k.X,b=z-k.Z,d=hypot(a,b)||1,q=[k.X+a/d*o,k.Z+b/d*o],id=key(round(q[0]/1.7),round(q[1]/1.7)),own=claims.get(id);let n
-    if((own===undefined||own===h)&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&(n=near(q[0],q[1])).best>=verge(n.R?.w??R.w)-.25&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,[close]))){claims.set(id,h);cell.claims.push(id);p=q}}
+    if((own===undefined||own===h)&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&!(abs(t)>f.L/2+1&&occupied(q[0]-f.nx*7,q[1]-f.nz*7,h))&&(n=near(q[0],q[1])).best>=verge(n.R?.w??R.w)-.25&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,[close]))){claims.set(id,h);cell.claims.push(id);p=q}}
    line.push(p)
   }
   // Where the wall ends it turns in towards the house, so it never stands about like a screen.
@@ -55,7 +55,7 @@ export function createFences({near,occupied,street,verge,inPark,large,paints,too
   claims,
   // Walls round one plot: along the road in front, and along a second road where the plot has one.
   around(h,X,Z,cell){
-   h.rails=null;if(h.q.stall||h.kind==='shop'||h.kind==='office'&&h.front.gap<6)return
+   h.rails=null;if(h.q.stall||h.ground===GROUND.shops||h.ground===GROUND.arcade||h.kind==='shop'||h.kind==='office'&&h.front.gap<6)return
    const big=h.size>500,Z_=h.zone,limit=big?Z_==='garden'?62:42:h.kind==='shed'?26:16;if(h.kind==='house'&&rnd()<.1||h.kind==='hut'&&rnd()<.5)return
    const kind=odds(...KINDS[Z_==='garden'&&(big||h.kind==='public')?'grand':Z_==='garden'?'leafy':h.kind==='shed'||h.kind==='hut'?'yard':Z_==='fort'||Z_==='pettah'||big?'town':'home'].map((v,i)=>i&1?v/100:v))
    const look={tall:kind===STONE?1.75:kind===SHEETS?odds(1.9,.5,2.2,.5):kind===BARS?1.75:odds(1.45,.2,1.7,.4,1.95,.4),age:min(255,90+floor(rnd()*150)),metal:pick(paints.gate),open:rnd()<.42,...paints.wall(h,kind)}
