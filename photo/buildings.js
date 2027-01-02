@@ -129,6 +129,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   h.measured=measured
   style(h);return true
  }
+ const salted=(c,k)=>{const v=[c&255,c>>8&255,c>>16&255],l=v[0]*.32+v[1]*.58+v[2]*.1,w=[1.03,1,.93],m=v.map((q,i)=>Math.round(min(255,q+(l*w[i]-q)*k)));return (c&0xff000000|m[2]<<16|m[1]<<8|m[0])>>>0}
  const imul=id=>Math.imul(id|0,2654435761)>>>0
 
  // Turns the kind into wall patterns. front, side and rear describe the faces; roof picks the top.
@@ -158,6 +159,8 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
    if(big){upper=WALL.none;roof='flat';marks&=~(MARK.patch|MARK.ledge|MARK.surround)}
    if(plan===7)h.trim=one(TONE[draw(h,22)<.7?'white':'cream'],draw(h,17));if(kind==='hut'&&draw(h,20)<.3)tint=one(TONE.bare,coat);side=draw(h,21)<(kind==='shop'?Z==='pettah'?.1:.3:kind==='house'?.1:.05)?one(TONE.bare,coat):draw(h,21)<.5&&kind==='shop'?one(TONE.white,coat):null
   }else if(kind==='shed')tint=one(TONE[choose({bare:40,cream:16,white:16,green:8,sky:10,grey:10},coat)],draw(h,13))
+  // Sea air takes the strength out of every paint, and most out of the strongest.
+  if(Z==='coast'&&!glassy){tint=salted(tint,.42);h.trim=salted(h.trim,.34);if(side)side=salted(side,.3)}
   h.plan=plan;h.big=big
   if(h.short>19&&(roof==='clay'||roof==='fibre'&&kind!=='public'))roof='flat'
   if(roof!=='flat'&&h.P.length>4&&h.fill<.55)roof='flat'

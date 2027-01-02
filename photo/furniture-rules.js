@@ -2,7 +2,7 @@
 // A cell is laid out once all its neighbours are loaded, because their roads and buildings decide what fits.
 import {LINES} from './furniture-parts.js'
 const {hypot,sin,cos,abs,min,max,floor,round,atan2,PI}=Math
-const turnOf=a=>abs(atan2(sin(a),cos(a))),FAST=/Expressway|Outer Circular|Elevated|Interchange/,SHORT=24
+const turnOf=a=>abs(atan2(sin(a),cos(a))),FAST=/Expressway|Outer Circular|Elevated|Interchange/,SHORT=24,WOOD=[.42,.33,.245] // many poles by the sea are old timber
 // A steady number from 0 to 1 for three whole numbers.
 export const chance=(a,b,c)=>{let h=Math.imul(a|0,374761393)+Math.imul(b|0,668265263)+Math.imul(c|0,1274126177)|0;h=Math.imul(h^h>>>13,1103515245);h=Math.imul(h^h>>>16,2246822519);return ((h^h>>>13)>>>0)/4294967296}
 const choose=(list,v)=>list[min(list.length-1,floor(v*list.length))]
@@ -94,7 +94,7 @@ export function createRules({near,street,towns,market}){
    const big=main(t),P=polesOf(u).map(dress),plan=big?LINES.main:LINES.lane,wide=t.w>=12&&t.n!=='Marine Drive'
    P.forEach((p,k)=>{
     const c=chance(t.id,t.i,k+11),heavy=big&&chance(t.id,t.i,k+71)<.075&&clear(p.x+sin(p.a),p.z+cos(p.a),.3,.25)&&clear(p.x-sin(p.a),p.z-cos(p.a),.3,.25),lamp=big?!wide:c<.55
-    put(heavy?'transformer':big?(lamp?'mainLamp':'main'):lamp?'laneLamp':'lane',p.x,p.y,p.z,p.turn,{tall:p.tall,tint:grey(chance(t.id,t.i,k+31))});take(p.x,p.z,heavy?1.5:.5)
+    put(heavy?'transformer':big?(lamp?'mainLamp':'main'):lamp?'laneLamp':'lane',p.x,p.y,p.z,p.turn,{tall:p.tall,tint:t.n==='Marine Drive'&&chance(t.id,t.i,k+37)<.55?WOOD.map(v=>v*(.8+.5*chance(t.id,t.i,k+31))):grey(chance(t.id,t.i,k+31))});take(p.x,p.z,heavy?1.5:.5)
     if(!heavy&&chance(t.id,t.i,k+51)<(big?.62:.34))put('clutter',p.x,p.y-(big?0:.45),p.z,p.turn+(c-.5)*.9,{})
     if(k)span(P[k-1],p,plan,t.id+k)
     // A thin line to the nearest house.

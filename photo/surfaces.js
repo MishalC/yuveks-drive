@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {sunDirection,CRISP} from './look.js'
 import {INSIDE} from './facade.js'
-import {asphalt,tarmac,line,paint,worn,paving} from './road-surfaces.js'
+import {asphalt,tarmac,line,paint,worn,paving,dull} from './road-surfaces.js'
 
 const bend=`
 varying vec2 vM;varying vec3 vW;uniform sampler2D pCol,pNor,pWear;
@@ -64,10 +64,10 @@ export async function createSurfaces(r){
    float cover=max(max(max(yellow,centre),dash),zebra)*${worn};
    c=mix(c,mix(${paint.white},${paint.yellow},yellow)*(.8+.2*grain),cover);rough=mix(rough,.75,cover);
   }
-  diffuseColor.rgb=c;`,{attributes:'attribute vec2 lane;varying vec2 vRoad;',pass:'vRoad=lane;',extra:'uniform float crossings[4];',normal:''})
+  diffuseColor.rgb=c;`,{attributes:'attribute vec2 lane;varying vec2 vRoad;',pass:'vRoad=lane;',extra:'uniform float crossings[4];',normal:'',light:dull})
 
  // vM.y is metres from the kerb on the finished block. The sea front lays the same blocks by map position, with no kerb, so no dirt from one.
- const paver=make('brick',paving('vM','.3','(abs(vM.y-4.)<5.?vM.y-.16:9.)'),{normal:''})
+ const paver=make('brick',paving('vM','.3','(abs(vM.y-4.)<5.?vM.y-.16:9.)'),{normal:'',light:dull})
 
  // Tint comes from the vertex colour. wash holds the height of the roof edge, and for the wall under a window how far it is to the
  // two ends of the sill and down from it: that is where the rain runs.
@@ -222,14 +222,14 @@ export async function createSurfaces(r){
  // Window glass over a simple room seen with real parallax. pane holds width, height, a seed and the kind of room.
  const glass=make('',`
   vec3 N=normalize(vN),U=normalize(vec3(N.z,0.,-N.x)),e=normalize(vW-cameraPosition);
-  vec3 d=vec3(dot(e,U),e.y,-dot(e,N)),p=vec3(vM,0.);float seed=vPane.z,shop=vPane.w;
-  vec3 lo=vec3(-.9-seed,shop>.5?-.15:-.95,0.),hi=vec3(vPane.x+.9+fract(seed*7.)*.8,vPane.y+(shop>.5?.5:.45),shop>.5?5.5:2.6+seed*1.6);
+  vec3 d=vec3(dot(e,U),e.y,-dot(e,N)),p=vec3(vM,0.);float seed=vPane.z,trade=vPane.w;
+  vec3 lo=vec3(-.9-seed,trade>.5?-.15:-.95,0.),hi=vec3(vPane.x+.9+fract(seed*7.)*.8,vPane.y+(trade>.5?.5:.45),trade>.5?5.5:2.6+seed*1.6);
   vec3 s=(mix(lo,hi,step(0.,d))-p)/(abs(d)+1e-4)/sign(d+1e-6);float k=min(s.x,min(s.y,s.z));vec3 q=p+d*k;
   vec3 wall=mix(vec3(.5,.45,.36),vec3(.3,.4,.42),step(.6,fract(seed*13.)));vec3 c=wall*.5;
   if(k==s.y)c=d.y<0.?vec3(.16,.11,.075):vec3(.55,.53,.48);else if(k==s.x)c*=.75;
   float deep=q.z/hi.z;c*=mix(.42,.07,pow(deep,.6));
   if(k==s.z){vec2 g=(q.xy-lo.xy)/(hi.xy-lo.xy);c*=.75+.5*step(.25,g.x)*step(g.x,.6)*step(g.y,.45);}
-  if(shop>.5){// Stock behind the glass, and the dark shop past it: see facade.js.
+  if(trade>.5){// Stock behind the glass, and the dark shop past it: see facade.js.
    vec4 h=fract(seed*vec4(3.17,5.71,9.37,13.73)+.13);glow=vec3(0.);vec4 f=shop(vM,vPane.xy,vec3(d.xy,max(d.z,.05)),h,.3,dFdx(vM),dFdy(vM),length(vViewPosition));c=glow*1.3+f.rgb*(.1+.16*smoothstep(vPane.y,vPane.y*.3,vM.y));
    // Half the shops pull a folding grille across.
    if(h.y<.34){vec2 o=vM+d.xy*(.06/max(d.z,.05));float w=fwidth(o.x)+.001,x=o.x/.11,bar=max(max(clamp((.011-abs(fract(x)-.5)*.11)/w+.5,0.,1.),clamp((.008-abs(fract((o.y+o.x)/.24)-.5)*.17)/w+.5,0.,1.)),clamp((.008-abs(fract((o.y-o.x)/.24)-.5)*.17)/w+.5,0.,1.));c=mix(c,vec3(.055,.056,.054),mix(bar,.3,smoothstep(.03,.1,w)));}}
@@ -240,9 +240,9 @@ export async function createSurfaces(r){
    if(side<drawn)c=cloth*(.13+.2*folds)*(.7+.3*vM.y/vPane.y);
   }
   // Dust on the pane, thickest at the foot and along the frame.
-  float edge=min(min(vM.x,vPane.x-vM.x),min(vM.y,vPane.y-vM.y)),grime=clamp(.1+.5*exp(-edge*9.)+.5*shop*exp(-vM.y*3.),0.,1.)*texture2D(pWear,vW.xy*.4+vW.z*.3).g;
+  float edge=min(min(vM.x,vPane.x-vM.x),min(vM.y,vPane.y-vM.y)),grime=clamp(.1+.5*exp(-edge*9.)+.5*trade*exp(-vM.y*3.),0.,1.)*texture2D(pWear,vW.xy*.4+vW.z*.3).g;
   glow=c*(1.-.55*grime);diffuseColor.rgb=mix(vec3(.02),vec3(.2,.185,.16),grime*.6);rough=.05+.3*grime;
-  tilt=(texture2D(pWear,vW.xy*.19+vW.z*.11+seed).gb-.5)*.035;`,
+  tilt=(vec2(texture2D(pWear,vW.xy*.19+vW.z*.11+seed).g,grime)-vec2(.5,.1))*.03;`,
   {attributes:'attribute vec4 pane;varying vec4 vPane;varying vec3 vN;',pass:'vPane=pane;vN=normal;',extra:'vec3 glow;uniform sampler2D pGoods;'+INSIDE,uniforms:{pGoods:goods},light:'totalEmissiveRadiance+=glow;',options:{metalness:.32,color:0x9fb0b4}})
  // The room shows through the glass, so the reflection keeps a pane-like strength at straight angles.
  glass.customProgramCacheKey=()=>'photo-glass'
