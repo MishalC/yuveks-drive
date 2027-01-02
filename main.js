@@ -712,18 +712,25 @@ function cityLife(){
  scenery.count=count;scenery.instanceMatrix.needsUpdate=true;if(scenery.instanceColor)scenery.instanceColor.needsUpdate=true
 }
 
+// Is this vehicle in the line from the player back to a camera that is `far` metres behind?
+function between(m,bus,far,room){
+ let u=x-m.position.x,w=z-m.position.z,a=m.rotation.y,lo=0,hi=1
+ for(let [p,d,h] of [[u*cos(a)-w*sin(a),far*sin(follow-a),(bus?1.2:.95)+room],[u*sin(a)+w*cos(a),far*cos(follow-a),(bus?5.8:2.3)+room]]){let i=(-h-p)/d,j=(h-p)/d;lo=max(lo,min(i,j));hi=min(hi,max(i,j))}
+ return lo<=hi
+}
 function updateCars(dt){
  for(let car of traffic){
  let {m,slot}=car
  if(!car.t||hypot(m.position.x-x,m.position.z-z)>220){
- if(time<(car.retry||0))continue;car.retry=time+.5;let pool=roads.filter(t=>t.w>=9&&t.d>10&&hypot(x-t.x,z-t.z)>27&&hypot(x-t.x,z-t.z)<185)
+ if(time<(car.retry||0))continue;car.retry=time+.5;let pool=roads.filter(t=>t.w>=9&&t.d>10&&hypot(x-(t.x+t.u)/2,z-(t.z+t.v)/2)>27&&hypot(x-t.x,z-t.z)<185)
  let t=pick(pool)
  if(!t||traffic.some(q=>q.t===t))continue
  car.t=t;car.dir=t.one=='yes'?1:pick([1,-1]);car.f=t.d*.5
  }
  let {t,dir}=car
  let red=signals.some(l=>l.list.includes(t)&&(dir>0?l.X===t.u&&l.Z===t.v:l.X===t.x&&l.Z===t.z)&&phase(t.a)!==2&&(dir>0?t.d-car.f:car.f)<min(t.d*.65,isBus(slot)?16:11))
- if(!red&&(hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)||!m.visible||(m.position.x-x)*sin(t.a)*dir+(m.position.z-z)*cos(t.a)*dir>0))car.f+=dir*dt*(isBus(slot)?7:10)
+ let past=(m.position.x-x)*sin(t.a)*dir+(m.position.z-z)*cos(t.a)*dir>0
+ if(!red&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(isBus(slot)?7:10)
  if(car.f>t.d||car.f<0){
  let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
  for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
@@ -1037,6 +1044,9 @@ function loop(now){
  rig=cameraRig(suspension,view,sel)
  if(abs(cam.fov-rig.fov)>.01){cam.fov=rig.fov;cam.updateProjectionMatrix()}
  cam.position.set(rx+rig.distance*sin(heading),rig.height,rz+rig.distance*cos(heading))
+ // Traffic waits behind the camera. Anything that still ends up between it and the player starts again elsewhere.
+ for(let c of traffic)if(c.m.visible&&between(c.m,isBus(c.slot),rig.distance,.3)){c.m.visible=false;c.t=null}
+ for(let m of parkedModels)if(m.visible&&between(m,false,rig.distance,.3))m.visible=false
  cam.lookAt(rx-8*sin(heading),rig.aim,rz-8*cos(heading))
  cam.rotateZ(suspension.bank*(view===2?.22:.05))
  if(gpu&&(time>=nextCull||abs(lastCullYaw-follow)>.08||lastView!==view)){
