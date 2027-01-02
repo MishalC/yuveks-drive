@@ -581,7 +581,7 @@ const shadowMat=new T.MeshBasicMaterial({transparent:true,opacity:photo?.5:1,dep
 const body={object:chassis};if(photo){const b=new T.Box3().setFromObject(player).expandByScalar(.06);body.min=b.min;body.max=b.max}
 function shadow(obj,w,d){let a=mesh(new T.PlaneGeometry(w,d),shadowMat,obj);a.rotation.x=-PI/2;a.position.y=.05}
 shadow(player,sel==2?1.35:3.4,sel<2?6:3.4)
-const fleet=photo&&createTraffic(surf),people=photo&&createPeople(surf),places=photo&&createPlaces({near,starts:atlas.starts}),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
+const fleet=photo&&createTraffic(surf),people=photo&&await createPeople(surf),places=photo&&createPlaces({near,starts:atlas.starts}),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
 if(photo){s.add(...people.crowds);fleet.dust(player);fleet.shade(chassis);fleet.shade(axles)}
 const traffic=[],models=[]
 for(let i=0;i<5&&!photo;i++){
@@ -662,7 +662,7 @@ function cityLife(){
   else m.children[1].visible=hypot(spot.X-x,spot.Z-z)<70
  }
  if(!gpu)for(const {X,Z,t} of parked)extras.push([X,Z,2,-1,'#777',t.i])
- if(photo){people.begin(cam);for(const p of places.move(min(.1,max(0,time-walked)),{cars:movingCars,red:t=>phase(t.a)!==2,height:rise}))people.add(p.x,p.y+.005,p.z,p.a,p.key,p.step,p.pace);people.end();walked=time}
+ if(photo){people.begin(cam);for(const p of places.move(min(.1,max(0,time-walked)),{cars:movingCars,red:t=>phase(t.a)!==2,height:rise}))people.add(p);people.end();walked=time}
  for(let {t,n,q} of actors){
  if(hypot(t.x-x,t.z-z)>budgets.props+t.d)continue
  let a=t.a,d=3+(t.d-6)*(.5+.5*sin(time*2.55/(t.d-6)+t.id+n)),X=t.x+d*sin(a)+n*q*cos(a),Z=t.z+d*cos(a)-n*q*sin(a)

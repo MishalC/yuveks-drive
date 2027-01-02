@@ -58,9 +58,9 @@ export function createPlaces({near,starts=[]}){
     else{
      // Standing people keep back from the kerb where there is room.
      const back=k=>{const X=f[0]+n*k*cos(t.a),Z=f[1]-n*k*sin(t.a);return near(X,Z).best>=CLEAR&&!housed(X,Z)?[X,Z]:null},[x,z]=back(1.15)||back(.55)||f,face=t.a-n*PI/2 // towards the road
-     if(what<.82&&lively){const turn=part(own,5)*PI,three=part(own,6)<.3;for(let i=0;i<(three?3:2);i++){const a=turn+i*PI*2/(three?3:2),r=three?.52:.4,X=x+r*sin(a),Z=z+r*cos(a);if(near(X,Z).best>.45)all.push({key:hash(own+'t'+i),mode:'talk',turn:i,x:X,z:Z,a:a+PI,group:own})}}
+     if(what<.82&&lively){const turn=part(own,5)*PI,three=part(own,6)<.3;for(let i=0;i<(three?3:2);i++){const a=turn+i*PI*2/(three?3:2),r=three?.54:.45,X=x+r*sin(a),Z=z+r*cos(a);if(near(X,Z).best>.45)all.push({key:hash(own+'t'+i),mode:'talk',turn:i,x:X,z:Z,a:a+PI,group:own})}}
      else if(what<.9&&t.w>=10){const people=2+floor(part(own,7)*2.99);for(let i=0;i<people;i++){const X=f[0]+(i-1)*.78*sin(t.a)+n*.25*part(own,20+i)*cos(t.a),Z=f[1]+(i-1)*.78*cos(t.a)-n*.25*part(own,20+i)*sin(t.a);if(near(X,Z).best>=CLEAR-.15&&!housed(X,Z))all.push({key:hash(own+'w'+i),mode:'wait',x:X,z:Z,a:face+(part(own,30+i)-.5)*1.2-.45,group:own})}}
-     else if(what<.95)all.push({key:own,mode:'sit',x,z,a:face,group:own})
+     else if(what<.95){all.push({key:own,mode:'sit',x,z,a:face,group:own,wall:true});const X=x+.6*cos(face),Z=z-.6*sin(face);if(part(own,9)<.5&&near(X,Z).best>.6&&!housed(X,Z))all.push({key:hash(own+'s'),mode:'sit',x:X,z:Z,a:face,group:own})}
      else all.push({key:own,mode:'stand',x,z,a:face+(part(own,8)-.5)*1.6,group:own})
     }
    }
