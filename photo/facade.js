@@ -221,7 +221,7 @@ const wallBody=`
    }else{
     if(sort==0||sort==4){float post=step(x,.17);tilt.x+=(smoothstep(.13,.16,x)*smoothstep(.2,.16,x))*.7*sign(fract(wx/vSpan.z+.5)-.5);if(sort==4)c=mix(c,c*vec3(.34,.3,.28),EDGY(.62-y));c*=1.-.12*(1.-post)*smoothstep(.3,.17,x);}
     else{float hi=sort==2?.34:sort==1?.2:.075,wd=sort==2?.68:sort==1?.4:.225,row=floor(y/hi),e=wx/wd+.5*mod(row,2.)+(sort==2?.17*sin(row*7.):0.);vec4 h=dice(mod(floor(e)+512.,256.),row+8.,seed);vec2 o=(.5-abs(fract(vec2(e,y/hi))-.5))*vec2(wd,hi);float gap=sort==2?.014:.006,k=max(stroke(o.x,gap,px.x),stroke(o.y,gap,px.y));
-     if(sort==2){c*=mix(vec3(1.),min(mould,1.35),.75)*(.66+.55*h.x);vec2 r_=smoothstep(.06,.01,o)*sign(fract(vec2(e,y/hi))-.5);tilt=tilt*2.+r_*.8+(vec2(fine,blot)-.5)*.5;c*=1.-.72*k;}
+     if(sort==2){wet*=mix(.3,1.,smoothstep(.35,.95,y/top+.3*(blot-.5)));c*=mix(vec3(1.),min(mould,1.35),.55)*(.85+.5*h.x);vec2 r_=smoothstep(.06,.01,o)*sign(fract(vec2(e,y/hi))-.5);tilt=tilt*2.+r_*.8+(vec2(fine,blot)-.5)*.5;c*=1.-.72*k;}
      else if(sort==1){c=vec3(.25,.24,.22)*(.72+.45*h.x)*(1.-.5*k);}
      else{c=mix(vec3(.3,.115,.06),vec3(.2,.085,.055),h.x)*(.7+.6*h.y);c=mix(c,vec3(.3,.28,.24),k);}}
     c*=grain*(.74+.36*blot);c*=mix(vec3(1.),clamp(mould,0.,1.25)*vec3(.6,.62,.52),clamp(wet*1.15,0.,1.));c=mix(c,mould*vec3(.14,.14,.11),smoothstep(.6,1.,wet)*.5);
