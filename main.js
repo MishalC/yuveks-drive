@@ -39,9 +39,11 @@ function choose(i){
  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
 }
 choices.forEach(([key,title],i)=>{
- let el=document.createElement('button');el.innerHTML='<img src="'+key+'Front.webp" alt="">'+title;el.onclick=()=>choose(i);buttons.push(el);$('#go').before(el)
+ let el=document.createElement('button');el.innerHTML='<img src="'+key+'Small.webp" alt="">'+title;el.onclick=()=>choose(i);buttons.push(el);$('#go').before(el)
 })
 choose(sel)
+// The other large pictures come quietly, once the page has settled.
+addEventListener('load',()=>setTimeout(()=>$('#garage').hidden||choices.forEach(([key],i)=>{if(i!==sel)Object.assign(new Image(),{fetchPriority:'low',src:key+'Front.webp'})}),1200))
 const ready=fetch('atlas.json').then(res=>res.json()).then(a=>{atlas=a;a.starts.forEach(([name],i)=>$('#area').add(new Option(name,i)));$('#area').value=sessionStorage.place||0})
 $('#return').onclick=()=>location.reload()
 const nav=createNav({ready,atlas:()=>atlas})
