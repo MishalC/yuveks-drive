@@ -1,10 +1,10 @@
 // Two players, one street, two halves of the screen. main.js builds the street and hands it over here; see run().
 import * as T from 'three'
 import {fixedClock} from '../motion.js'
-import {createOrbit,place,ease} from '../orbit.js'
+import {createOrbit,place,ease,wrap} from '../orbit.js'
 import {ownVehicle} from '../photo/own-cars.js'
 import {createEngine} from '../engine.js'
-import {at,locate,LENGTH} from './track.js'
+import {at,locate,LENGTH,GATE} from './track.js'
 import {createCar,bump} from './car.js'
 import {createRules,LOST} from './rules.js'
 import {createInput} from './input.js'
@@ -125,7 +125,7 @@ export function createDuel({choices,shown,ready,start}){
    // A few pictures behind the curtain: shapes, pictures and shadows reach the graphics chip before the count starts.
    for(let i=0;i<8;i++){pose(1,.016);lists(true);draw();await turn()}
   }
-  async function prepare(){await document.fonts.load('40px Race').catch(()=>{});s.add(createGate('START',0,false),createGate('FINISH',LENGTH,true));await load();await look.warm()}
+  async function prepare(){await document.fonts.load('40px Race').catch(()=>{});s.add(createGate('START',GATE,false),createGate('FINISH',LENGTH,true));await load();await look.warm()}
 
   // ---- One step of 1/120 second.
   let time=0
@@ -163,12 +163,12 @@ export function createDuel({choices,shown,ready,start}){
    if(all||time>=next||eyes.some((e,i)=>abs(e.heading-turned[i])>.08)){gather(cells,eyes,cars);city.plants?.update(eyes[0].sight,city.furniture?.laid,eyes);next=time+.1;turned=eyes.map(e=>e.heading)}
    city.market?.frame(cells,cars[0].x,cars[0].z);city.furniture?.frame(cells)
   }
+  let close=false
   function draw(){
-   cars.forEach((c,i)=>look.aim(c.x,c.z,eyes[i].heading,i))
-   eyes.forEach((e,i)=>{
-    aimed(e);w.stand(e.x,e.z);city.buildings.eye.set(e.x,2,e.z);const o=models[1-i].o;o.visible=!between(cars[i],cars[1-i],e.x,e.z)
-    look.render(models[i].body,i);o.visible=true
-   })
+   // Side by side, one shadow picture around both is enough. Further apart each has its own.
+   const [a,b]=cars,d=hypot(a.x-b.x,a.z-b.z),off=abs(wrap(eyes[0].heading-eyes[1].heading));close=d<(close?27:22)&&off<(close?.45:.3)
+   if(close)look.aim((a.x+b.x)/2,(a.z+b.z)/2,eyes[0].heading,0);else cars.forEach((c,i)=>look.aim(c.x,c.z,eyes[i].heading,i))
+   eyes.forEach((e,i)=>{aimed(e);w.stand(e.x,e.z);city.buildings.eye.set(e.x,2,e.z);look.render(models[i].body,i,!!i&&close,between(cars[i],cars[1-i],e.x,e.z)?models[1-i].o:null)})
   }
 
   // ---- The loop.

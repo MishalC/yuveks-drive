@@ -3,7 +3,7 @@ import {clock,metres,gapText} from './rules.js'
 const el=(tag,cls='',html='')=>{const e=document.createElement(tag);if(cls)e.className=cls;e.innerHTML=html;return e}
 const set=(e,v)=>{if(e.now!==v){e.now=v;e.textContent=v}},on=(e,c,v)=>{if(e.classList.contains(c)!==!!v)e.classList.toggle(c,!!v)}
 const keys=rows=>'<table>'+rows.map(([k,t])=>'<tr><td>'+k.map(q=>`<kbd>${q}</kbd>`).join('')+'<td>'+t).join('')+'</table>'
-const PADS=keys([[['R2','L2'],'Go, and brake or reverse'],[['Left stick'],'Steer'],[['X'],'Handbrake'],[['Square'],'Back on the road'],[['Triangle'],'Change camera']])
+const PADS=keys([[['R2','L2'],'Go, and brake or reverse'],[['Left stick'],'Steer'],[['X','R1'],'Handbrake'],[['Square'],'Back on the road'],[['Triangle'],'Change camera']])
 const BOARD=[keys([[['W','S'],'Go, and brake or reverse'],[['A','D'],'Steer'],[['Space'],'Handbrake'],[['R'],'Back on the road'],[['C'],'Change camera']]),keys([[['Arrow keys'],'Drive and steer'],[['Right Shift'],'Handbrake'],[['Backspace'],'Back on the road'],[['/'],'Change camera']])]
 const JOIN=['Space','Enter'],HOME='../new/'
 
@@ -15,7 +15,7 @@ export function createScreens({choices,shown,paint,act}){
  const choose=make('choose','<div class="trackname">Marine Drive · about 2 km</div><h2>Choose your vehicles</h2><div class="two">'+two.map(i=>`<div class="${side(i)} on"><div class="who">Player ${i+1}</div><span class="pill"></span><img class="ride" alt=""><p class="title"><span></span><small><i></i><b></b></small></p><div class="cards">${choices.map(([k,t])=>`<div class="card"><img src="${shown(k,'Small')}" alt="">${t}</div>`).join('')}</div></div>`).join('')+'</div><p class="foot">Left and right to choose · X when ready · Circle to go back<br><small>Keyboard: A, D and Space for player 1 · arrows and Enter for player 2 · R or Backspace to go back</small></p>')
  const wait=make('wait','<h2>Get ready</h2><p class="foot"><span>Building Marine Drive</span></p>')
  const end=make('end','<h2></h2><p class="by"></p><div class="two">'+two.map(i=>`<div class="${side(i)}"><div class="who">Player ${i+1}</div><p class="took"></p><p class="with"></p><img alt=""></div>`).join('')+'</div><p class="row"></p>')
- const hud=el('section','',two.map(i=>`<div class="half h${i}"><div class="pos"><span></span><small></small></div><div class="name">Player ${i+1}</div><div class="time"><b></b><span></span></div><div class="speed"><b></b><span>KM/H</span></div><div class="say"></div><div class="count"></div></div>`).join('')+'<div class="bar">Start<div><i></i><i class="b"></i></div>Finish</div>');hud.id='r-hud';hud.hidden=true;root.append(hud)
+ const hud=el('section','',two.map(i=>`<div class="half h${i}"><div class="who2"><div class="pos"><span></span><small></small></div><div class="name">Player ${i+1}</div></div><div class="time"><b></b><span></span></div><div class="speed"><b></b><span>KM/H</span></div><div class="say"></div><div class="count"></div></div>`).join('')+'<div class="bar">Start<div><i></i><i class="b"></i></div>Finish</div>');hud.id='r-hud';hud.hidden=true;root.append(hud)
  const stop=el('section','','<div class="box"><h2></h2><p></p><div class="row"></div></div>');stop.id='r-stop';stop.hidden=true;root.append(stop)
  const fps=el('div','','');fps.id='r-fps';fps.hidden=true;root.append(fps)
  const q=(e,s)=>[...e.querySelectorAll(s)],sections={join,choose,wait,end,hud}

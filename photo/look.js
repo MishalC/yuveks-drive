@@ -213,7 +213,7 @@ export async function createLook({r,s,cam,sun}){
  // What belongs to one picture on the screen: its last frames, where its camera was, and its own shadow picture. The game has one.
  // The two-player race has two, drawn one after the other through the same buffers (see split below).
  const TILES=32,newEye=()=>({history:[],before:new T.Matrix4(),bodyPast:new T.Matrix4(),known:false,fresh:true,map:null,kept:null,stale:true,touched:new Uint8Array(TILES*TILES),last:{x:1e9,z:0,yaw:0,time:0},centre:new T.Vector3()})
- let eyes=[newEye()],eye=eyes[0],gap=0
+ let eyes=[newEye()],eye=eyes[0],gap=0,shared=false,veiled=null
  // Eleven bits a channel: half the memory traffic, which matters on a chip that shares memory with the processor.
  const packed=t=>{if(light)t.texture.internalFormat='R11F_G11F_B10F';return t},rgb=()=>light?{format:T.RGBFormat}:{}
  const dispose=()=>{scene?.depthTexture?.dispose();for(const t of [scene,shade,whole])t?.dispose()}
@@ -264,7 +264,8 @@ export async function createLook({r,s,cam,sun}){
  }
  // Layer 1 holds simpler stand-ins that only cast shadows.
  r.shadowMap.render=(lights,body,camera)=>{
-  if(!r.shadowMap.enabled||!lights.length)return
+  if(veiled)veiled.visible=true // left out of the picture, but it still casts a shadow
+  if(!r.shadowMap.enabled||!lights.length||shared)return
   camera.layers.enable(1);try{cast(lights,body,camera)}finally{camera.layers.disable(1)}
  }
  const cast=(lights,body,camera)=>{
@@ -290,15 +291,17 @@ export async function createLook({r,s,cam,sun}){
  const P=new T.Matrix4(),V=new T.Matrix4(),shift=new T.Matrix4(),bodyNow=new T.Matrix4(),clear=new T.Color(0)
  const queries=[];let gpu=0,query=null,watch='all' // watch: which stage the timer covers
  const open=name=>{if(watch===name&&timer&&queries.length<6){query=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,query)}},shut=name=>{if(watch===name&&query){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(query);query=null}}
- function render(body,n=0){
+ // n: which of two pictures. share: it may use the shadows of the first one, drawn a moment ago. veil: something to leave out.
+ function render(body,n=0,share=false,veil=null){
+  shared=share;veiled=veil;if(veil)veil.visible=false
   eye=eyes[n];const {before,bodyPast,known,history}=(resize(),eye);if(!n){r.info.reset();count++}frame.value=count%1024;sun.shadow.radius=count%64
-  sun.shadow.map=eye.map;sun.target.position.copy(eye.centre);sun.position.copy(eye.centre).addScaledVector(sunDirection,170)
+  const lit=share?eyes[0]:eye;sun.shadow.map=lit.map;sun.target.position.copy(lit.centre);sun.position.copy(lit.centre).addScaledVector(sunDirection,170)
   open('all')
   cam.updateMatrixWorld();P.copy(cam.projectionMatrix);V.copy(cam.matrixWorldInverse)
   const k=count%16+1,jx=halton(k,2)-.5,jy=halton(k,3)-.5,e=cam.projectionMatrix.elements
   e[8]-=2*jx/w;e[9]-=2*jy/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
   const tan=Math.tan(cam.fov*Math.PI/360);lens.value.set(tan*cam.aspect,tan,cam.near,cam.far)
-  r.setClearColor(clear,1);r.setRenderTarget(scene);open('scene');r.render(s,cam);shut('scene');eye.map=sun.shadow.map
+  r.setClearColor(clear,1);r.setRenderTarget(scene);open('scene');r.render(s,cam);shut('scene');lit.map=sun.shadow.map
   cam.projectionMatrix.copy(P);cam.projectionMatrixInverse.copy(P).invert()
   r.setRenderTarget(shade);open('ao');ao.quad.render(r);shut('ao')
   const m=cam.matrixWorld.elements,g=mixed.u;g.right.value.set(m[0],m[1],m[2]);g.up.value.set(m[4],m[5],m[6]);g.ahead.value.set(-m[8],-m[9],-m[10]);g.eye.value=m[13]

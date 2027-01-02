@@ -1,6 +1,6 @@
 // The two-player race: the track on the real map, driving, bumping, the countdown, who wins, and which controller drives whom.
 import fs from 'node:fs';import assert from 'node:assert/strict';import RBush from 'rbush'
-import {at,locate,LINE,LENGTH,WIDE,ROLL} from './race/track.js'
+import {at,locate,LINE,LENGTH,WIDE,ROLL,GATE} from './race/track.js'
 import {createCar,bump,overlap} from './race/car.js'
 import {createRules,clock,gapText,metres,COUNT} from './race/rules.js'
 import {nearAt,floorOf,margin} from './photo/levels.js'
@@ -16,7 +16,7 @@ for(let s=-60;s<=LENGTH+ROLL;s+=150){const p=at(s);await self.onmessage({data:{c
 const all=[...items.values()].flat(),roads=all.filter(t=>t.k==='r'),index=new RBush();index.load(roads.map(t=>{const r=10;return {minX:Math.min(t.x,t.u)-r,maxX:Math.max(t.x,t.u)+r,minY:Math.min(t.z,t.v)-r,maxY:Math.max(t.z,t.v)+r,t}}))
 const around=(x,z,r=4)=>index.search({minX:x-r,minY:z-r,maxX:x+r,maxY:z+r}),street={level:(x,z,y)=>nearAt(around(x,z),x,z,y),floor:(x,z)=>floorOf(around(x,z),x,z),lines:()=>[]}
 {
- const [,u,w,a]=atlas.starts.find(q=>q[0]==='Marine Drive'),p=at(0);assert(hypot(p.x-u,p.z-w)<.1,'the start line is at the Marine Drive start');assert(abs(Math.atan2(sin(p.yaw-a),cos(p.yaw-a)))<.01,'and looks the same way')
+ const [,u,w,a]=atlas.starts.find(q=>q[0]==='Marine Drive'),p=at(GATE);assert(hypot(p.x-u,p.z-w)<.1,'the start banner is at the Marine Drive start');assert(abs(Math.atan2(sin(p.yaw-a),cos(p.yaw-a)))<.01,'and looks the same way')
  const ends=new Set(roads.filter(t=>t.n==='Marine Drive').flatMap(t=>[t.x+','+t.z,t.u+','+t.v]));for(const [x,z] of LINE)assert(ends.has(x+','+z),`no Marine Drive point at ${x}, ${z}`)
  for(let s=-20;s<=LENGTH+ROLL-5;s++){
   const m=at(s),q=locate(m.x,m.z);assert(abs(q.s-s)<.3&&abs(q.o)<.3,'locate finds its own points')
