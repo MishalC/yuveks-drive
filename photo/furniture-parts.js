@@ -151,7 +151,7 @@ export const lampPost=()=>make(k=>{
 
 // ---- Signs and stops
 const post=(k,x,h,z=0,r=.03)=>{k.bar([[x,-.2,z],[x,h,z]],r,ZINC,7)}
-export const nameBoard=()=>make(k=>{for(const x of [-.42,.42])post(k,x,2.42);k.block(0,2.12,.0,1.16,.5,.03,PANEL,.008);for(const y of [1.96,2.28])k.block(0,y,-.03,1.1,.04,.03,ZINC)})
+export const nameBoard=()=>make(k=>{for(const x of [-.612,.612])post(k,x,2.44);k.block(0,2.12,.0,1.16,.5,.03,PANEL,.008);for(const y of [1.96,2.28])k.block(0,y,-.03,1.1,.04,.03,ZINC)})
 export const directionBoard=()=>make(k=>{for(const x of [-.85,.85])post(k,x,5,-.08,.05);k.block(0,4.05,0,2.66,1.86,.04,PANEL,.012);for(const y of [3.4,4.05,4.7])k.block(0,y,-.045,2.5,.07,.05,ZINC)})
 export const signPole=()=>make(k=>{post(k,0,2.75,-.04);k.lathe([[.031,2.75],[0,2.77]],7,ZINC,0,-.04)})
 export const shelter=()=>make(k=>{

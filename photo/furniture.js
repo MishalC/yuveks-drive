@@ -30,7 +30,8 @@ function surface(wear,lights){
    }else{vec2 q=vOwn.xy-vec2(0.,${n(HEAD.top)}-floor(vLit+.5)*${n(HEAD.step)});float d=dot(q,q),face=max(0.,dot(normalize(vSide),normalize(vec3(-q,${n(HEAD.front-.07)}-vOwn.z))));glow=tone*face*(1.5*exp(-d/.018)+.16*exp(-d/.1))*smoothstep(-.06,-.1,vOwn.z);}`
   sh.fragmentShader=`varying vec4 vFin;varying vec3 vOwn,vAt;uniform sampler2D pWear;${lights?'varying float vLit;varying vec3 vSide;':''}\n`+sh.fragmentShader
    .replace('#include <color_fragment>','#include <color_fragment>\nvec3 glow=vec3(0.);{'+dirt+'}')
-   .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFin.x,.05,1.);').replace('#include <metalnessmap_fragment>','float metalnessFactor=vFin.y;')
+   .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFin.x,.05,1.);'+(lights?'if(vFin.z>.1)roughnessFactor=.62;':'')).replace('#include <metalnessmap_fragment>','float metalnessFactor=vFin.y;')
+   .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n'+(lights?'if(vFin.z>.1)material.specularColor*=.15;':''))
    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=glow;')
  }
  m.customProgramCacheKey=()=>'furniture'+(lights?'-lights':'');return m
@@ -39,16 +40,16 @@ function surface(wear,lights){
 // Wires: ribbons that turn to face the camera and are never thinner than a pixel. Far wires take on the colour of the sky instead of shimmering.
 function wireSurface(){
  return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{pixel:{value:.001},reach:{value:150}},
-  vertexShader:`attribute vec3 from,to;attribute vec3 line;uniform float pixel,reach;varying float vThin,vTwist;
+  vertexShader:`attribute vec3 from,to;attribute vec3 line;uniform float pixel,reach;varying float vThin,vTwist,vUp;
   void main(){
    float t=position.x;vec3 p=mix(from,to,t),d=to-from;p.y-=4.*line.x*t*(1.-t);d.y-=4.*line.x*(1.-2.*t);
-   vec3 P=(modelViewMatrix*vec4(p,1.)).xyz,D=(modelViewMatrix*vec4(d,0.)).xyz,S=cross(D,P);S/=max(length(S),1e-5);
+   vec3 P=(modelViewMatrix*vec4(p,1.)).xyz,D=(modelViewMatrix*vec4(d,0.)).xyz,S=cross(D,P);S/=max(length(S),1e-5);if(S.y<0.)S=-S;vUp=position.y;
    float away=-P.z,wide=max(line.y,.5*pixel*max(away,.1));vThin=line.y/wide;vTwist=line.z*t*length(to-from);
    if(length((modelViewMatrix*vec4(mix(from,to,.5),1.)).xyz)>reach*(line.y<.008?.72:1.))wide=0.;
    gl_Position=projectionMatrix*vec4(P+S*wide*position.y,1.);
   }`,
-  fragmentShader:`varying float vThin,vTwist;
-  void main(){vec3 c=vec3(.010,.0105,.011)*(1.+.9*sin(vTwist*38.));gl_FragColor=vec4(mix(vec3(.20,.235,.27),c,smoothstep(0.,1.,vThin)),1.);}`})
+  fragmentShader:`varying float vThin,vTwist,vUp;
+  void main(){vec3 c=vec3(.0085,.009,.0095)*(1.+2.6*smoothstep(.1,.95,vUp))*(1.+.28*sin(vTwist*52.+vUp*1.6));gl_FragColor=vec4(mix(vec3(.20,.235,.27),c,smoothstep(0.,1.,vThin)),1.);}`})
 }
 const STEPS=8,ribbon=(()=>{const p=[],q=[];for(let i=0;i<=STEPS;i++)p.push(i/STEPS,-1,0,i/STEPS,1,0);for(let i=0;i<STEPS;i++){const a=i*2;q.push(a,a+1,a+2,a+2,a+1,a+3)}return {p:new Float32Array(p),q}})()
 
@@ -104,6 +105,8 @@ export function createFurniture(env){
  const rules=createRules({near,street,towns}),wireLook=wireSurface(),laid=new Map(),stops=[],stats={cells:0,slowest:0,total:0}
  const M=new T.Matrix4(),N=new T.Matrix4(),E=new T.Euler(),V=new T.Vector3(),box=new T.Sphere(),sight=new T.Frustum(),seen=new T.Vector3(1e9,0,0),facing=new T.Vector3(),now=new T.Vector3()
  let tick=0,again=true
+ // A hidden sample, so the wire surface is prepared behind the loading screen with the rest.
+ {const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.BufferAttribute(ribbon.p,3));g.setIndex(ribbon.q);for(const k of ['from','to','line'])g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(3),3));g.instanceCount=1;const m=new T.Mesh(g,wireLook);m.visible=m.frustumCulled=false;s.add(m)}
 
  function lay(h){
   const began=performance.now(),things=[],boards=[],wires=[],X=h.cell.i*160,Z=h.cell.j*160
@@ -144,9 +147,9 @@ export function createFurniture(env){
   if(max(abs(x-centre.x),abs(z-centre.z))>200){centre.x=round(x/64)*64;centre.z=round(z/64)*64;changed=again=true;for(const m of [close,distant,cards,...kinds.map(k=>k.mesh)]){m.position.set(centre.x,0,centre.z);m.updateMatrix();m.matrixWorldNeedsUpdate=true}}
   showSignals();asked=0
   if(rules.survey(cells)){for(const [k,h] of laid)if(cells.get(k)!==h.cell){laid.delete(k);again=true;for(let i=stops.length;i--;)if(stops[i].cell===k)stops.splice(i,1)}}
-  // One new cell per frame, nearest first.
-  let best=null,far=1e9;for(const [k,h] of rules.held)if(!laid.has(k)&&rules.ready(h.cell.i,h.cell.j)){const d=hypot((h.cell.i+.5)*160-x,(h.cell.j+.5)*160-z);if(d<far){far=d;best=h}}
-  if(best)lay(best)
+  // One new cell per frame, nearest first. All of them at once when the drive begins.
+  for(let n=laid.size?1:25;n--;){let best=null,far=1e9;for(const [k,h] of rules.held)if(!laid.has(k)&&rules.ready(h.cell.i,h.cell.j)){const d=hypot((h.cell.i+.5)*160-x,(h.cell.j+.5)*160-z);if(d<far){far=d;best=h}}
+   if(!best)break;lay(best)}
   wireLook.uniforms.pixel.value=2*tan(cam.fov*PI/360)/r.domElement.height
   cam.updateMatrixWorld();cam.getWorldDirection(now)
   if(again||hypot(x-seen.x,z-seen.z)>1.5||now.dot(facing)<.9985){seen.copy(cam.position);facing.copy(now);choose()}

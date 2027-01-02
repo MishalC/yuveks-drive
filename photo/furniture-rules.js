@@ -129,8 +129,8 @@ export function createRules({near,street,towns}){
       stops.push({x:p.x,z:p.z,turn:face,cell:cell.key})
      }
      const e=at(where+(go===t.a?-1:1)*3.1/t.d,.5);if(clear(e.x,e.z,.3,.25)&&open(e.x,e.z,.2)){const Y=floorAt(e.x,e.z);put('sign',e.x,Y,e.z,go+PI,{});for(const k of [0,PI])board(e,Y,go+PI+k,0,2.36,k?.075:.012,0,.5,.667,'stop');take(e.x,e.z,.3)}
-    }else if(q<.13+.03+min(1,houses/110)*.3&&t.d>=26){
-     const kind=choose(['coconut','tea','fruit','lottery','coconut','tea','lottery'],chance(t.id,t.i,side+21)),[long,deep,out]={coconut:[2.6,1.7,2.55],fruit:[3.1,1.9,2.7],lottery:[1.9,1.3,2.2],tea:[3.4,2.5,3]}[kind],p=at(1-where,out),y=floorAt(p.x,p.z)
+    }else if(q<.13+.05+min(1,houses/110)*.4&&t.d>=26){
+     const kind=choose(['coconut','tea','fruit','lottery','fruit','coconut','tea','lottery'],chance(t.id,t.i,side+21)),[long,deep,out]={coconut:[2.6,1.7,2.55],fruit:[3.1,1.9,2.7],lottery:[1.9,1.3,2.2],tea:[3.4,2.5,3]}[kind],p=at(1-where,out),y=floorAt(p.x,p.z)
      if(fits(p,long,deep)){
       const c=choose({coconut:[[.55,.05,.04],[.04,.2,.45],[.05,.3,.1]],fruit:[[.03,.12,.38],[.03,.22,.12],[.55,.2,.03]],lottery:[[.5,.04,.03],[.03,.1,.4],[.62,.4,.04]],tea:[[.1,.22,.3],[.16,.25,.13],[.42,.34,.2],[.32,.09,.06]]}[kind],chance(t.id,t.i,side+23))
       put(kind,p.x,y,p.z,face+(chance(t.id,t.i,25)-.5)*.16,{tint:c});take(p.x,p.z,long/2)
@@ -162,8 +162,8 @@ export function createRules({near,street,towns}){
      }
     }
     // Direction board, facing the traffic that comes down this road.
-    if(a.w>=12&&big>=12&&a.d>=32&&arms.some(q=>q!==a&&q.w>=9&&turnOf(q.a-a.a)>.5&&turnOf(q.a-a.a)<2.64)&&(a.one!=='yes'||!from)&&chance(salt,a.id,3)<.6){
-     const o=b-PI/2,x=X+sin(b)*30+sin(o)*(a.w/2+2.6),z=Z+cos(b)*30+cos(o)*(a.w/2+2.6);if(!room(x,z,b+PI/2,2.5,.4,1.1)||!open(x,z,1.5))continue
+    const back=min(30,a.d-3);if(a.w>=10&&big>=10&&back>=17&&arms.some(q=>q!==a&&q.w>=9&&turnOf(q.a-a.a)>.5&&turnOf(q.a-a.a)<2.64)&&(a.one!=='yes'||!from)&&chance(salt,a.id,3)<.7){
+     const o=b-PI/2,x=X+sin(b)*back+sin(o)*(a.w/2+2.6),z=Z+cos(b)*back+cos(o)*(a.w/2+2.6);if(!room(x,z,b+PI/2,2.5,.4,1.1)||!open(x,z,1.5))continue
      const rows=[],used=new Set(),ahead=b+PI
      for(const [way,turn] of [['ahead',0],['left',1],['right',-1]]){
       const arm=arms.filter(q=>q!==a&&!(q.one==='yes'&&(q.u===X&&q.v===Z))).map(q=>(q.x===X&&q.z===Z?q.a:q.a+PI)).find(g=>{const s=atan2(sin(g-ahead),cos(g-ahead));return turn?s*turn>.5&&s*turn<2.6:abs(s)<=.5});if(arm===undefined)continue
@@ -171,8 +171,8 @@ export function createRules({near,street,towns}){
       if(town){used.add(town);rows.push([way,town])}
      }
      if(rows.length<2)continue
-     const y=floorAt(x,z),p={x,z};put('direction',x,y,z,b,{});take(x,z,1.5)
-     rows.forEach(([way,town],q)=>{const Y=4.05+(rows.length-1)*.29-q*.58,s=way==='right'?1:-1;board(p,y,b,s*1.02,Y,.024,0,.46,.46,way);board(p,y,b,-s*.24,Y,.024,0,1.96,.49,'to '+town)})
+     const y=floorAt(x,z),p={x,z};put('direction',x,y,z,b,{});take(x,z,1.5);board(p,y,b,0,4.05,.024,0,2.64,1.84,'plate')
+     rows.forEach(([way,town],q)=>{const Y=4.05+(rows.length-1)*.29-q*.58,s=way==='right'?1:-1;board(p,y,b,s*.99,Y,.036,0,.44,.44,way);board(p,y,b,-s*.24,Y,.036,0,1.9,.475,'to '+town)})
     }
    }
   }

@@ -105,7 +105,7 @@ export function paintSheet(g,places){
  // Tickets behind glass: rows of small printed slips.
  tile('tickets',256,128,(w,h)=>{fill('#d9d4c4',0,0,w,h);for(let j=0;j<4;j++)for(let i=0;i<8;i++){const c=['#d8402f','#2f79b8','#e8b32c','#3d9152','#a34a97','#e7772b'][(i*2+j*3)%6],x=4+i*31.4,y=4+j*31;fill(c,x,y,28,27);fill('#f7f2df',x+2,y+13,24,11);fill('#33343a',x+4,y+16,13,2);fill('#33343a',x+4,y+20,18,1.5);g.fillStyle='#fff8';g.beginPath();g.arc(x+20,y+7,4.5,0,7);g.fill()}})
  board('coconut','තැඹිලි','செவ்விளநீர்','KING COCONUT','#e3a21f','#1e4a22','#1e6a34')
- tile('fascia',832,64,(w,h)=>{fill('#1c4b86',0,0,w,h);g.fillStyle='#f4f3ec';g.font=`bold 34px ${FONT}`;g.fillText('බස් නැවතුම      பஸ் தரிப்பிடம்      BUS STOP',w/2,34);grime(w,h)})
+ tile('fascia',832,64,(w,h)=>{fill('#1c4b86',0,0,w,h);g.fillStyle='#f4f3ec';fit(g,'බස් නැවතුම',w*.17,34,w*.27,34);fit(g,'பஸ் தரிப்பிடம்',w*.5,34,w*.31,31);fit(g,'BUS STOP',w*.83,34,w*.27,34);grime(w,h)})
  tile('post',128,64,(w,h)=>{fill('#a81a16',0,0,w,h);g.fillStyle='#f4e9c9';fit(g,'තැපැල්  தபால்',w/2,20,w-10,22);fit(g,'POST',w/2,46,w-10,24)})
  // Round signs sit on a clear ground, which the shader cuts away.
  round('fifty',()=>{fill('#c01a1e',0,0,128,128);g.fillStyle='#f3f2ec';g.beginPath();g.arc(64,64,46,0,7);g.fill();g.fillStyle='#151515';g.font='bold 58px Arial';g.fillText('50',64,67)})
@@ -113,6 +113,7 @@ export function paintSheet(g,places){
  round('back',()=>fill('#8b9092',0,0,128,128))
  arrow('ahead',0);arrow('left',-Math.PI/2);arrow('right',Math.PI/2)
  board('fruit','පළතුරු','பழங்கள்','FRUIT','#1f6b3a','#fbf0c4','#e0a52a');board('lottery','ලොතරැයි','லொத்தர்','LOTTERY','#b3201d','#ffe26a','#1b3e86');board('tea','තේ','தேநீர்','TEA','#173f6b','#f6efda','#c99a2e')
+ tile('plate',184,128,(w,h)=>{fill('#12508f',0,0,w,h);g.strokeStyle='#eef0ec';g.lineWidth=3;g.strokeRect(5,5,w-10,h-10)})
  // Direction rows: both local scripts above the English name.
  for(const e of places){const [s,t]=TOWNS[e];tile('to '+e,256,64,(w,h)=>{fill('#12508f',0,0,w,h);g.fillStyle='#f4f4ee';g.textAlign='left';g.font=`bold 23px ${FONT}`;g.fillText(s,4,19,122);g.fillText(t,130,19,122);g.font='bold 29px Arial';g.fillText(e,4,47,246)})}
  return spots
