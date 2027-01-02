@@ -4,7 +4,7 @@ import {inMarket} from './market-rules.js'
 const {sin,cos,abs,min,max,hypot,atan2,PI,floor,exp}=Math
 // Town centres and how busy they are. The rest of the map is quiet.
 const BUSY={Pettah:[1,750],Fort:[.8,650],'Galle Face':[.6,500],Borella:[.75,600],Nugegoda:[.85,600],Wellawatte:[.65,700],'Marine Drive':[.5,700],Dehiwala:[.65,600],'Mount Lavinia':[.5,600],Maharagama:[.75,600],Kottawa:[.55,500],Homagama:[.5,500],Kaduwela:[.5,450],Rajagiriya:[.5,500],Battaramulla:[.45,500],Kelaniya:[.45,500],Wattala:[.5,500],'Ja-Ela':[.55,600],Moratuwa:[.6,700],Panadura:[.6,700],'Lotus Tower':[.45,500]}
-const LANE=1.05,CLEAR=.85,STEP=2,REACH=150,LIMIT=28,PACKED=60 // PACKED: in the market of Pettah
+const LANE=1.05,CLEAR=.85,STEP=2,REACH=150,LIMIT=28,PACKED=52 // PACKED: in the market of Pettah
 const bend=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a}
 export const hash=id=>{let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);h^=h>>>15;h=Math.imul(h,2246822519);h^=h>>>13;h=Math.imul(h,3266489917);h^=h>>>16;return h>>>0}
 const part=(h,k)=>(Math.imul(h^k*0x9e3779b1,2654435761)>>>8&65535)/65536
