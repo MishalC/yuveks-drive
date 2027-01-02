@@ -211,7 +211,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const p=at(0,D/2);crate(SKIN.cement,hex('#9a958a'),S,h.age,p[0],p[1],f.ux,f.uz,W,D,-.1,.14)
  }
  // Paved ground between a shop or office and the pavement.
- const paved=(h,a,b,c,d,X,Z)=>{const y=.004+(h.q.id%9)*.0017;plane(SKIN.paving,hex(['#a39c8e','#948e83','#aaa08c','#8c8880'][h.S%4]),h.S,h.age,a[0]-X,y,a[1]-Z,b[0]-X,y,b[1]-Z,c[0]-X,y,c[1]-Z,d[0]-X,y,d[1]-Z)}
+ const paved=(h,a,b,c,d,X,Z)=>{const y=.004+abs(h.q.id%9)*.0017;plane(SKIN.paving,hex(['#a39c8e','#948e83','#aaa08c','#8c8880'][h.S%4]),h.S,h.age,a[0]-X,y,a[1]-Z,b[0]-X,y,b[1]-Z,c[0]-X,y,c[1]-Z,d[0]-X,y,d[1]-Z)}
  function apron(h,X,Z){
   const f=h.front;if(!f.R||f.gap>11||h.kind==='house'||h.kind==='hut'||h.kind==='public')return
   const m=verge(f.R.w)-.25,out=p=>{const g=f.gap*.5,k=near(p[0]+f.nx*g,p[1]+f.nz*g);return max(0,min(10,(k.R?k.best+g:f.gap)-m))},a=out(f.A),b=out(f.B);if(a+b<.5)return

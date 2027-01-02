@@ -418,7 +418,7 @@ function build(cell){
  box(U+side*cos(a),7.24,V-side*sin(a),2.1,.13,.13,0x4c5155,a)
  box(U+side*2*cos(a),7.22,V-side*2*sin(a),.83,.19,.38,0xe2e4df,a)
  if(n!=="Marine Drive"&&rand()<.55&&near(U-side*4*cos(a),V+side*4*sin(a)).best>3){
- let fx=U-side*2.8*cos(a),fz=V+side*2.8*sin(a);if(city.buildings?.stall(fx,fz,a,cell))continue
+ let fx=U-side*2.8*cos(a),fz=V+side*2.8*sin(a);if(city.buildings?.stall(fx,fz,a,cell)){rand();continue} // rand() keeps the next places the same as before
  box(fx,1.8,fz,3.25,3.72,8.5,0xefe2ce,a)
  box(fx+side*1.63*cos(a),1.42,fz-side*1.63*sin(a),.12,2.8,7.94,0x30505d,a)
  let sign=mesh(signPlane,pick(plates),root);sign.scale.set(8.35,1.38,1);sign.rotation.y=a+side*PI/2;sign.position.set(fx+side*1.72*cos(a),3.28,fz-side*1.72*sin(a))
