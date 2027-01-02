@@ -49,8 +49,8 @@ export async function createSurfaces(r){
   vec2 m=vW.xz;${asphalt}
   float x=abs(vM.x),half_=vRoad.x,main_=vRoad.y;vec3 c=${tarmac('.3')};
   float inLane=main_>.5?min(abs(x-half_*.25),abs(x-half_*.71)):abs(x-half_*.5),band=max(0.,1.-abs(inLane-.78)*1.7),oil=max(0.,1.-inLane*2.2);
-  c*=1.+.17*band*(.45+wear.b);c*=1.-.2*oil*(.4+wear.b);rough-=.08*band;c*=1.-.5*wear.r*smoothstep(.6,.85,slow);
-  float e=half_-x;c=mix(c,vec3(.2,.155,.112)*(.5+.5*grain),.42*smoothstep(.95,.1,e+.8*(wear.b-.5)+.2*(wear.g-.5))+.34*smoothstep(.2,.02,e));
+  c*=1.+.17*band*(.45+wear.b);c*=1.-.2*oil*(.4+wear.b);rough-=.08*band;c*=1.-.36*wear.r*smoothstep(.68,.9,slow);
+  float e=half_-x;c=mix(c,vec3(.2,.155,.112)*(.5+.5*grain),(.36*smoothstep(.95,.1,e+.8*(wear.b-.5)+.2*(wear.g-.5))+.34*smoothstep(.2,.02,e))*smoothstep(-.12,-.02,e));
   float row=floor(vM.y/29.);vec2 h=fract(sin(vec2(row*7.13,row*3.71)+2.)*437.5);
   if(h.x<.34){vec2 q=abs(vec2(vM.x-(h.y-.5)*half_*1.2,vM.y-row*29.-5.-h.y*18.))-vec2(.5+.6*fract(h.y*13.),.9+2.4*fract(h.x*23.));float away=max(q.x,q.y)+(wear.g-.5)*.05,f=fwidth(away)+.008;c*=1.-.32*(1.-smoothstep(-f,f,away));c=mix(c,vec3(.03),.55*(1.-smoothstep(.028,.028+f,abs(away))));}
   if(main_>.5){

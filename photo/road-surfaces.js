@@ -40,7 +40,7 @@ export const paving=(p,tone,edge)=>`
   vec3 base=t_<.45?vec3(.3,.172,.116):t_<.72?vec3(.32,.218,.152):t_<.9?vec3(.34,.258,.182):vec3(.262,.246,.215);
   vec3 c=base*mix(vec3(lum),tc,t_<.9?.75:.2)*(.72+.5*wear.g);
   // Patches mended with plain cement, and dirt that gathers in the joints and along both sides.
-  float mend=smoothstep(.735,.75,wear.b+.03*lum);c=mix(c,vec3(.27,.25,.212)*(.7+.5*wear.g),mend);
+  float mend=smoothstep(.76,.775,wear.b+.03*lum);c=mix(c,vec3(.27,.25,.212)*(.7+.5*wear.g),mend);
   float dirt=clamp(smoothstep(.34,0.,${edge}+.55*(wear.b-.5))*.75+smoothstep(.58,.74,wear.g)*.4,0.,1.);c=mix(c,vec3(.2,.15,.105)*(.55+.45*lum),dirt);rough=.9;
   diffuseColor.rgb=c;`
 
@@ -52,9 +52,9 @@ export function roadSurfaces(surf){
   float dl=vEdge.x,dr=vEdge.z,kl=clamp(vEdge.y,0.,1.),kr=clamp(vEdge.w,0.,1.),small=step(half_,3.9);
   vec3 c=${tarmac('clamp(tone+.4*small,0.,1.1)')};
   // Tyres polish two pale bands in every lane. Oil drips between them.
-  float split_=min(half_*.6,3.75),mid=style==2.?(far<split_?split_*.5:(split_+half_-.6)*.5):min(2.4,half_*.5),inLane=abs(far-mid),band=max(0.,1.-abs(inLane-.78)*1.7),oil=max(0.,1.-inLane*2.2)*(1.-small*.6);
+  float split_=min(half_*.6,3.75),mid=style==2.?(far<split_?split_*.5:(split_+half_-.6)*.5):style==3.&&x>0.&&vEdge.w<-.5?clamp((x+dr-.86)*.5,.9,2.4):min(2.4,half_*.5),inLane=abs(far-mid),band=max(0.,1.-abs(inLane-.78)*1.7),oil=max(0.,1.-inLane*2.2)*(1.-small*.6);
   c*=1.+.17*band*(.45+wear.b);c*=1.-.2*oil*(.4+wear.b);rough-=.08*band;
-  c*=1.-.5*wear.r*smoothstep(.6,.85,slow+.25*small);
+  c*=1.-.36*wear.r*smoothstep(.68,.9,slow+.16*small);
   if(style==4.){ // small lanes paved in concrete, with a joint every few metres
    float w=fwidth(s)+.006,j=abs(fract(s/3.6)-.5)*3.6;c=vec3(.225,.208,.178)*mix(1.,grain,.5)*(.66+.34*slow+.3*wear.g)*(.9+.2*tone);c*=1.-.5*(1.-smoothstep(.008,.008+w,1.8-j));
   }else{
@@ -71,7 +71,7 @@ export function roadSurfaces(surf){
    }
   }
   // edge_: distance to a kerb, a verge or the strip down the middle.
-  float middle=step(vEdge.w,-.5)*step(-1.5,vEdge.w)*step(.5,open)*step(2.5,style),edge_=min(min(dl+9.*(1.-kl),dr+9.*(1.-kr)),dr-.5+9.*(1.-middle));
+  float middle=step(vEdge.w,-.5)*step(-1.5,vEdge.w)*step(.5,open)*step(2.5,style),edge_=min(min(dl+9.*(1.-kl),dr+9.*(1.-kr)),abs(dr)-.5+9.*(1.-middle));
   vec3 dirt=vec3(.235,.175,.107)*(.7+.6*wear.g);
   if(raw>.5){ // no kerb: the asphalt breaks off into dirt
    float e=edge_+(wear.b-.5)*1.1+(wear.g-.5)*.8;c=mix(c,dirt*(.35+.35*grain),.6*smoothstep(style==5.?2.:style==4.?.5:1.3,.1,e));rough=.9;}
@@ -96,7 +96,7 @@ export function roadSurfaces(surf){
     float stop=LINE(abs(j-(vJunc.z>1.5?3.3:.2)),.17,wj)*here*step(.3,clear_);if(vJunc.z>1.1&&vJunc.z<1.5)stop*=LINE(abs(mod(x+.12,.9)-.45),.3,w);
     float zebra=vJunc.z>1.5?LINE(abs(j-1.4),1.15,wj)*LINE(abs(mod(x+.12,.9)-.45),.24,w)*step(.75,clear_):0.;
     white=max(white,max(stop,zebra));
-    if(vJunc.z>1.5&&here>.5&&j>6.&&j<9.6&&half_>5.){ // an arrow in each lane
+    if(vJunc.z>1.5&&here>.5&&j>6.&&j<9.6&&half_>5.&&clear_>1.3){ // an arrow in each lane
      float a=abs(far-mid),shaft=step(a,.075)*step(6.9,j),head=step(6.,j)*step(j,7.1)*step(a,(j-6.)*.3);white=max(white,max(shaft,head));}
    }
    float worn=smoothstep(.08,.4,wear.g*.7+(grain-1.)*.5-.16*band),cover=max(white,yellow)*(.5+.44*worn);
