@@ -109,7 +109,7 @@ export function createRoads({surf,street}){
   N.round=A.some(a=>ring(a.g));N.cross=A.length>2&&side.some(a=>a.g.main)&&top>1;N.light=!N.round&&A.length>2&&top>2&&(A.some(a=>a.g.own)||N.cross||side.some(a=>!a.g.one||a.g.t.n)&&hash(key)<.2)
   nodes.set(key,N)
   // No lights where a side road meets only one half of a wide road: the other half runs on without a break.
-  if(N.light&&N.through.length&&!A.some(a=>a.g.own)){const g=N.through[0].g,twins=beside(g).filter(o=>!A.some(a=>a.g===o));if(twins.length&&!twins.some(o=>[0,1].some(end=>{const [u,v]=at(o,end);return hypot(u-x,v-z)<g.w*1.7&&node(u,v).arms.length>2})))N.light=false}
+  if(N.light&&N.through.length&&!A.some(a=>a.g.own)){const {g,end}=N.through[0],twins=g.one?beside(g).filter(o=>o.one&&!A.some(a=>a.g===o)):[],s=end?g.d:0;if((shared(g,twins,s,1)||shared(g,twins,s,-1))&&!twins.some(o=>[0,1].some(end=>{const [u,v]=at(o,end);return hypot(u-x,v-z)<g.w*1.7&&node(u,v).arms.length>2})))N.light=false}
   return N
  }
  // How far out along one arm the junction reaches.
@@ -325,7 +325,8 @@ export function createRoads({surf,street}){
   // Should this junction have traffic lights?
   lights(x,z){fresh();return node(x,z).light},
   // Where a traffic light stands for road t at the junction (x,z): how far back, and how far out from the centre line.
-  signal(t,x,z){fresh();const g=wrap(t),N=node(x,z),a=N.arms.find(q=>q.g===g);return a?[mouth(N,a)+(g.main?STOP:.8),g.h+.7]:[6,g.h+.5]},
+  // On a one-way road that leads away, the far side is the pavement. The near side would be the middle of a wide road.
+  signal(t,x,z){fresh();const g=wrap(t),N=node(x,z),a=N.arms.find(q=>q.g===g);return a?[mouth(N,a)+(g.main?STOP:.8),(g.h+.7)*(g.one&&!a.end?-1:1)]:[6,g.h+.5]},
   // Height of the ground a person stands on: the pavement where there is one.
   height(x,z){let h=0;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d),d=hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h;if(d<=0)return 0;if(!g.own&&g.edge.raised>2&&d<g.edge.wide)h=g.edge.rise}return h},
   materials:looks

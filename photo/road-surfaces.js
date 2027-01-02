@@ -33,8 +33,8 @@ export function roadSurfaces(surf){
   return pow(t/vec3(.287,.235,.136),vec3(1.15))*mix(vec3(.215,.172,.108),vec3(.088,.112,.035),smoothstep(.36,.62,wide_.g*.6+near_.g*.45));}`
 
  const road=surface('road',{uv:2,edge:4,lane:4,junc:4},{pCol:a.pCol,pNor:a.pNor,pWear},`
-  // A slow sideways drift hides the repeat of the photo, which is cheaper than blending two copies.
-  vec2 m=vW.xz;vec4 broad=texture2D(pWear,m*vec2(.031,.023)),fine=texture2D(pWear,m/11.3);vec2 a=m/4.04+.15*sin(m.yx*.23)+.3*sin(m.yx*.071+1.3);
+  // Three photo lookups in all, because roads fill half the screen. A slow sideways drift hides the repeat, and sines stand in for the widest stains.
+  vec2 m=vW.xz;vec4 fine=texture2D(pWear,m/12.7);float slow=.5+.2*sin(m.x*.13+1.7*sin(m.y*.09))+.2*sin(m.y*.19+1.3*sin(m.x*.06));vec3 broad=vec3(0.,mix(fine.b,slow,.55),mix(fine.g,slow,.75));vec2 a=m/4.04+.15*sin(m.yx*.23)+.3*sin(m.yx*.071+1.3);
   vec3 tc=texture2D(pCol,a).rgb;vec4 pk=texture2D(pNor,a);tilt=(pk.xy*2.-1.)*1.15;rough=pk.b*.98;
   float x=vUv.x,s=vUv.y,style=floor(vLane.x+.1),open=step(vLane.x-style,.25),half_=vLane.z,tone=vLane.w;
   float dl=vEdge.x,dr=vEdge.z,kl=clamp(vEdge.y,0.,1.),kr=clamp(vEdge.w,0.,1.);
@@ -51,7 +51,7 @@ export function roadSurfaces(surf){
   if(h2.x<(style==0.?.42:style==5.?.5:.3)&&style!=4.){vec2 q=abs(vec2(mod(x+1.55*tone,3.1)-1.55,mod(s,13.)-4.-h2.y*5.))-vec2(.55+.6*h2.y,1.+2.2*fract(h2.x*7.));float away=max(q.x,q.y)+(fine.g-.5)*.12,f=fwidth(away)+.01,in_=1.-smoothstep(-f,f,away),rim=1.-smoothstep(.035,.05+f,abs(away));c=mix(c,vec3(.075,.074,.074)*(.75+.5*tc.g/.228),in_*.62);c=mix(c,vec3(.028),rim*.6);rough-=.12*rim;}
   if(style<4.&&half_>3.){ // iron covers over the drains
    float row=floor(s/37.);vec2 h=fract(sin(vec2(row*7.13+tone*31.,row*3.71+tone*17.))*437.5);vec2 q=vec2(x-(h.x-.5)*half_*1.1,mod(s,37.)-6.-h.y*24.);float r=length(q),f=fwidth(r)+.004;
-   if(h.y<.7&&r<.6){float lid=1.-smoothstep(.3,.3+f,r),ring=1.-smoothstep(.05,.05+f,abs(r-.36)),bars=smoothstep(.3,.7,abs(fract(q.x*9.)-.5)*2.)*smoothstep(.3,.7,abs(fract(q.y*9.)-.5)*2.);c=mix(c,vec3(.17,.165,.155),ring*.55);c=mix(c,vec3(.05,.045,.041)*(.6+.8*bars),lid);rough=mix(rough,.5,lid);}
+   if(h.y<.7&&r<.6){float lid=1.-smoothstep(.3,.3+f,r),ring=1.-smoothstep(.05,.05+f,abs(r-.36)),bars=smoothstep(.3,.7,abs(fract(q.x*9.)-.5)*2.)*smoothstep(.3,.7,abs(fract(q.y*9.)-.5)*2.);c=mix(c,vec3(.17,.165,.155),ring*.55);c=mix(c,vec3(.05,.045,.041)*(.6+.8*bars),lid);rough=mix(rough,.78,lid);}
   }
   if(open>.5&&style>0.&&style<4.||vJunc.z>.5){
    float w=fwidth(x)+1e-4,f=fwidth(vLane.y),j=vJunc.x,wj=fwidth(j)+1e-4;
@@ -81,9 +81,9 @@ export function roadSurfaces(surf){
   diffuseColor.rgb=c;`)
 
  // stone: metres along, place across the profile, painted or not. Across: below 0 the gutter, up to .5 the kerb, 2 drain slabs, 4 a grate, 6 a rail.
- const kerb=surface('kerb',{stone:3},{pCol:k.pCol,pNor:k.pNor,pWear},`
-  float u=vStone.x,v=vStone.y;vec2 m=vec2(u,v)/1.9;vec3 tc=texture2D(pCol,m).rgb;tilt=(texture2D(pNor,m).xy*2.-1.)*.6;rough=.9;
-  float blot=texture2D(pWear,vW.xz*.061+vW.y*.05).g,fine=texture2D(pWear,vW.zx*.27).g,w=fwidth(u)+.004;vec3 g=pow(tc/vec3(.272,.241,.163),vec3(.7));g=mix(vec3(dot(g,vec3(.333))),g,.45);
+ const kerb=surface('kerb',{stone:3},{pCol:k.pCol,pWear},`
+  float u=vStone.x,v=vStone.y;vec2 m=vec2(u,v)/1.9;vec3 tc=texture2D(pCol,m).rgb,wear=texture2D(pWear,vW.xz*.13+vW.y*.07).rgb;rough=.9;
+  float blot=wear.g,fine=wear.b,w=fwidth(u)+.004;vec3 g=pow(tc/vec3(.272,.241,.163),vec3(.7));g=mix(vec3(dot(g,vec3(.333))),g,.45);
   if(v<-.3)c_=vec3(.2,.188,.165)*g*(.6+.6*blot);
   else if(v<1.){float n=u/.9,j=abs(fract(n)-.5)*.9;c_=vec3(.43,.405,.35)*g*(.62+.6*blot);
    float chip=smoothstep(.34,.52,fine+.22*blot);c_=mix(c_,mix(vec3(.035),vec3(.6,.58,.52),step(.5,fract(n*.5)))*(.75+.4*blot),vStone.z*(.35+.6*chip));
@@ -94,7 +94,7 @@ export function roadSurfaces(surf){
   diffuseColor.rgb=c_;`.replace('float u=','vec3 c_;float u='))
 
  const verge=surface('verge',{uv:2},{pCol:e.pCol,pNor:e.pNor,pWear},`
-  vec2 m=vW.xz,lean;vec3 g=ground(m,lean);float fine=texture2D(pWear,m/11.3).g,near_=texture2D(pWear,m*.21).g;tilt=lean;rough=.97;
+  vec2 m=vW.xz,lean;vec3 g=ground(m,lean);float fine=lean.x*.5+.5,near_=texture2D(pWear,m*.16).g;tilt=lean;rough=.97;
   float away=smoothstep(.1,.85,vUv.x+(fine-.5)*.7+(near_-.5)*.5);
   diffuseColor.rgb=mix(vec3(.215,.19,.152)*(.7+.6*fine)*(.75+.25*g/vec3(.15,.14,.07)),g,away);`)
  verge.onBeforeCompile=(was=>sh=>{was(sh);sh.fragmentShader=sh.fragmentShader.replace(/\nvec3 bend/,'\n'+ground+'\nvec3 bend')})(verge.onBeforeCompile)
