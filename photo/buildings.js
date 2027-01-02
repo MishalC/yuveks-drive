@@ -47,7 +47,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  const each=(h,f)=>{for(let i=floor(h.x0/16);i<=floor(h.x1/16);i++)for(let j=floor(h.z0/16);j<=floor(h.z1/16);j++)f(key(i,j))}
 
  // ---- Kind, height and colours
- const verge=w=>w>=9?2.1:w>6?1.5:.7
+ const verge=w=>w>=9?2.1:w>6?1.5:1
  function decide(h){
   const {q}=h;seed=imul(q.id)%2147483646+1;rnd();rnd()
   // Keep clear of the road and its pavement.
@@ -135,6 +135,8 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    wallFace(f.A[0]-X,f.A[1]-Z,f.B[0]-X,f.B[1]-Z,-.12,top,f.nx,f.nz,f.L,H,f.ground||h.floors>1?G:H,bytes(f.k,h.floors,f.up,f.ground),bytes(near5(f.a),near5(f.d),near5(f.D),near5(f.deep)),bytes(f.seed,f.marks,age,near5(h.over)),f.tint|near5(h.parapet)<<24,h.trim|f.cols<<24)
   }
   const Q=P.map(([x,z])=>[x-X,z-Z])
+  // A narrow cement path runs round the foot of a house, so walls do not grow straight out of the grass.
+  if(h.kind!=='shop'){const E=spread(Q,.65);for(const f of h.faces){const i=P.indexOf(f.A),j=(i+1)%P.length;if(!f.hidden)plane(SKIN.paving,hex('#9b958a'),S,age,E[i][0],.006,E[i][1],E[j][0],.006,E[j][1],Q[j][0],.006,Q[j][1],Q[i][0],.006,Q[i][1])}}
   if(h.roof==='flat')deck(h,Q,top);else pitched(h,Q)
  }
  const cap=(kind,tint,seed,age,Q,y,down)=>{
@@ -252,7 +254,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
     const show=f.ground>0||f===h.front,put=(...a)=>box(f,X,Z,...a),far=(...a)=>{if(!stage)put(...a)},close=(...a)=>{if(stage)put(...a)},mid=f.L/2
     if(h.parapet>.1)far(BOX.plaster,0,130,trim,mid,top-.1,0,f.L+.12,.1,.07)
     if(show&&f.marks&MARK.ledge)for(let j=1;j<h.floors;j++)close(BOX.plaster,0,70,trim,mid,G+(j-1)*F-.06,0,f.L,.12,.07)
-    if(f.L>4)for(const u of show?[.2,f.L-.2]:[f.L*.5])close(BOX.metal,0,60,pipe,u,.1,0,.085,top-.2,.1)
+    if(f.L>4)for(const u of show?[.2,f.L-.2]:[.22])close(BOX.metal,0,60,pipe,u,.1,0,.085,top-.2,.1)
     if(f.ground===GROUND.shops){
      const k=max(1,floor(f.L/4.6+.5)),w=f.L/k;far(BOX.plaster,0,160,hex('#c3beb1'),mid,G-.02,0,f.L+.04,.14,1.1)
      for(let i=0;i<k;i++){
@@ -260,7 +262,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
       close(BOX.plaster,0,70,trim,i*w+.1,0,0,.2,2.9,.1);if(i===k-1)close(BOX.plaster,0,70,trim,f.L-.1,0,0,.2,2.9,.1)
       const q=rnd();if(q<.42)far(BOX.awning,0,140,pick(list('9b2f27 27604f 2b4f7d b98a35 3d6a8c a8552c')),c,2.84,.16,w-.15,.05,1.5+rnd()*.4,.5)
       else if(q<.6)far(BOX.blade,floor(rnd()*48),150,0,i*w+.1,G+.18+rnd()*.3,.12,.1,.62,1.5)
-      if(state>=.6){let u=c-w/2+.5;for(let b=0;b<4&&u<c+w/2-.5;b++){const s=.4+rnd()*.4,t=.3+rnd()*.7;if(rnd()<.75)close(BOX.crate,0,65,pick(list('b38a55 4b6f8c a8452f c9b48a 5c7a48 d8d2c2 8a5a3a')),u+s/2,.1,.1+rnd()*.2,s,t,.35+rnd()*.25);u+=s+.08+rnd()*.3}}
+      if(state>=.6){let u=c-w/2+.5;for(let b=0;b<4&&u<c+w/2-.5;b++){const s=.34+rnd()*.3,t=.25+rnd()*.5;if(rnd()<.75)close(BOX.crate,0,65,pick(list('a58459 64798a 94604e b8a684 74805e bdb7a8 7f6148 8d8b84')),u+s/2,.1,.1+rnd()*.2,s,t,.35+rnd()*.25);u+=s+.08+rnd()*.3}}
       close(BOX.plaster,0,60,hex('#a7a195'),c,-.05,0,w-.3,.16,.45)
      }
      if(h.floors>1&&rnd()<.28){const W=min(f.L-.6,2.6+rnd()*2.4),y=G+.35+floor(rnd()*(h.floors-1))*F;if(W>1.8)far(BOX.sign,floor(rnd()*48),170,0,W/2+.3+rnd()*(f.L-W-.6),y+.4,.05,W,W*.28,.16)}
@@ -297,7 +299,9 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  for(const k of ['position','normal','uv'])pool.setAttribute(k,cube.attributes[k])
  const A=new T.InstancedInterleavedBuffer(new Float32Array(MOST*9),9),B=new T.InstancedInterleavedBuffer(new Uint8Array(MOST*8),8),BU=new Uint32Array(B.array.buffer);A.setUsage(T.DynamicDrawUsage);B.setUsage(T.DynamicDrawUsage)
  pool.setAttribute('spot',new T.InterleavedBufferAttribute(A,4,0));pool.setAttribute('size',new T.InterleavedBufferAttribute(A,3,4));pool.setAttribute('push',new T.InterleavedBufferAttribute(A,2,7));pool.setAttribute('hue',new T.InterleavedBufferAttribute(B,4,0,true));pool.setAttribute('sort',new T.InterleavedBufferAttribute(B,4,4));pool.instanceCount=0
- const fittings=new T.Mesh(pool,fit);fittings.customDepthMaterial=shade;fittings.castShadow=fittings.receiveShadow=true;fittings.frustumCulled=false;s.add(fittings)
+ const fittings=new T.Mesh(pool,fit);fittings.customDepthMaterial=shade;fittings.castShadow=fittings.receiveShadow=true;fittings.frustumCulled=false;fittings.renderOrder=1;s.add(fittings)
+ // The sun's shadow picture reaches less far than the eye, so only the nearest boxes, which come first, go into it.
+ let shaded=0;fittings.onBeforeShadow=()=>{pool.instanceCount=shaded};fittings.onAfterShadow=()=>{pool.instanceCount=stats.boxes}
  const last={x:1e9,z:0,a:0,b:0,n:-1};let wants=0
  function gather(x,z,fx,fz,until){
   const list=[];wants=0
@@ -307,9 +311,10 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    list.push(h,d,c)
   }
   const X=round(x/160)*160,Z=round(z/160)*160;let k=0
-  for(let i=0;i<list.length;i+=3){
+  for(const close of [true,false]){for(let i=0;i<list.length;i+=3){
+   if(list[i+1]<78!==close)continue
    const {F,U,n,big}=list[i].record,c=list[i+2],count=min(list[i+1]>90?big:n,MOST-k),p=k*9,ox=c.X-X,oz=c.Z-Z,a=A.array;a.set(count===n?F:F.subarray(0,count*9),p);BU.set(count===n?U:U.subarray(0,count*2),k*2);for(let j=0,q=p;j<count;j++,q+=9){a[q]+=ox;a[q+2]+=oz}k+=count
-  }
+  }if(close)shaded=k}
   pool.instanceCount=stats.boxes=k;fittings.visible=k>0;fittings.position.set(X,0,Z);for(const [b,w] of [[A,9],[B,8]]){b.clearUpdateRanges();b.addUpdateRange(0,k*w);b.needsUpdate=true}
   Object.assign(last,{x,z,a:fx,b:fz,n:stats.cells})
  }
@@ -320,7 +325,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const g=cut()
   const o=new T.Mesh(g,wall);o.custom=true;o.castShadow=o.receiveShadow=true;o.position.set(cell.X,0,cell.Z);o.updateMatrix();o.matrixAutoUpdate=false
   // The same triangles are laid down in depth first, so the costly wall surface is worked out once for each pixel.
-  const under=new T.Mesh(g,hush);under.renderOrder=-1;under.raycast=()=>{};under.matrixAutoUpdate=false;o.add(under)
+  const under=new T.Mesh(g,hush);under.renderOrder=-1;under.raycast=()=>{};under.matrixAutoUpdate=false;o.add(under);o.renderOrder=1 // after cars and trees, which hide much of it
   if(cell.mesh){cell.root.remove(cell.mesh);cell.mesh.geometry.dispose()}cell.mesh=o;cell.root.add(o)
  }
  const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);apron(h,c.X,c.Z);porch(h,c.X,c.Z);fence(h,c.X,c.Z,c)}

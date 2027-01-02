@@ -10,7 +10,7 @@ export function createLandmarks({s},wall,hush){
  const all=new T.Group();all.name='landmarks';s.add(all)
  // Everything drawn by f around x,z becomes one shape.
  function raise(x,z,f,turn=0){
-  clear();f();const g=cut().rotateY(turn),o=new T.Mesh(g,wall),under=new T.Mesh(g,hush);o.position.set(x,0,z);o.castShadow=o.receiveShadow=true;under.renderOrder=-1;o.add(under);o.updateMatrixWorld(true);o.matrixAutoUpdate=under.matrixAutoUpdate=false;all.add(o)
+  clear();f();const g=cut().rotateY(turn),o=new T.Mesh(g,wall),under=new T.Mesh(g,hush);o.position.set(x,0,z);o.castShadow=o.receiveShadow=true;under.renderOrder=-1;o.renderOrder=1;o.add(under);o.updateMatrixWorld(true);o.matrixAutoUpdate=under.matrixAutoUpdate=false;all.add(o)
  }
  // A tower on an outline that turns clockwise on the map. Storeys, window pattern and paints are shared by every face.
  function tower(P,{H,floors,G=5,type=WALL.curtain,ground=GROUND.lobby,bay=4.2,a=1,d=.7,D=2.9,deep=.2,cols=3,tint='#a7b7bd',trim='#d5d8d6',frame=2,foot=-.1,parapet=1.2,seed=9,marks=0}){
@@ -28,10 +28,10 @@ export function createLandmarks({s},wall,hush){
 
  // Lotus Tower: a green stem that widens at the foot, a closed bud of two rows of petals, and a mast.
  raise(437,-4083,()=>{
-  const stem=hex('#4f8f6b'),dark=hex('#2f6549'),pink=hex('#c9528f'),deep=hex('#8e2f6c'),pale=hex('#e29abb'),stone=hex('#ddd9cf'),steel=hex('#c9c8c2'),glass=hex('#33434a')
+  const stem=hex('#457f5e'),dark=hex('#28563e'),pink=hex('#b23a7d'),deep=hex('#7f2460'),pale=hex('#cf6f9f'),stone=hex('#ddd9cf'),steel=hex('#c9c8c2'),glass=hex('#33434a')
   tower(ring(33,28),{H:8.5,floors:2,G:4.4,type:WALL.strip,a:3,d:.5,D:3.2,bay:6,tint:'#dcd8cd',trim:'#f0ece2',parapet:.9});turned(SKIN.plain,stone,[[36,8.2],[36,8.8],[24,9.6],[15,10.2]],28)
   turned(SKIN.plain,stem,[[13.5,9],[11.2,18],[9.4,32],[8.3,52],[7.7,90],[7.4,150],[7.4,206]],32,8,.12)
-  for(const y of [60,110,160])turned(SKIN.plain,dark,[[7.5,y],[7.9,y+.3],[7.9,y+1.4],[7.5,y+1.7]],24)
+  for(const y of [60,110,160])turned(SKIN.plain,dark,[[7.6,y],[8.6,y+.4],[8.6,y+1.5],[7.6,y+1.9]],24)
   turned(SKIN.plain,dark,[[7.4,203],[10,207],[14,211],[17,214]],28);turned(SKIN.tank,glass,[[17,214],[18.6,218],[19.2,222],[19.2,241],[18,244]],28)
   for(const y of [221,226,231,236,241])turned(SKIN.plain,steel,[[19.3,y],[19.7,y+.1],[19.7,y+.7],[19.3,y+.8]],28)
   // Petals: wide at the middle, closing to a point, leaning out at the tip.

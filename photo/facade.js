@@ -17,7 +17,7 @@ vec3 signAt(float tile,vec2 q,vec2 gx,vec2 gy){vec2 k=vec2(1./${SIGN_COLS}.,-1./
 `
 
 const wallHead=`
-varying vec4 vSpan,vGrid,vOpen,vLook,vTint,vTrim;varying vec3 vN,vP;uniform vec3 toSun;
+varying vec4 vSpan,vGrid,vOpen,vLook,vTint,vTrim;varying vec3 vN,vP,vE;uniform vec3 toSun;
 // A room behind glass, or an open shop, seen with real parallax. q is the point on the opening, s its size, d the view ray.
 vec3 room(vec2 q,vec2 s,vec3 d,float h,float shop,float px){
  vec3 p=vec3(q,0.),lo=vec3(-.9-h,shop>.5?-.15:-.95,0.),hi=vec3(s.x+.9+fract(h*7.)*.8,s.y+(shop>.5?.35:.45),shop>.5?3.2+h*2.5:2.6+h*1.6);
@@ -28,12 +28,12 @@ vec3 room(vec2 q,vec2 s,vec3 d,float h,float shop,float px){
  float deep=a.z/hi.z;c*=mix(.4,.07,pow(max(deep,0.),.6));
  if(shop>.5){
   // Shelves of goods, a rail of clothes, or a dim room with a counter. Light falls off from the street and from one tube lamp.
-  vec2 v=k==w.x?a.zy:a.xy;float way=fract(h*3.31),rh=way<.3?.34:.46,row=floor(v.y/rh),f=fract(v.y/rh),x=v.x*(way<.3?4.2:2.7)+row*1.7;x+=.38*sin(x*1.9+row*2.3);
-  float item=floor(x),g=fract(sin(item*12.99+row*78.2+h*31.)*437.5),g2=fract(g*57.3),crisp=smoothstep(.09,.025,px),light=.42*exp(-deep*2.3)+.05+.06*smoothstep(1.2,2.4,v.y);
-  vec3 dull=vec3(.33,.3,.25)*(.5+g2),hue=g<.25?vec3(.4,.12,.08):g<.45?vec3(.1,.2,.3):g<.6?vec3(.45,.34,.12):g<.72?vec3(.13,.24,.13):vec3(.5,.47,.42);
+  vec2 v=k==w.x?a.zy:a.xy;float way=fract(h*3.31),rh=way<.3?.3:.38,row=floor(v.y/rh),f=fract(v.y/rh),x=v.x*(way<.3?7.5:way<.62?5.2:way<.78?4.6:2.7)+row*1.7;x+=.38*sin(x*1.9+row*2.3);
+  float item=floor(x),g=fract(sin(item*12.99+row*78.2+h*31.)*437.5),g2=fract(g*57.3),crisp=smoothstep(.075,.018,px),light=.42*exp(-deep*2.3)+.05+.06*smoothstep(1.2,2.4,v.y);
+  vec3 dull=vec3(.27,.24,.19)*(.4+g2),hue=g<.2?vec3(.33,.1,.07):g<.38?vec3(.09,.17,.25):g<.56?vec3(.38,.29,.12):g<.68?vec3(.11,.2,.12):vec3(.4,.37,.32);
   if(k==w.y)c=d.y<0.?vec3(.17,.13,.1)*light*1.6:mix(vec3(.3,.29,.26)*light,vec3(1.3,1.27,1.15),step(.86,fract(a.z*.45))*step(.25,fract(a.x*.45))*crisp);
-  else if(way<.62){vec3 stuff=mix(dull,hue,.55)*(.45+.55*sin(3.14*fract(x)))*step(f,.38+.5*g2);float board=step(.93,f);stuff=mix(stuff,vec3(.25,.2,.14),board);c=mix(vec3(.13,.115,.095),mix(vec3(.13,.115,.095),stuff,step(v.y,2.3)),crisp*.85+.1)*light*1.7;}
-  else if(way<.78){float y=v.y;c=mix(vec3(.35,.33,.29),mix(dull,hue,.8)*(.55+.45*sin(3.14*fract(x))),step(.75+.3*g2,y)*step(y,1.95)*crisp)*light*1.5;}
+  else if(way<.62){vec3 stuff=mix(dull,hue,.45)*(.35+.65*sin(3.14*fract(x)))*step(f,.3+.55*g2)*(.55+.45*smoothstep(1.,.5,f));float board=step(.93,f);stuff=mix(stuff,vec3(.25,.2,.14),board);c=mix(vec3(.13,.115,.095),mix(vec3(.13,.115,.095),stuff,step(v.y,2.3)),crisp*.85+.1)*light*1.7;}
+  else if(way<.78){float y=v.y;float hang=step(.7+.45*g2,y)*step(y,1.9)*step(.12,g);c=mix(vec3(.33,.31,.27),mix(dull,hue,.55)*(.3+.7*sin(3.14*fract(x)))*(.75+.25*sin(x*21.))*smoothstep(1.95,1.6,y),hang*crisp);c=mix(c,vec3(.22,.21,.18),hang*(1.-crisp)*.6)*light*1.4;}
   else{vec2 q=v*vec2(.9,1.)+vec2(h*3.,0.);float sheet=step(.2,fract(q.x))*step(fract(q.x),.62)*step(1.35,v.y)*step(v.y,1.95)*step(.4,fract(floor(q.x)*.37+h));c=mix(mix(vec3(.36,.38,.33),vec3(.42,.36,.27),step(.5,fract(h*23.))),hue*1.2,sheet*crisp);if(v.y<1.02)c=vec3(.15,.085,.045)*(.8+.4*step(.5,fract(v.x*1.1)));c*=light*1.3;}
  }else{
   float into=d.x/max(d.z,.2)*.1,side=min(q.x,s.x-q.x)+into,drawn=s.x*(fract(h*5.3)<.3?.5:.06+.3*fract(h*9.1)),folds=.5+.5*sin((q.x+into)*38.+sin(q.y*2.)*1.2);
@@ -47,11 +47,11 @@ vec3 patchwork(float h){return h<.2?vec3(.62,.5,.3):h<.36?vec3(.28,.42,.4):h<.5?
 `
 
 const wallBody=`
- float kind=floor(vGrid.z+.5),seed=floor(vLook.x+.5),age=vLook.z/255.,away=length(vViewPosition);int marks=int(vLook.y+.5);
- vec3 N=normalize(vN),e=inverseTransformDirection(-vViewPosition,viewMatrix),U=abs(N.y)>.98?vec3(1.,0.,0.):normalize(vec3(N.z,0.,-N.x)),V=cross(N,U);
+ float kind=floor(vGrid.z+.5),seed=floor(vLook.x+.5),age=vLook.z/255.,away=length(vE);int marks=int(vLook.y+.5);
+ vec3 N=normalize(vN),e=vE/away,U=abs(N.y)>.98?vec3(1.,0.,0.):normalize(vec3(N.z,0.,-N.x)),V=cross(N,U);
  bool wall=kind<15.5;vec2 at=wall?vec2(vSpan.x,vP.y):vSpan.xy,gx=dFdx(at),gy=dFdy(at),px=abs(gx)+abs(gy)+1e-4,mm=at+seed*vec2(3.71,1.93);
  vec3 tc=texture2D(pCol,mm/2.3).rgb;vec4 pk=texture2D(pNor,mm/2.3);float blot=texture2D(pWear,mm*.043+.3).g,run=texture2D(pWear,vec2(mm.x*.23,mm.y*.031)).b,fine=texture2D(pWear,mm*.21).g;
- vec3 grain=pow(tc/vec3(.277,.251,.201),vec3(.55)),c=vTint.rgb,S=vec3(dot(toSun,U),dot(toSun,V),dot(toSun,N));vec2 tilt=(pk.xy*2.-1.)*.75;
+ vec3 grain=sqrt(tc*vec3(3.61,3.98,4.98)),c=vTint.rgb,S=vec3(dot(toSun,U),dot(toSun,V),dot(toSun,N));vec2 tilt=(pk.xy*2.-1.)*.75;
  rough=.94;metal=0.;mirror=1.;lit=1.;open_=1.;glow=vec3(0.);vec3 bn=N;
  if(wall){
   float u=at.x,y=at.y,L=vSpan.y,H=vSpan.z,G=vSpan.w,ground=floor(vGrid.w+.5),n=max(1.,floor(vGrid.y+.5)),k=max(1.,floor(vGrid.x+.5)),fh=(H-G)/max(n-1.,1.),j=0.,y0=0.,ch=G,over=vLook.w*.05,parapet=vTint.a,top=H+parapet;
@@ -79,7 +79,7 @@ const wallBody=`
   stain=max(stain,smoothstep(.42,.74,blot+.34*exp(-y*1.1))*exp(-y*.75)*.7)*(.35+1.1*age);
   if(type>.5&&type<3.5&&d>.5){float b=max(d-p.y,0.);stain=max(stain,step(p.y,d)*exp(-b*1.6)*smoothstep(.16,.0,abs(abs(p.x)-a))*smoothstep(.3,.6,run+.15)*(.25+.5*age));}
   vec3 flake=mix(c,bare*1.5,smoothstep(.62,.7,fine*.55+blot*.45+.12*exp(-y))*age*.9);
-  c=flake*grain*(.83+.32*blot);c*=mix(vec3(1.),vec3(.33,.31,.27),clamp(stain,0.,1.));c=mix(c,vec3(.2,.125,.075),.5*exp(-y*3.2)*smoothstep(.3,.7,fine+.2));
+  c=flake*grain*(.7+.3*blot);c*=mix(vec3(1.),vec3(.33,.31,.27),clamp(stain,0.,1.));c=mix(c,vec3(.2,.125,.075),.5*exp(-y*3.2)*smoothstep(.3,.7,fine+.2));
   vec3 skin=c;
   // Ledges: the slab over the opening throws shade and keeps light off the wall under it.
   float ys=D+.1,hs=a+.22,dp=(marks&32)!=0?.55:.0;
@@ -137,7 +137,7 @@ const wallBody=`
    if(ground==3.&&y<.32)c=mix(c,bare,.65);
   }
   // The sun, followed back out of the opening and past the ledge.
-  if(S.z<.02)lit=z>0.?0.:1.;
+  if(S.z<.02)lit=0.;
   else{
    vec2 o=q+S.xy*(z/S.z),soft=px*.7+.012+z*.02;if(z>.001){float crown=arch?D+a*.8:D;lit=smoothstep(-soft.x,soft.x,a-abs(o.x))*smoothstep(-soft.y,soft.y,crown-o.y)*smoothstep(-soft.y,soft.y,o.y-d);}
    if(dp>0.&&o.y<ys){float t=(ys-o.y)/S.y,out_=t*S.z;lit*=1.-smoothstep(dp+.03+px.y,dp-.03-px.y,out_)*smoothstep(hs+.04+px.x,hs-.04-px.x,abs(o.x+S.x*t));}
@@ -186,6 +186,8 @@ const wallBody=`
 
 function swap(text,pairs){for(const [a,b] of pairs){if(!text.includes(a))throw Error('facade shader: missing '+a);text=text.replace(a,b)}return text}
 
+// Six shadow samples are skipped where the sun cannot reach anyway.
+const light=['#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('&& receiveShadow','&& receiveShadow && lit>.001 && dot(normal,directLight.direction)>0.')]
 // A mirror picks up the houses across the street, not the open sky, when it looks level.
 const after=`#include <lights_fragment_end>
  reflectedLight.directDiffuse*=lit;reflectedLight.directSpecular*=lit;reflectedLight.indirectDiffuse*=open_;
@@ -201,10 +203,10 @@ export function createFacades(surf){
  const wall=new T.MeshStandardMaterial({roughness:1,metalness:0})
  wall.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,uniforms)
-  sh.vertexShader='invariant gl_Position;attribute vec4 span,grid,open,look,tint,trim;varying vec4 vSpan,vGrid,vOpen,vLook,vTint,vTrim;varying vec3 vN,vP;\n'+swap(sh.vertexShader,[['#include <begin_vertex>',`#include <begin_vertex>
-   vSpan=span;vGrid=grid;vOpen=open*.05;vLook=look;vTint=vec4(tint.rgb*tint.rgb,tint.a*12.75);vTrim=vec4(trim.rgb*trim.rgb,floor(trim.a*255.+.5));vN=normal;vP=position;`]])
+  sh.vertexShader='invariant gl_Position;attribute vec4 span,grid,open,look,tint,trim;varying vec4 vSpan,vGrid,vOpen,vLook,vTint,vTrim;varying vec3 vN,vP,vE;\n'+swap(sh.vertexShader,[['#include <begin_vertex>',`#include <begin_vertex>
+   vSpan=span;vGrid=grid;vOpen=open*.05;vLook=look;vTint=vec4(tint.rgb*tint.rgb,tint.a*12.75);vTrim=vec4(trim.rgb*trim.rgb,floor(trim.a*255.+.5));vN=normal;vP=position;vE=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;`]])
   sh.fragmentShader=common+wallHead+swap(sh.fragmentShader,[['#include <map_fragment>','vec3 col_=vec3(0.);{'+wallBody+'}'],['#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.04,1.);'],['#include <metalnessmap_fragment>','float metalnessFactor=metal;'],
-   ['#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(gN,0.)).xyz);'],['#include <lights_fragment_end>',after]])
+   ['#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(gN,0.)).xyz);'],light,['#include <lights_fragment_end>',after]])
  }
  wall.customProgramCacheKey=()=>'photo-facade'
 
@@ -223,7 +225,7 @@ export function createFacades(surf){
   sh.fragmentShader=common+'varying vec3 vIn,vSize,vHue,vFace;varying vec4 vSort;\n'+swap(sh.fragmentShader,[['#include <map_fragment>',`{
    float kind=floor(vSort.x+.5),seed=vSort.z;vec2 at=abs(vFace.x)>.5?vIn.zy:abs(vFace.y)>.5?vIn.xz:vIn.xy,gx=dFdx(at),gy=dFdy(at),px=abs(gx)+abs(gy)+1e-4,mm=at+seed*vec2(.71,.37);
    vec3 tc=texture2D(pCol,mm/2.3).rgb,c=vHue;float blot=texture2D(pWear,mm*.06+.3).g,run=texture2D(pWear,vec2(mm.x*.4,mm.y*.05)).b,fine=texture2D(pWear,mm*.3).g;
-   vec3 grain=pow(tc/vec3(.277,.251,.201),vec3(.55));rough=.92;metal=0.;mirror=1.;lit=1.;glow=vec3(0.);gN=vec3(0.);
+   vec3 grain=sqrt(tc*vec3(3.61,3.98,4.98));rough=.92;metal=0.;mirror=1.;lit=1.;glow=vec3(0.);gN=vec3(0.);
    open_=mix(.62,1.,smoothstep(0.,.3,vIn.z))*(vFace.y<-.5?.5:1.);
    if(kind<.5){c*=grain*(.8+.35*blot);c*=mix(vec3(1.),vec3(.32,.3,.26),smoothstep(.45,.75,run+.1)*.55*(vFace.y>.5?1.4:1.));}
    else if(kind<1.5){ // air conditioner
@@ -238,10 +240,10 @@ export function createFacades(surf){
     float s=step(.5,fract(vIn.x/.5));c=mix(c,vec3(.6,.57,.5),abs(vFace.x)>.5?0.:s)*(.75+.4*blot);rough=.95;open_=vFace.y<-.5?.6:1.;if(vFace.y<-.5)glow=c*.12;}
    else if(kind<5.5){c*=.85+.3*blot;rough=.45;metal=.35;} // metal
    else if(kind<6.5){rough=.06;mirror=3.;c=vec3(.02,.03,.03);glow=vec3(.03,.04,.04);} // glass rail
-   else if(kind<7.5){vec2 b=fract(at/vec2(.34,.24));float gap=max(step(b.x,.05),step(b.y,.1));c*=(.6+.6*fine)*(1.-.5*gap);} // crates and goods
+   else if(kind<7.5){vec2 b=fract(at/vec2(.42,.3)+vec2(seed*.37,0.));float gap=max(smoothstep(.05,.02,abs(b.x-.5)*.42),smoothstep(.03,.01,b.y*.3));c*=(.55+.55*fine)*(.75+.35*blot)*(1.-.35*gap);} // crates and goods
    else if(kind>8.5){if(abs(vFace.x)>.5){vec2 q=vec2(vFace.x>0.?1.-vIn.z/vSize.z:vIn.z/vSize.z,vIn.y/vSize.y),s=vSize.zy;c=signAt(vSort.y,q,gx/s,gy/s)*(.82+.25*blot);open_=1.;}else c=vec3(.08);rough=.45;} // sign that stands out over the pavement
    else{float x=vIn.x/.2,r_=fract(x);c*=(.8+.3*blot)*(.85+.2*step(.3,r_));c=mix(c,vec3(.19,.085,.04),smoothstep(.55,.75,run*.5+fine*.5)*.7);rough=.6;metal=.2;open_=vFace.y<-.5?.45:1.;} // tin sheet
-   diffuseColor.rgb=c;}`],['#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.04,1.);'],['#include <metalnessmap_fragment>','float metalnessFactor=metal;'],['#include <lights_fragment_end>',after]])
+   diffuseColor.rgb=c;}`],['#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.04,1.);'],['#include <metalnessmap_fragment>','float metalnessFactor=metal;'],light,['#include <lights_fragment_end>',after]])
  }
  fit.customProgramCacheKey=()=>'photo-fittings'
  const shade=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
