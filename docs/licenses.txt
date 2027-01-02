@@ -581,6 +581,8 @@ https://polyhaven.com/a/rocky_gravel
 track.webp, track-n.jpg: Weathered Brown Planks and Rust Coarse 01, recoloured by photo/marine.py
 https://polyhaven.com/a/weathered_brown_planks
 https://polyhaven.com/a/rust_coarse_01
+cooler.webp: Exterior Aircon Unit, photographed from the front and side by photo/cooler-blender.py and cut by photo/cooler.py
+https://polyhaven.com/a/exterior_aircon_unit
 stained.webp: Worn Mossy Plasterwall
 https://polyhaven.com/a/worn_mossy_plasterwall
 clay.webp, clay-n.jpg: Clay Roof Tiles 02
