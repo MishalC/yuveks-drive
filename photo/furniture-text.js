@@ -82,11 +82,11 @@ export function wording(name){
 const FONT='LocalSI, LocalTA, Arial'
 const fit=(g,text,x,y,wide,size,weight='bold')=>{g.font=`${weight} ${size}px ${FONT}`;const w=g.measureText(text).width;if(w>wide){g.save();g.translate(x,y);g.scale(Math.max(.62,wide/w),1);g.fillText(text,0,0,wide/Math.max(.62,wide/w));g.restore()}else g.fillText(text,x,y)}
 export const NAME=[256,112]
-// One name board, blue with a white rim.
-export function paintName(g,name){
+// One name board, blue with a white rim, a line of text at a time.
+export function* paintName(g,name){
  const [W,H]=NAME,[s,t,e]=wording(name),rows=[[s,31],[t,27],[e,31]].filter(r=>r[0])
  g.fillStyle='#173a7c';g.fillRect(0,0,W,H);g.strokeStyle='#e9ebe8';g.lineWidth=3;g.strokeRect(5.5,5.5,W-11,H-11);g.fillStyle='#f2f3ef';g.textAlign='center';g.textBaseline='middle'
- const grow=rows.length===1?1.35:rows.length===2?1.15:1,step=(H-20)/rows.length;rows.forEach(([v,size],i)=>fit(g,v,W/2,11+step*(i+.52),W-26,size*grow*(rows.length===3?.92:1)))
+ const grow=rows.length===1?1.35:rows.length===2?1.15:1,step=(H-20)/rows.length;for(const [i,[v,size]] of rows.entries()){yield;fit(g,v,W/2,11+step*(i+.52),W-26,size*grow*(rows.length===3?.92:1))}
 }
 
 // The fixed half of the sheet. Returns the place of each picture as [x, y, width, height] in pixels.
@@ -119,19 +119,55 @@ export function paintSheet(g,places){
  for(const e of places){const [s,t]=TOWNS[e];tile('to '+e,256,64,(w,h)=>{fill('#12508f',0,0,w,h);g.fillStyle='#f4f4ee';g.textAlign='left';g.font=`bold 23px ${FONT}`;g.fillText(s,4,19,122);g.fillText(t,130,19,122);g.font='bold 29px Arial';g.fillText(e,4,47,246)})}
  return spots
 }
-// Names change as you drive, so they share a second half of the sheet, drawn when a board comes near.
+// Half the width and height again, averaged as light and not as stored numbers, like the graphics card does it.
+const LIGHT=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}),STORED=Uint8Array.from({length:4097},(_,i)=>{const v=i/4096;return Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055))})
+function halve(a,b){
+ const {data:p,width:W}=a,{data:q,width:w,height:h}=b
+ for(let y=0,o=0;y<h;y++)for(let x=0;x<w;x++,o+=4){const i=(y*2*W+x*2)*4,j=i+W*4;for(let c=0;c<3;c++)q[o+c]=STORED[(LIGHT[p[i+c]]+LIGHT[p[i+4+c]]+LIGHT[p[j+c]]+LIGHT[p[j+4+c]])*1024+.5|0];q[o+3]=255}
+}
+
+// The fixed pictures have a sheet of their own. Road names change as you drive, so they share a second one. A new name is made in
+// small steps, one a frame, and only its own rectangle is sent to the graphics card, in five sizes.
 export function createSheet(r,places){
- const board=document.createElement('canvas');board.width=2048;board.height=1024;const g=board.getContext('2d');g.fillStyle='#173a7c';g.fillRect(1024,0,1024,1024)
- const spots=paintSheet(g,places),map=new T.CanvasTexture(board);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
- const [W,H]=NAME,COLS=4,ROWS=Math.floor(1024/H),slots=Array.from({length:COLS*ROWS},()=>({name:null,used:0})),small=document.createElement('canvas');small.width=W;small.height=H
- const pen=small.getContext('2d'),stamp=new T.CanvasTexture(small),at=new T.Vector2();stamp.colorSpace=T.SRGBColorSpace;stamp.generateMipmaps=false;stamp.minFilter=T.LinearFilter
- const edge=(x,y,w,h)=>[(x+1)/2048,1-(y+h-1)/1024,(w-2)/2048,(h-2)/1024],rects=Object.fromEntries(Object.entries(spots).map(([k,v])=>[k,edge(...v)]))
- let turn=0,drawn=-1
- return {map,rects,
-  // Place of a name on the sheet, or null while it waits for its turn to be drawn. One name is drawn per frame.
-  name(text,frame){
-   turn++;let best=null,i=0,k=0;for(const q of slots){if(q.name===text){q.used=turn;return q.rect}if(!best||q.used<best.used){best=q;k=i}i++}
-   if(drawn===frame)return null;drawn=frame
-   const x=1024+k%COLS*W,y=Math.floor(k/COLS)*H;paintName(pen,text);stamp.needsUpdate=true;r.copyTextureToTexture(stamp,map,null,at.set(x,1024-y-H));Object.assign(best,{name:text,used:turn,rect:edge(x,y,W,H)});return best.rect
+ const board=document.createElement('canvas');board.width=board.height=1024
+ const spots=paintSheet(board.getContext('2d'),places),map=new T.CanvasTexture(board);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+ const rects=Object.fromEntries(Object.entries(spots).map(([k,[x,y,w,h]])=>[k,[(x+1)/1024,1-(y+h-1)/1024,(w-2)/1024,(h-2)/1024]]))
+ const [W,H]=NAME,SIZES=5,COLS=4,ROWS=Math.floor(1024/H),slots=Array.from({length:COLS*ROWS},()=>({name:null,used:0}))
+ const names=new T.DataTexture(null,1024,1024);names.mipmaps=Array.from({length:SIZES},(_,i)=>{const n=1024>>i,data=new Uint8Array(n*n*4);new Uint32Array(data.buffer).fill(0xff7c3a17);return {data,width:n,height:n}})
+ names.colorSpace=T.SRGBColorSpace;names.magFilter=T.LinearFilter;names.minFilter=T.LinearMipmapLinearFilter;names.anisotropy=8;names.needsUpdate=true;r.initTexture(names);for(const m of names.mipmaps)m.data=null
+ const small=document.createElement('canvas');small.width=W;small.height=H
+ const pen=small.getContext('2d',{willReadFrequently:true}),sizes=Array.from({length:SIZES},(_,i)=>({data:new Uint8Array((W>>i)*(H>>i)*4),width:W>>i,height:H>>i})),wanted=new Map()
+ const gl=r.getContext(),card=r.properties.get(names).__webglTexture
+ let pass=1,job=null
+ // Sends one size of a board. Written out here because copyTextureToTexture waits for answers from the graphics card on every call.
+ function send(i,x,y){
+  const {data,width,height}=sizes[i];r.state.bindTexture(gl.TEXTURE_2D,card);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
+  gl.texSubImage2D(gl.TEXTURE_2D,i,x>>i,y>>i,width,height,gl.RGBA,gl.UNSIGNED_BYTE,data);r.state.unbindTexture()
+ }
+ function* make(text,slot){
+  const k=slots.indexOf(slot),x=k%COLS*W,y=Math.floor(k/COLS)*H
+  slot.name=null;yield* paintName(pen,text);yield;sizes[0].data=pen.getImageData(0,0,W,H).data;yield;halve(sizes[0],sizes[1]);yield;for(let i=2;i<SIZES;i++)halve(sizes[i-1],sizes[i])
+  for(let i=0;i<SIZES;i++){yield;send(i,x,y)}
+  // Top row first, so the height runs backwards. Two is added to the first number to tell the shader which sheet to read.
+  slot.name=text;slot.used=pass;slot.rect=[2+(x+1)/1024,(y+H-1)/1024,(W-2)/1024,-(H-2)/1024]
+ }
+ for(const _ of make('High Level Road',slots[0]));slots[0].name=null;slots[0].used=0 // one practice board while loading, because the first is always slow
+ return {map,names,rects,
+  // Called before each choice of what to draw. name() gives the place of a name, or null while it is being made.
+  fresh(){pass++;wanted.clear()},
+  name(text,away,shown){const q=slots.find(q=>q.name===text);if(q){q.used=Math.max(q.used,shown?pass:pass-.5);return q.rect}if(job?.text!==text){const w=wanted.get(text);if(!w||w.away>away)wanted.set(text,{away,shown:shown||!!w?.shown})}return null},
+  // One step, or everything that is wanted. True when a name was finished.
+  work(all){
+   let done=false
+   do{
+    if(!job){
+     let text=null,near=1e9;for(const [t,w] of wanted)if(w.away<near){near=w.away;text=t}if(text===null)break
+     let slot=slots[0];for(const q of slots)if(q.used<slot.used)slot=q
+     const {shown}=wanted.get(text);wanted.delete(text);if(slot.used>=(shown?pass:pass-.5))continue // every place is in use
+     job={text,steps:make(text,slot)}
+    }
+    if(job.steps.next().done){job=null;done=true}
+   }while(all)
+   return done
   }}
 }

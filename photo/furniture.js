@@ -54,10 +54,13 @@ function wireSurface(){
 }
 const STEPS=8,ribbon=(()=>{const p=[],q=[];for(let i=0;i<=STEPS;i++)p.push(i/STEPS,-1,0,i/STEPS,1,0);for(let i=0;i<STEPS;i++){const a=i*2;q.push(a,a+1,a+2,a+2,a+1,a+3)}return {p:new Float32Array(p),q}})()
 
-// Pictures: flat cards that each show one part of the sheet.
-function pictureSurface(map){
+// Pictures: flat cards that each show one part of a sheet. Road names have a second sheet, marked by a first number of two or more.
+function pictureSurface({map,names}){
  const m=new T.MeshStandardMaterial({map,roughness:.78,metalness:0,alphaTest:.5})
- m.onBeforeCompile=sh=>{sh.vertexShader='attribute vec4 patch_;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv=patch_.xy+uv*patch_.zw;')}
+ m.onBeforeCompile=sh=>{
+  sh.uniforms.names={value:names};sh.vertexShader='attribute vec4 patch_;varying float vName;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvName=step(1.5,patch_.x);vMapUv=patch_.xy-vec2(2.*vName,0.)+uv*patch_.zw;')
+  sh.fragmentShader='uniform sampler2D names;varying float vName;\n'+sh.fragmentShader.replace('#include <map_fragment>','vec4 fixedOnes=texture2D(map,vMapUv),roadName=texture2D(names,vMapUv);diffuseColor*=vName>.5?roadName:fixedOnes;')
+ }
  m.customProgramCacheKey=()=>'furniture-pictures';return m
 }
 
@@ -105,11 +108,12 @@ export function createFurniture(env){
  // Poles further away than this share one plain shape, without shadows.
  const PLAIN=62,plain=tinted(parts.farPoles(),400,true,false)
  const kinds=Object.entries(KINDS).map(([name,[reach,radius]])=>{const far=parts.FAR.indexOf(name),small=parts.SMALL.indexOf(name);return {name,reach,radius,far:far>=0&&[far,far],pick:far>=0?parts.NEAR[name]:small>=0?[small,small]:null,mesh:groups[far>=0?'poles':small>=0?'small':name]}}),byName=Object.fromEntries(kinds.map(k=>[k.name,k])),shared=[...Object.values(groups),plain]
- const towns=(atlas.starts||[]).filter(q=>TOWNS[q[0]]),sheet=createSheet(r,[...new Set(towns.map(q=>q[0]))]),CARDS=320,cards=stock(s,new T.PlaneGeometry(1,1),pictureSurface(sheet.map),CARDS,false)
+ const towns=(atlas.starts||[]).filter(q=>TOWNS[q[0]]),sheet=createSheet(r,[...new Set(towns.map(q=>q[0]))]),CARDS=320,cards=stock(s,new T.PlaneGeometry(1,1),pictureSurface(sheet),CARDS,false)
  cards.patch=new T.InstancedBufferAttribute(new Float32Array(CARDS*4),4).setUsage(T.DynamicDrawUsage);cards.geometry.setAttribute('patch_',cards.patch)
  const rules=createRules({near,street,towns}),wireLook=wireSurface(),laid=new Map(),stops=[],stats={cells:0,slowest:0,total:0,longest:0}
  const M=new T.Matrix4(),N=new T.Matrix4(),E=new T.Euler(),V=new T.Vector3(),box=new T.Sphere(),sight=new T.Frustum(),seen=new T.Vector3(1e9,0,0),facing=new T.Vector3(),now=new T.Vector3()
- let tick=0,again=true
+ const AHEAD=110 // names are made from this far away, well before their boards are drawn
+ let again=true
  // Every wire is one draw. The set is rebuilt only when a cell comes or goes.
  const LINES=6000,strands=new T.InstancedBufferGeometry(),ends=['from','to','line'].map(k=>{const q=new T.InstancedBufferAttribute(new Float32Array(LINES*3),3);strands.setAttribute(k,q);return q})
  strands.setAttribute('position',new T.BufferAttribute(ribbon.p,3));strands.setIndex(ribbon.q);strands.instanceCount=0
@@ -137,7 +141,7 @@ export function createFurniture(env){
  // Chooses what to draw. Things close by are kept even behind the camera, because their shadows can fall into view.
  function choose(){
   const {x,z}=cam.position;sight.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-  for(const m of shared)m.count=0;cards.count=0;let waiting=false
+  for(const m of shared)m.count=0;cards.count=0;sheet.fresh()
   const visible=(q,y,rad,reach)=>{const d=hypot(q.x-x,q.z-z);if(d>reach)return false;if(d<45)return true;box.center.set(q.x,y,q.z);box.radius=rad+6;return sight.intersectsSphere(box)}
   const put=(m,q)=>{const i=m.count++,e=m.instanceMatrix.array;e.set(q.m,i*16);e[i*16+12]-=centre.x;e[i*16+14]-=centre.z;return i}
   for(const h of laid.values()){
@@ -147,17 +151,20 @@ export function createFurniture(env){
     const away=k.far&&hypot(q.x-x,q.z-z)>PLAIN,m=away?plain:k.mesh;if(m.count>=m.size)continue
     const i=put(m,q);m.instanceColor.array.set(q.c,i*3);if(m.pick)m.pick.array.set(away?k.far:k.pick,i*2)
    }
-   for(const q of h.boards){if(cards.count>=CARDS||!visible(q,2.5,2,q.reach))continue;const rect=q.name?sheet.name(q.name,tick):q.rect;if(!rect){waiting=true;continue}cards.patch.array.set(rect,put(cards,q)*4)}
+   for(const q of h.boards){
+    let rect=q.rect;if(q.name){const d=hypot(q.x-x,q.z-z);if(d>AHEAD)continue;rect=sheet.name(q.name,d,d<=q.reach)}
+    if(rect&&cards.count<CARDS&&visible(q,2.5,2,q.reach))cards.patch.array.set(rect,put(cards,q)*4)
+   }
   }
   const send=(a,n)=>{a.clearUpdateRanges();a.addUpdateRange(0,n);a.needsUpdate=true}
   for(const m of shared){m.visible=m.count>0;if(m.visible){send(m.instanceMatrix,m.count*16);send(m.instanceColor,m.count*3);if(m.pick)send(m.pick,m.count*2)}}
   cards.visible=cards.count>0;if(cards.visible){send(cards.instanceMatrix,cards.count*16);send(cards.patch,cards.count*4)}
-  again=waiting
+  again=false
  }
 
  // Once a frame, after the camera has moved.
  function frame(cells){
-  const {x,z}=cam.position;tick++
+  const {x,z}=cam.position
   if(max(abs(x-centre.x),abs(z-centre.z))>200){centre.x=round(x/64)*64;centre.z=round(z/64)*64;changed=again=true;strung=false;for(const m of [close,distant,cards,net,...shared]){m.position.set(centre.x,0,centre.z);m.updateMatrix();m.matrixWorldNeedsUpdate=true}}
   showSignals();asked=0
   if(rules.survey(cells)){job=null;for(const [k,h] of laid)if(cells.get(k)!==h.cell){laid.delete(k);again=true;strung=false;for(let i=stops.length;i--;)if(stops[i].cell===k)stops.splice(i,1)}}
@@ -170,6 +177,7 @@ export function createFurniture(env){
   wireLook.uniforms.pixel.value=2*tan(cam.fov*PI/360)/r.domElement.height
   cam.updateMatrixWorld();cam.getWorldDirection(now)
   if(again||hypot(x-seen.x,z-seen.z)>1.5||now.dot(facing)<.9985){seen.copy(cam.position);facing.copy(now);choose()}
+  if(sheet.work(first)){again=true;if(first)choose()}
  }
  return {roadside(){return true},signal,frame,stops,stats,laid,heads:{close,distant},all:[net,cards,plain,...Object.values(groups)]}
 }
