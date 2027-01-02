@@ -1,7 +1,7 @@
-# Develops the light that photo/garage.mjs gathered into pictures with a clear background. usage: garage-develop.py <folder> <key> <out>
+# Develops the light that photo/garage.mjs gathered into pictures with a clear background. usage: garage-develop.py <folder> <key> <out> [word for the file names]
 import sys,json,numpy as np
 from PIL import Image
-keep,key,out=sys.argv[1:4];i=json.load(open(f'{keep}/{key}.json'));W,H=i['W'],i['H']
+keep,key,out=sys.argv[1:4];word=''.join(sys.argv[4:5]);i=json.load(open(f'{keep}/{key}.json'));W,H=i['W'],i['H']
 def load(h):
     a=np.concatenate([np.fromfile(f'{keep}/{key}.{h*3+k}',np.float32).reshape(H,W,4)[::-1] for k in range(3)],-1);return a/np.maximum(a[...,11:],1)
 halves=[load(h) for h in (0,1)]
@@ -47,9 +47,9 @@ im.save(f'{keep}/{key}.png');print(' ',key,im.size,'filled',im.getbbox())
 if out!='none':
     # The large picture, and a small one for the button: closer in, without the empty road around it.
     def small(a,w):return Image.fromarray(a).convert('RGBa').resize((w,round(w*a.shape[0]/a.shape[1])),Image.LANCZOS).convert('RGBA')
-    im.save(f'{out}/{key}Front.webp',quality=86,alpha_quality=88,method=6)
+    im.save(f'{out}/{key}{word}Front.webp',quality=86,alpha_quality=88,method=6)
     a=np.asarray(im)[...,3]*(solid>.5);ys,xs=np.where(a>128);w=xs.max()-xs.min();h=ys.max()-ys.min();half=max(w/2*1.03,h/2*1.03*1.6);cx,bottom=(xs.max()+xs.min())/2,ys.max()+h*.05
     size=(round(half*2),round(half*2/1.6));at=(round(half-cx),round(size[1]-bottom));button=Image.new('RGBA',size);button.paste(im,at);car=Image.new('L',size);car.paste(Image.fromarray((np.clip(solid,0,1)*255).astype(np.uint8)),at)
     u=np.linspace(-1,1,size[0])[None];v=np.linspace(0,1,size[1])[:,None];edge=np.clip((1-np.abs(u))/.25,0,1)*np.clip((1-v)/.12,0,1);b=np.array(button);k=np.asarray(car)/255;b[...,3]=b[...,3]*(k+(1-k)*edge)
-    small(b,440).save(f'{out}/{key}Small.webp',quality=84,alpha_quality=86,method=6)
-    import os;print('  ',*(f'{f} {os.path.getsize(f"{out}/{f}")//1024} KB' for f in (key+'Front.webp',key+'Small.webp')))
+    small(b,440).save(f'{out}/{key}{word}Small.webp',quality=84,alpha_quality=86,method=6)
+    import os;print('  ',*(f'{f} {os.path.getsize(f"{out}/{f}")//1024} KB' for f in (key+word+'Front.webp',key+word+'Small.webp')))

@@ -1,15 +1,16 @@
-// Makes the pictures of the vehicles on the selection screen from the shapes the game itself draws.
-// usage: node photo/garage.mjs [kia alto bike tuk] [--passes=400] [--time=40] [--slices=3] [--size=2000] [--turn=<lock file>] [--chrome=<path>] [--keep=<folder>] [--more]
+// Makes the pictures of the vehicles on the selection screen from the shapes the game itself draws: for the photo look from the models
+// built in Blender, or with --look-old from the earlier ones in vehicle-data.js.
+// usage: node photo/garage.mjs [kia alto bike tuk] [--look-old] [--blender=<path>] [--passes=400] [--time=40] [--slices=3] [--size=2000] [--turn=<lock file>] [--chrome=<path>] [--keep=<folder>] [--more]
 // --turn: a file held while the browser is open, for a machine where several programs take turns. Each slice of --time seconds is a turn.
 // Needs Chrome with a graphics chip, and Python with Pillow and numpy to develop and pack the pictures.
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import http from 'node:http';import {spawn} from 'node:child_process';import {build} from 'esbuild'
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import http from 'node:http';import {spawn,spawnSync} from 'node:child_process';import {build} from 'esbuild'
 import {picture} from './garage-models.js'
 const ROOT=path.join(import.meta.dirname,'..'),DOCS=ROOT+'/docs/',KEYS=['kia','alto','bike','tuk'],{sin,cos,min,max,abs,PI,hypot}=Math
 const all=process.argv.slice(2),opt=Object.fromEntries(all.filter(a=>a.startsWith('--')).map(a=>{const [k,...v]=a.slice(2).split('=');return [k,v.join('=')||true]})),wanted=all.filter(a=>!a.startsWith('--')),W=+(opt.size||2000),H=Math.round(W*.58),KEEP=opt.keep||fs.mkdtempSync(path.join(os.tmpdir(),'garage-'))
 const CHROME=opt.chrome||process.env.CHROME||['C:/Program Files/Google/Chrome/Application/chrome.exe','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome'].find(p=>fs.existsSync(p)),wait=ms=>new Promise(r=>setTimeout(r,ms))
 fs.mkdirSync(KEEP,{recursive:true})
 // Colours and plates as the game has them.
-const choices=[...fs.readFileSync(ROOT+'/main.js','utf8').matchAll(/^ \['(\w+)','[^']*','[^']*','[^']*','(#\w+)'/gm)].map(m=>m[2]),plates=eval(/PLATES=(\[.*?\])/.exec(fs.readFileSync(ROOT+'/photo/traffic.js','utf8'))[1]).slice(12)
+const choices=[...fs.readFileSync(ROOT+'/main.js','utf8').matchAll(/^ \['(\w+)','[^']*','[^']*','[^']*','(#\w+)'/gm)].map(m=>m[2]),plates=eval(/PLATES=(\[.*?\])/.exec(fs.readFileSync(ROOT+'/photo/own-cars.js','utf8'))[1])
 const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,colour=h=>[1,3,5].map(i=>linear(parseInt(h.slice(i,i+2),16)/255))
 
 // ---------------------------------------------------------------- shapes and what they are made of
@@ -29,6 +30,17 @@ function gather(sel){
   for(let k=0;k<3;k++){const q=a.index[i+k];for(let e=0;e<3;e++){P[t*9+k*3+e]=a.position[q*3+e];N[t*12+k*4+e]=a.normal[q*4+e]/32767}
    N[t*12+k*4+3]=plate?Math.round((1-(a.uv[q*2]/65535*4-Math.floor(a.uv[f*2]/65535*4+.001)))*1000)+min(1,max(0,(a.uv[q*2+1]/65535-.9375)*16))*.9:0}
  }
+ return {n,P,N,M,kind,stuffs:new Float32Array(stuffs)}
+}
+// The Blender models, cut finer for these pictures by garage-models.py: every triangle on its own, with the names of what it is made of.
+const SHINE={1:[.1,.1,.1],2:[2.2,2.35,2.6],4:GLOW[4],5:GLOW[5]},NAMES=['suv','hatch','bike','tuk'],LENS={clear:[.86,.89,.885],dark:[.1,.108,.115],redlens:[.62,.03,.025],amberlens:[.9,.36,.05],whitelens:[.95,.96,.96]}
+function model(sel){
+ const file=path.resolve(KEEP,NAMES[sel]+'.tri'),exe=opt.blender||process.env.BLENDER||'blender'
+ if(!fs.existsSync(file)||!opt.more&&!opt.reuse){const r=spawnSync(exe,['-b','--disable-autoexec','-P',ROOT+'/photo/garage-models.py','--',NAMES[sel],file],{encoding:'utf8'});if(r.error||r.status||!/triangles/.test(r.stdout))throw Error('Blender: '+(r.error||r.stdout.slice(-900)+r.stderr.slice(-900)))}
+ const raw=fs.readFileSync(file),size=raw.readUInt32LE(0),head=JSON.parse(raw.subarray(4,4+size)),n=head.triangles,all=raw.buffer.slice(raw.byteOffset+4+size),P=new Float32Array(all,0,n*9),D=new Float32Array(all,n*36,n*9),M=new Int32Array(all,n*72,n),N=new Float32Array(n*12),kind=new Uint8Array(n),paint=colour(choices[sel]),stuffs=[]
+ for(const s of head.stuffs){const painted=s.paint>.5,plate=s.code===7?1:s.code===8?0:-1;if(s.glass)stuffs.push(0,0,0,2, .02,sel===3&&s.name==='clear'?.6:0,0,0, 0,0,0,-1, ...LENS[s.name],0);else if(painted)stuffs.push(...paint,1, .38,.42,1,.03, 0,0,0,-1, 0,0,0,0);else if(s.code===1)stuffs.push(...s.tint.map(v=>v*.7),0, .05,.75,0,0, ...SHINE[1],-1, 0,0,0,0);else stuffs.push(...(s.name==='tyre'?[.038,.036,.034]:s.tint),0, s.rough,s.metal,0,0, ...(SHINE[s.code]||[0,0,0]),plate, 0,0,0,s.code===3?14:s.code)}
+ for(let t=0;t<n;t++){const s=head.stuffs[M[t]],q=s.code===7?head.rear:s.code===8?head.front:null;kind[t]=s.glass?1:0;for(let k=0;k<3;k++){for(let e=0;e<3;e++)N[t*12+k*4+e]=D[t*9+k*3+e]
+  if(q){const u=(P[t*9+k*3]-q[0])/q[2]*(s.code===7?-1:1)+.5,v=(P[t*9+k*3+1]-q[1])/q[3]+.5;N[t*12+k*4+3]=Math.round(min(1,max(0,u))*1000)+min(1,max(0,v))*.9}}}
  return {n,P,N,M,kind,stuffs:new Float32Array(stuffs)}
 }
 // Boxes within boxes, split where it saves the most work. Four texels a box: both children, with where each goes on.
@@ -54,7 +66,7 @@ function pack(g){
 // ---------------------------------------------------------------- the camera and the lights
 // One camera for all four, standing level, so they share one horizon and one ground. Small ones are shown a little larger: part of the picture
 // that is taken in, and how far the middle is moved to the right and ahead. The black car is exposed for longer. The turn is from the front towards the left side.
-const TURN=46*PI/180,FAR=8.6,EYE=1.3,WIDE=.315,EXPOSURE=[1.3,1,1,1],FRAME=[[1,0,0],[.9,0,0],[.54,.02,.05],[.79,0,.1]]
+const TURN=46*PI/180,FAR=8.6,EYE=1.3,WIDE=.315,EXPOSURE=opt['look-old']?[1.3,1,1,1]:[1.3,1,1.25,1.1],FRAME=opt['look-old']?[[1,0,0],[.9,0,0],[.54,.02,.05],[.79,0,.1]]:[[.985,0,0],[.83,0,0],[.54,.02,.05],[.79,0,.08]]
 function camera(sel){
  const s=sin(TURN),c=cos(TURN),[k,side,on]=FRAME[sel],right=[c,0,-s],eye=[s*FAR+c*side,EYE*k,c*FAR-s*side+on],wide=WIDE*k
  // --look=x,y,part: only part of the picture, larger, around x and y from -1 to 1. For checking detail.
@@ -76,7 +88,9 @@ function lights(sel){
   {at:at(-5.6,-1.2,1.7),u:k(F.map((v,i)=>v+R[i]*-.35),3),v:[0,1.5,0],glow:[3.7,4,4.5],soft:[.5,.8,-.3,0]}, // what the face reflects
   {at:at(2,7.5,3.7),u:k(R,5.2),v:[0,.7,0],glow:[8,4.6,2.7],soft:[.4,.7,0,0]}, // a rim of evening light behind, stronger on the side of the sunset
   {at:at(-1.5,-9,4.4),u:k(R,3.6),v:[0,1.8,0],glow:[5.4,5.2,5.3],soft:[.7,.7,0,0]}, // from beside the camera
-  ...[[[0,1.58,-.35],.42,.85,10],[[0,1.36,-.4],.36,.6,8],0,[[0,1.56,-.35],.4,.5,7]].slice(sel,sel+1).filter(Boolean).map(([p,a,b,l])=>({at:p,u:[a,0,0],v:[0,0,-b],glow:[l,l*.93,l*.84],soft:[.9,.9,0,0],down:true})) // under the roof, so the seats can be made out
+  ...(sel===2&&!opt['look-old']?[{at:at(4.2,-4.6,.75),u:k(F.map((v,i)=>v-R[i]*.55),2.1),v:[0,.7,0],glow:[9,8.6,8.3],soft:[.6,.9,0,0]}]:[]), // low, for the engine and the fork
+  ...(opt['look-old']?[]:[{at:at(-.4,-9.6,1.5),u:k(R,2.6),v:[0,.85,0],glow:[[3.4,3.4,3.5],[1.7,1.65,1.7],[3.6,3.5,3.5],[1.7,1.65,1.7]][sel],soft:[.8,.9,0,0]}]), // wide and low behind the camera, for tyres and dark corners
+  ...[[[0,1.58,-.35],.42,.85,10],[[0,1.36,-.4],.36,.6,8],0,[[0,1.56,-.35],.4,.5,opt['look-old']?7:22]].slice(sel,sel+1).filter(Boolean).map(([p,a,b,l])=>({at:p,u:[a,0,0],v:[0,0,-b],glow:[l,l*.93,l*.84],soft:[.9,.9,0,0],down:true})) // under the roof, so the seats can be made out
  ].map(l=>{const n=[l.u[1]*l.v[2]-l.u[2]*l.v[1],l.u[2]*l.v[0]-l.u[0]*l.v[2],l.u[0]*l.v[1]-l.u[1]*l.v[0]],to=(l.down?[0,0,0]:[0,.8,0]).map((v,i)=>v-l.at[i]);if(n[0]*to[0]+n[1]*to[1]+n[2]*to[2]<0)l.u=l.u.map(v=>-v);return l})
 }
 
@@ -100,7 +114,7 @@ async function expose(job,shape){
 
 // ---------------------------------------------------------------- all of it
 const developing=[];for(const key of wanted.length?wanted:KEYS){
- const sel=KEYS.indexOf(key),t0=performance.now(),all=gather(sel),view=camera(sel),where=tiles(all,view),shape=pack(all),counts=shape.map(a=>a.length/4),bin=Buffer.concat(shape.map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength))),file=`${KEEP}/${key}.`
+ const sel=KEYS.indexOf(key),t0=performance.now(),all=(opt['look-old']?gather:model)(sel),view=camera(sel),where=tiles(all,view),shape=pack(all),counts=shape.map(a=>a.length/4),bin=Buffer.concat(shape.map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength))),file=`${KEEP}/${key}.`
  console.log(key,counts[1]/3,'triangles,',Math.round(performance.now()-t0)+' ms to prepare')
  // With --more, what earlier runs gathered of the same shape and size counts too.
  let sums,done={W,H,passes:0,slices:0};if(opt.more&&fs.existsSync(file+'json')){done=JSON.parse(fs.readFileSync(file+'json'));if(done.W!==W)throw Error('--more needs the same --size');sums=[0,1,2,3,4,5].map(k=>new Float32Array(new Uint8Array(fs.readFileSync(file+k)).buffer))}
@@ -109,7 +123,7 @@ const developing=[];for(const key of wanted.length?wanted:KEYS){
   console.log(' slice',done.slices+',',r.passes,'passes in',r.seconds.toFixed(1)+' s, slowest tile',Math.round(r.slow)+' ms',r.wrong||'',i?'':r.gpu);if(!sums)sums=r.parts;else r.parts.forEach((p,k)=>{const s=sums[k];for(let j=0;j<s.length;j++)s[j]+=p[j]})
  }
  sums.forEach((s,k)=>fs.writeFileSync(file+k,Buffer.from(s.buffer)));fs.writeFileSync(file+'json',JSON.stringify({...done,exposure:EXPOSURE[sel]}))
- developing.push(new Promise(r=>spawn('python',[ROOT+'/photo/garage-develop.py',KEEP,key,opt.out||DOCS],{stdio:'inherit'}).on('exit',r)))
+ developing.push(new Promise(r=>spawn('python',[ROOT+'/photo/garage-develop.py',KEEP,key,opt.out||DOCS,opt['look-old']?'':'Photo'],{stdio:'inherit'}).on('exit',r)))
 }
 if((await Promise.all(developing)).some(c=>c))process.exitCode=1
 fs.rmSync(path.resolve(KEEP,'chrome'),{recursive:true,force:true})
