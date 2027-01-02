@@ -115,6 +115,7 @@ const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshL
 const street=photo?createStreet({surf,near}):null
 // Each part of the map has its own file. A hook that returns nothing leaves the earlier drawing in place.
 const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box},city=photo?{roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
+city.roads?.link(roadIndex,cells)
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
 const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster','veranda','tower','glass','weathered','glazing','kiosk','arcade','ballast'].map(async name=>{
  let img=new Image();img.src=name+'.webp';try{await img.decode();return img}catch{return null}
@@ -511,6 +512,7 @@ root.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});s.add(root)
 function pump(){
  request()
  if(pending.length)build(pending.shift())
+ else city.roads?.refine()
  ground.position.set(x,-.09,z);grass.offset.set(x*110/1500,-z*110/1500)
 }
 const landmarks=new T.Group();s.add(landmarks)
@@ -632,6 +634,7 @@ function layout(){
  let u=list[0],atStart=list.some(t=>t!==u&&(t.x===u.x&&t.z===u.z||t.u===u.x&&t.v===u.z))
  let X=atStart?u.x:u.u,Z=atStart?u.z:u.v
  if(hypot(x-X,z-Z)>190||signals.some(l=>hypot(l.X-X,l.Z-Z)<30))continue
+ if(city.roads?.lights(X,Z)===false)continue
  signals.push({X,Z,list})
  }
  for(let t of roads.filter(t=>t.d>17&&t.w>=8).sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z))){
@@ -679,13 +682,13 @@ function cityLife(){
  }}
  if(photo)people.end()
  for(let {X,Z,list} of signals)for(let t of list){
- let a=t.a+(X===t.x&&Z===t.z?PI:0),[back,out]=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):[6,t.w/2+.5],u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
+ let a=t.a+(X===t.x&&Z===t.z?PI:0),spot=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):city.roads?city.roads.signal(t,X,Z):[6,t.w/2+.5];if(!spot)continue;let [back,out]=spot,u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
  let light=phase(a)
  extras.push([u,w,6,light])
  if(city.furniture?.signal(u,w,a,light,t,part))continue
  part(u,2,w,.12,4,.12,a,0x313740);part(u,3.7,w,.55,1.38,.32,a,0x171e27)
  for(let i=0;i<3;i++)part(u-.18*sin(a),4.12-i*.42,w-.18*cos(a),.32,.32,.06,a,i==light?[0xff2424,0xffb915,0x25ee76][i]:0x394044)
- if(!street?.ownsRoad(t))for(let i=-3;i<=3;i++)part(X-8*sin(a)+i*.86*cos(a),.038,Z-8*cos(a)-i*.86*sin(a),.48,.012,2.5,a,0xe7e0ca)
+ if(!city.roads&&!street?.ownsRoad(t))for(let i=-3;i<=3;i++)part(X-8*sin(a)+i*.86*cos(a),.038,Z-8*cos(a)-i*.86*sin(a),.48,.012,2.5,a,0xe7e0ca)
  }
  if(rails.length&&(!train.length||time>train.end)){
  let t=rails.reduce((a,b)=>hypot(a.x-x,a.z-z)<hypot(b.x-x,b.z-z)?a:b)
