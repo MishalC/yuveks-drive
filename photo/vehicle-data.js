@@ -78,7 +78,7 @@ function threeWheeler(level){
 // Lines are cut where they really are, not where they would be if the distance ran straight across a large triangle, so thin gaps keep
 // their width. The doors are cut here: the generator puts off its cuts, and by then every door has the last one's place. Rows of edges
 // along the crease keep what the doors reflect in one clean line.
-const {cut,split}=Surface.prototype
+const {cut,split,refine}=Surface.prototype
 function finer(kind,level,job){
  const s=BODY_SPECS[kind],doors=s?.cabin&&s.doors,size=level?.3:.2,half=level?.0035:.0024,skin=[0,'clad']
  function own(shell){
@@ -108,10 +108,15 @@ function finer(kind,level,job){
   if(u>0!==v>0)for(let i=0;i<7;i++){const w=at(t);if(abs(w)<1e-4)break;if(w>0===u>0){lo=t;u=w}else{hi=t;v=w}t=i%3===2?(lo+hi)/2:lo+(hi-lo)*u/(u-v)}
   return split.call(this,cache,a,b,t)
  }
- // The player's car keeps the fine lamps of the closest level, with plain panels no denser than the traffic's.
- const dense={...DETAIL[0]};if(!level)Object.assign(DETAIL[0],DETAIL[1])
+ // The player's car keeps the lamps of the closest level, with plain panels no denser than the traffic's and the lines of its
+ // front, which the driving cameras hardly see, cut more simply.
+ const dense={...DETAIL[0]}
+ if(!level){
+  Object.assign(DETAIL[0],DETAIL[1])
+  Surface.prototype.refine=function(size,...rest){return refine.call(this,this.own?size:(x,y,z,d)=>{const k=size(x,y,z,d);return k<9?k*(z>-.3?2.4:1.6):k},...rest)}
+ }
  if(doors)s.doors=[doors[0]]
- try{return job()}finally{Object.assign(DETAIL[0],dense);if(doors)s.doors=doors;Surface.prototype.cut=cut;Surface.prototype.split=split}
+ try{return job()}finally{Object.assign(DETAIL[0],dense);if(doors)s.doors=doors;Object.assign(Surface.prototype,{cut,split,refine})}
 }
 // What the shapes made here are of.
 const PAINTED=stuff(0xffffff,.1,{paint:1,metal:.004}),GLOSSY=stuff(0x070809,.07,{metal:.004}),PLAIN=stuff(0x141416,.5),RUBBERY=stuff(0x101011,.85),BRIGHT=stuff(0x8f9499,.32,{metal:1}),CHROMED=stuff(0xd4d8dc,.14,{metal:1}),CAST=stuff(0x6b6d71,.45,{metal:1}),SADDLE=stuff(0x17171a,.62),MIRROR=stuff(0x9aa4ae,.05,{metal:1})
