@@ -213,7 +213,9 @@ console.log('buildings beside or under a raised road',tally)
 
 // ---- The file. For each road: heights in centimetres at every piece end, what each piece stands on, the bend at both ends, and pillars.
 const out={b:houses};let count=0,metres=0,steep={fast:0,road:0,worst:0},steepList=new Map()
-const bend=(s,n,end)=>{const m=n.arms.filter(o=>o!==s);if(m.length!==1)return 0;const o=m[0],k=(end?o.a===n:o.b===n)?1:-1,ox=o.ux*k,oz=o.uz*k,c=1+s.ux*ox+s.uz*oz;return c<.3?0:-(ox*s.uz-oz*s.ux)/c}
+// At a fork the road that runs on almost straight is the next piece, if each is the other's straightest.
+const turn_=(s,o,n)=>{const k=(s.b===n?1:-1)*(o.a===n?1:-1);return (s.ux*o.ux+s.uz*o.uz)*k},onward=(s,n)=>n.arms.filter(o=>o!==s&&o.w===s.w&&turn_(s,o,n)>.96).sort((a,b)=>turn_(s,b,n)-turn_(s,a,n))[0]
+const bend=(s,n,end)=>{let m=n.arms.filter(o=>o!==s);if(m.length>1){const o=onward(s,n);m=o&&onward(o,n)===s?[o]:[]}if(m.length!==1)return 0;const o=m[0],k=(end?o.a===n:o.b===n)?1:-1,ox=o.ux*k,oz=o.uz*k,c=1+s.ux*ox+s.uz*oz;return c<.3?0:-(ox*s.uz-oz*s.ux)/c}
 for(const [id,chain] of lines){
  const f=fit.get(id),slimmer=f?[f[0],chain[f[1]-1].p,chain[f[2]-1].p]:0;if(!chain.some(raised)){if(f)out[id]=[0,slimmer];continue}count++
  const h=[chain[0].a.h,...chain.map(s=>s.b.h)].map(v=>round(v*100)),code=chain.map(s=>raised(s)?((s.deck?9:0)+s.side[0]+s.side[1]*3).toString(36):'-').join(''),posts=[]

@@ -20,8 +20,8 @@ export function createRaised({surf,Batch}){
   float run=texture2D(pWear,vec2(vUv.x*.31,vW.y*.027)).b,w=fwidth(vUv.x)+.004;rough=.93;
   vec3 c=pow(tc/vec3(.272,.241,.163),vec3(.7));c=mix(vec3(dot(c,vec3(.333))),c,.4)*vec3(.27,.258,.232)*(.72+.5*wide_.g);
   // Rain runs down from the top edge and leaves dark streaks. Splashed dirt climbs from the ground.
-  float streak=smoothstep(.46,.72,run+.3*exp(-below*1.6))*exp(-below*(kind==2.?.28:.7));c*=1.-.62*streak;
-  if(kind==1.){float n=vUv.x/3.05,j=abs(fract(n)-.5)*3.05,t=fract(sin(floor(n)*91.7)*437.5);c*=1.12*(.86+.24*t);c*=1.-.75*(1.-smoothstep(.014,.014+w,1.525-j));c=mix(c,vec3(.15,.125,.095)*(.6+.5*wide_.b),.7*smoothstep(.34,.0,above+.2*(wide_.b-.5)));}
+  float streak=smoothstep(.46,.72,run+.3*exp(-below*1.6))*exp(-below*(kind==2.?.28:.7));c*=1.-(kind==1.?.2:.62)*streak;
+  if(kind==1.){float n=vUv.x/3.05,j=abs(fract(n)-.5)*3.05,t=fract(sin(floor(n)*91.7)*437.5);c=mix(vec3(dot(c,vec3(.333))),c,.6)*1.42*(.9+.16*t);c*=1.-.6*(1.-smoothstep(.012,.012+w,1.525-j));c*=1.-.12*smoothstep(.45,.2,above);c=mix(c,vec3(.16,.13,.095)*(.6+.5*wide_.b),.75*smoothstep(.2,.0,above+.14*(wide_.b-.5)));}
   else if(kind==2.){vec2 q=vec2(vUv.x/1.5,vUv.y/1.5);vec2 j=abs(fract(q)-.5)*1.5,f=fwidth(vUv)+.004;float t=fract(sin(dot(floor(q),vec2(12.9,78.2)))*437.5);c*=.84+.24*t;c*=1.-.6*max(1.-smoothstep(.01,.01+f.x,.75-j.x),1.-smoothstep(.01,.01+f.y,.75-j.y));c=mix(c,vec3(.17,.125,.085)*(.6+.5*wide_.b),.75*smoothstep(1.,.05,above+.9*(wide_.g-.5)));}
   else if(kind==3.){c*=.92-.3*smoothstep(.5,.75,wide_.b);c=mix(c,vec3(.14,.11,.08),.6*smoothstep(1.1,.0,above+.8*(wide_.g-.5)));}
   else if(kind==0.){c*=.8;}
@@ -30,7 +30,7 @@ export function createRaised({surf,Batch}){
  // uv: metres along and up. part: kind.
  const steel=surface('steel',{uv:2,part:1},{pWear},`
   float k=floor(vPart+.5);vec3 wear=texture2D(pWear,vUv*vec2(.21,.9)+vW.xz*.05).rgb;rough=.55;
-  vec3 c=k<.5?vec3(.33,.335,.33)*(.72+.45*wear.g):k<1.5?vec3(.68,.68,.65)*(.8+.25*wear.g):k<2.5?vec3(.3,.31,.315)*(.85+.25*wear.g):vec3(.018,.115,.06)*(.85+.3*wear.g);
+  vec3 c=k<.5?vec3(.33,.335,.33)*(.72+.45*wear.g):k<1.5?vec3(.68,.68,.65)*(.8+.25*wear.g):k<2.5?vec3(.3,.31,.315)*(.85+.25*wear.g):vec3(.02,.021,.023)*(.85+.3*wear.g);
   c=mix(c,vec3(.17,.08,.04),(k<.5?.5:k<1.5?.55:k<2.5?.15:.05)*smoothstep(.62,.8,wear.b+.25*wear.r));diffuseColor.rgb=c;`)
  steel.side=T.DoubleSide
  // A bank: grass over red earth. uv.x: metres from the road, uv.y: metres to the foot.
@@ -44,7 +44,7 @@ export function createRaised({surf,Batch}){
  const bars=surface('bars',{uv:2},{clock:surf.clock},`
   vec2 q=vUv,w=fwidth(q)+1e-4;
   #define BAR(d,h,w) (clamp((h-(d))/(w)+.5,0.,1.)*min(1.,2.*(h)/(w)))
-  float post=abs(fract(q.x/2.+.5)-.5)*2.,cover=max(max(BAR(abs(q.y-.95),.035,w.y),BAR(abs(q.y-.1),.022,w.y)),max(BAR(post,.032,w.x),BAR(abs(fract(q.x/.14)-.5)*.14,.009,w.x)*step(.1,q.y)*step(q.y,.95)));
+  float post=abs(fract(q.x/2.+.5)-.5)*2.,cover=max(max(BAR(abs(q.y-.95),.035,w.y),BAR(abs(q.y-.1),.022,w.y)),max(BAR(post,.05,w.x),BAR(abs(fract(q.x/.25)-.5)*.25,.022,w.x)*step(.1,q.y)*step(q.y,.95)));
   if(cover<.02+.96*fract(52.9829189*fract(dot(gl_FragCoord.xy+floor(mod(clock*60.,64.))*5.588238,vec2(.06711056,.00583715)))))discard;
   rough=.6;diffuseColor.rgb=vec3(.64,.64,.61);`);bars.side=T.DoubleSide
  const B={deck:new Batch({uv:2,part:3}),steel:new Batch({uv:2,part:1}),bank:new Batch({uv:2}),bars:new Batch({uv:2})},looks={deck:concrete,steel,bank,bars}
@@ -78,7 +78,7 @@ export function createRaised({surf,Batch}){
    let was;for(let i=0;i<=sides;i++){const A=(i+.5)/sides*PI*2,c=cos(A),s=sin(A),N=[v[0]*c+w[0]*s,v[1]*c+w[1]*s,v[2]*c+w[2]*s],now=[B.steel.add(p[0]+N[0]*r,p[1]+N[1]*r,p[2]+N[2]*r,...N,0,i*.1,part),B.steel.add(q[0]+N[0]*r2,q[1]+N[1]*r2,q[2]+N[2]*r2,...N,l,i*.1,part)];if(was)B.steel.quad(was[0],now[0],now[1],was[1]);was=now}}
 
   // ---- What the road rests on, and the extra width each side needs: a kerb, a barrier or a footway
-  const wide=[0,0],free=[bare(g,0),bare(g,1)],low=max(t.h0,t.h1)<.35
+  const wide=[0,0],free=[0,1].map(i=>bare(g,i).map(([a,b])=>[a<.5?0:a,b>d-.5?d:b])),low=max(t.h0,t.h1)<.35
   for(const i of [0,1]){const k=i?-1:1,side=i?t.right:t.left,inner=side===2||twin(g,i,d/2)<13,walk=K.city&&!inner&&(t.deck||side===1),out=h+(walk?1.55:.46);wide[i]=free[i].length?out:h
    for(const [a,b] of free[i]){
     if(t.deck){pull(B.deck,a,b,k,()=>[[out,.0],[out,-.42]],stone(SIDE));if(walk)pull(B.deck,a,b,k,()=>[[h+.36,.16],[out,.16],[out,0]],stone(KERB))}
@@ -107,7 +107,7 @@ export function createRaised({surf,Batch}){
   for(const line of g.middle||[])for(let i=1;i<line.length;i++){const p=line[i-1],q=line[i];if(q.s-p.s<.05)continue
    const v=(o,k,Y,up,N)=>iron(ZINC)(o.x+o.n[0]*k,y(o.s)+.13+Y,o.z+o.n[1]*k,...N,o.s+along,up)
    for(const k of [1,-1]){const f=[[.2,.44],[.25,.49],[.25,.54],[.2,.6],[.25,.66],[.25,.71],[.2,.76]];for(let j=1;j<f.length;j++){const [a,A]=f[j-1],[b,Z]=f[j],l=hypot(b-a,Z-A),no=(Z-A)/l*k,N=[g.n[0]*no,-(b-a)/l,g.n[1]*no];B.steel.quad(v(p,a*k,A,A,N),v(q,a*k,A,A,N),v(q,b*k,Z,Z,N),v(p,b*k,Z,Z,N))}}
-   const c=max(1,round((q.s-p.s)/3));for(let j=0;j<c;j++){const f=(j+.5)/c,x=p.x+(q.x-p.x)*f,z=p.z+(q.z-p.z)*f,Y=y(p.s+(q.s-p.s)*f)+.13;bar([x,Y-.05,z],[x,Y+.74,z],.07,ZINC);const n_=g.n;bar([x-n_[0]*.2,Y+.6,z-n_[1]*.2],[x+n_[0]*.2,Y+.6,z+n_[1]*.2],.05,ZINC)}}
+   for(let u=ceil((p.s+along)/3)*3-along;u<q.s;u+=3){const f=(u-p.s)/(q.s-p.s),x=p.x+(q.x-p.x)*f,z=p.z+(q.z-p.z)*f,Y=y(p.s+(q.s-p.s)*f)+.13;bar([x,Y-.05,z],[x,Y+.74,z],.07,ZINC);const n_=g.n;bar([x-n_[0]*.2,Y+.6,z-n_[1]*.2],[x+n_[0]*.2,Y+.6,z+n_[1]*.2],.05,ZINC)}}
 
   function pillar(s,o,L,R){
    const top=y(s)-DECK,seat=K.tall||g.quick?1.15:.95,r=(g.quick?.82:.62)*(o?.8:1),[u,v]=[e,n],column=(c,Y)=>{const [x,z]=at(s,c);let was;const sides=14;for(let i=0;i<=sides;i++){const A=i/sides*PI*2,a=cos(A),b=sin(A),now=[B.deck.add(x+a*r,-.15,z+b*r,a,0,b,A*r,0,PILLAR,Y,0),B.deck.add(x+a*r,Y,z+b*r,a,0,b,A*r,Y,PILLAR,0,Y)];if(was)B.deck.quad(was[0],now[0],now[1],was[1]);was=now}}
@@ -126,22 +126,22 @@ export function createRaised({surf,Batch}){
    if(solid){const H=g.quick||K.big?1:.85;pull(B.deck,a,b,k,()=>g.quick?[[h-.02,0],[h+.03,.1],[h+.19,.42],[h+.23,H],[h+.42,H],[h+.46,-.02]]:[[h+.1,0],[h+.12,H],[h+.42,H],[h+.46,-.02]],stone(BARRIER))}
    else if(K.city&&side!==2&&(t.deck||side===1)){
     pull(B.deck,a,b,k,()=>[[h+.02,0],[h+.03,.26],[h+.34,.26],[h+.36,.1]],stone(BARRIER))
-    const o=h+.19,line=(o,Y,r,part)=>{const p=at(a,o*k),q=at(b,o*k);bar([p[0],y(a)+Y,p[1]],[q[0],y(b)+Y,q[1]],r,part,6)};line(o,.56,.05,WHITE);line(o,.9,.06,WHITE)
-    const c=max(1,round((b-a)/2));for(let i=0;i<c;i++){const s=a+(b-a)*(i+.5)/c,[x,z]=at(s,o*k);bar([x,y(s)+.24,z],[x,y(s)+.9,z],.06,WHITE)}
+    const o=h+.19,line=(o,Y,r,part)=>{const p=at(a,o*k),q=at(b,o*k);bar([p[0],y(a)+Y,p[1]],[q[0],y(b)+Y,q[1]],r,part,6)};line(o,.54,.062,WHITE);line(o,.92,.088,WHITE)
+    const c=max(1,round((b-a)/2));for(let i=0;i<c;i++){const s=a+(b-a)*(i+.5)/c,[x,z]=at(s,o*k);bar([x,y(s)+.24,z],[x,y(s)+.9,z],.085,WHITE)}
     if(walk){const r=out-.08,p=at(a,r*k),q=at(b,r*k),N=[n[0]*k,0,n[1]*k],v=(p,s,Y,u)=>B.bars.add(p[0],y(s)+Y,p[1],...N,s+along,u);B.bars.quad(v(p,a,.16,0),v(q,b,.16,0),v(q,b,1.28,1),v(p,a,1.28,1))}
    }else if(K.big||g.quick){ // steel guard rail
     const o=h+(side===2?.5:.42);pull(B.steel,a,b,k,()=>[[o+.05,.44],[o,.49],[o,.54],[o+.05,.6],[o,.66],[o,.71],[o+.05,.76]],iron(ZINC))
     const c=max(1,round((b-a)/3));for(let i=0;i<c;i++){const s=a+(b-a)*(i+.5)/c,[x,z]=at(s,(o+.12)*k);bar([x,y(s)-.1,z],[x,y(s)+.74,z],.065,ZINC)}
    }
-   // A direction board on one arm over the near lane, now and then. It carries no words.
-   if(g.quick&&g.main&&k>0&&!inner&&t.one==='yes'&&g.i%96===37&&b-a>d*.9){const s=d/2,o=out+.5,p=at(s,o),q=at(s,h-4.6),Y=y(s);if(!roof(...p,Y)){const T_=Y+7.1,foot=t.deck?Y-.3:0
+   // A message board on one arm, now and then. It is switched off, as in the real pictures.
+   if(g.quick&&g.main&&k>0&&!inner&&t.one==='yes'&&g.i%96===37&&b-a>d*.9){const s=d/2,o=out+.5,p=at(s,o),q=at(s,h-3.6),Y=y(s);if(!roof(...p,Y)){const T_=Y+7.4,foot=t.deck?Y-.3:0
     bar([p[0],foot,p[1]],[p[0],T_+.3,p[1]],.19,ZINC,8);for(const u of [T_-.1,T_-1.5])bar([p[0],u,p[1]],[q[0],u,q[1]],.085,ZINC,6)
-    const c=at(s,h-2.6),W=2.1,lo=T_-2,hi=T_+.5,f=(x,Y_,o_,N)=>B.steel.add(c[0]+n[0]*x+e[0]*o_,Y_,c[1]+n[1]*x+e[1]*o_,...N,x,Y_,o_<0?BOARD:ZINC)
+    const c=at(s,h-1.9),W=1.9,lo=T_-1.75,hi=T_+.35,f=(x,Y_,o_,N)=>B.steel.add(c[0]+n[0]*x+e[0]*o_,Y_,c[1]+n[1]*x+e[1]*o_,...N,x,Y_,o_<0?BOARD:ZINC)
     for(const o_ of [-.14,-.1]){const N=[e[0]*(o_<-.12?-1:1),0,e[1]*(o_<-.12?-1:1)],m=o_<-.12?o_:.02;B.steel.quad(f(-W,lo,m,N),f(W,lo,m,N),f(W,hi,m,N),f(-W,hi,m,N))}
     for(const [x0,x1,y0,y1] of [[-W,W,lo,lo+.07],[-W,W,hi-.07,hi],[-W,-W+.07,lo,hi],[W-.07,W,lo,hi]]){const N=[-e[0],0,-e[1]],v=(x,Y_)=>B.steel.add(c[0]+n[0]*x-e[0]*.15,Y_,c[1]+n[1]*x-e[1]*.15,...N,x,Y_,WHITE);B.steel.quad(v(x0,y0),v(x1,y0),v(x1,y1),v(x0,y1))}}}
    // Lamps along the outer edge.
-   if((K.city||g.quick||K.big&&t.deck)&&!inner&&g.i%3===1&&b-a>d*.6){const s=(a+b)/2,o=out-(walk?.3:-.12)-(solid?.2:0),[x,z]=at(s,o*k),Y=y(s);if(roof(x,z,Y))return;const arm=walk?1.5:2.4,T_=Y+(walk?8.2:9.6),p=at(s,(o-arm)*k);bar([x,Y-.3,z],[x,T_-.5,z],.1,POST,6,.06);bar([x,T_-.5,z],[x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],.055,POST,5);bar([x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],[p[0],T_,p[1]],.05,POST,5)
-    const q=at(s,(o-arm-.55)*k);bar([p[0],T_-.01,p[1]],[q[0],T_+.02,q[1]],.1,POST,4)}
+   if((K.city||g.quick||K.big&&t.deck)&&!inner&&g.i%3===1&&b-a>d*.6){const s=(a+b)/2,o=out-(walk?.3:-.12)-(solid?.2:0),[x,z]=at(s,o*k),Y=y(s);if(roof(x,z,Y))return;const arm=walk?.35:2.4,T_=Y+(walk?8.2:10.6),p=at(s,(o-arm)*k);bar([x,Y-.3,z],[x,T_-.5,z],.1,POST,6,.06);bar([x,T_-.5,z],[x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],.055,POST,5);bar([x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],[p[0],T_,p[1]],.05,POST,5)
+    const q=at(s,(o-arm-(walk?.85:.6))*k);bar([p[0],T_-.03,p[1]],[q[0],T_,q[1]],.13,BOARD,4)}
   }
  }
  const H_=t=>max(t.h0,t.h1)
