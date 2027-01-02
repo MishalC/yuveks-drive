@@ -2,7 +2,8 @@
 // Distances on every surface are in metres, and one wear map adds cracks, blotches and rain streaks so tiles do not repeat visibly.
 import * as T from 'three'
 import {sunDirection,CRISP} from './look.js'
-import {asphalt,tarmac,line,paint,paving} from './road-surfaces.js'
+import {INSIDE} from './facade.js'
+import {asphalt,tarmac,line,paint,worn,paving} from './road-surfaces.js'
 
 const bend=`
 varying vec2 vM;varying vec3 vW;uniform sampler2D pCol,pNor,pWear;
@@ -15,13 +16,13 @@ const sunny=`vec3 toSun=normalize((viewMatrix*vec4(${sunDirection.toArray().map(
 export async function createSurfaces(r){
  const loader=new T.TextureLoader(),sharp=Math.min(8,r.capabilities.getMaxAnisotropy())
  const load=async(path,color)=>{const t=await loader.loadAsync(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=sharp;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;return t}
- const flat=new Set(['asphalt','brick','stained']) // these draw their own bumps
- const names=['concrete','bark','asphalt','brick','laterite','stained','clay','tin','roller','boulders','gravel','track']
+ const flat=new Set(['asphalt','brick','stained','cooler']) // these draw their own bumps
+ const names=['concrete','bark','asphalt','brick','laterite','stained','clay','tin','roller','boulders','gravel','track','cooler']
  const [map,stones,zone,soil,wear,water,render,renderN,grassN,grassC,...pairs]=await Promise.all([fetch('photo/land.json').then(r=>r.json()),fetch('photo/boulders.bin').then(r=>r.arrayBuffer()),load('photo/land.webp'),load('photo/soil.jpg'),load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/plaster.webp'),load('photo/plaster-n.jpg'),load('photo/grass-n.jpg'),load('grass_path_2.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),flat.has(n)?null:load('photo/'+n+'-n.jpg')])])
  const maps=Object.fromEntries(names.map((n,i)=>[n,[pairs[i*2],pairs[i*2+1]]]))
  maps.grass=[grassC,grassN];maps.plaster=[render,renderN];maps.water=[null,water];maps.land=[soil,grassN]
  zone.wrapS=zone.wrapT=T.ClampToEdgeWrapping;zone.flipY=false;zone.generateMipmaps=false;zone.minFilter=T.LinearFilter;zone.anisotropy=1;zone.needsUpdate=true
- const spot={value:null}
+ const spot={value:null},goods={value:null} // goods: the picture of shop stock, drawn in facade.js
  const clock={value:0},crossings={value:[-99,-99,-99,-99]}
 
  // code sets diffuseColor, rough and tilt. finish may adjust the normal or light afterwards.
@@ -50,7 +51,7 @@ export async function createSurfaces(r){
   vec2 m=vW.xz;${asphalt}
   float x=abs(vM.x),half_=vRoad.x,main_=vRoad.y;grain=mix(1.,grain,.75);vec3 c=${tarmac('.04')};
   float inLane=main_>.5?min(abs(x-half_*.25),abs(x-half_*.71)):abs(x-half_*.5),band=max(0.,1.-abs(inLane-.78)*1.7),oil=max(0.,1.-inLane*2.2);
-  c*=1.+.17*band*(.45+wear.b);c*=1.-.2*oil*(.4+wear.b);rough-=.08*band;c*=1.-.36*wear.r*smoothstep(.68,.9,slow);
+  c*=1.+.26*band*(.45+wear.b);c*=1.-.26*oil*(.4+wear.b);rough-=.08*band;c*=1.-.36*wear.r*smoothstep(.68,.9,slow);
   float e=half_-x;c=mix(c,vec3(.2,.155,.112)*(.5+.5*grain),(.36*smoothstep(.95,.1,e+.8*(wear.b-.5)+.2*(wear.g-.5))+.34*smoothstep(.2,.02,e))*smoothstep(-.12,-.02,e));
   float row=floor(vM.y/29.);vec2 h=fract(sin(vec2(row*7.13,row*3.71)+2.)*437.5);
   if(h.x<.34){vec2 q=abs(vec2(vM.x-(h.y-.5)*half_*1.2,vM.y-row*29.-5.-h.y*18.))-vec2(.5+.6*fract(h.y*13.),.9+2.4*fract(h.x*23.));float away=max(q.x,q.y)+(wear.g-.5)*.05,f=fwidth(away)+.008;c*=1.-.32*(1.-smoothstep(-f,f,away));c=mix(c,vec3(.03),.55*(1.-smoothstep(.028,.028+f,abs(away))));}
@@ -60,7 +61,7 @@ export async function createSurfaces(r){
    float dash=LINE(abs(x-half_*.5),.06,w)*clamp((1.45-k)/max(f,.01)+.5,0.,1.);
    float zebra=0.;for(int i=0;i<4;i++)zebra=max(zebra,LINE(abs(along-crossings[i]),1.3,w));zebra*=LINE(abs(mod(x+.12,.9)-.45),.24,w)*step(x,half_-.9);
    float clear_=0.;for(int i=0;i<4;i++)clear_=max(clear_,step(abs(along-crossings[i]),2.1));centre*=1.-clear_;dash*=1.-clear_;yellow=max(0.,yellow-zebra);
-   float worn=smoothstep(.08,.4,wear.g*.7+(grain-1.)*.5-.16*band),cover=max(max(max(yellow,centre),dash),zebra)*(.5+.44*worn);
+   float cover=max(max(max(yellow,centre),dash),zebra)*${worn};
    c=mix(c,mix(${paint.white},${paint.yellow},yellow)*(.8+.2*grain),cover);rough=mix(rough,.75,cover);
   }
   diffuseColor.rgb=c;`,{attributes:'attribute vec2 lane;varying vec2 vRoad;',pass:'vRoad=lane;',extra:'uniform float crossings[4];',normal:''})
@@ -106,7 +107,7 @@ export async function createSurfaces(r){
   vec3 tc=mix(texture2D(pCol,m/3.1).rgb,texture2D(pCol,m.yx/4.7).rgb,smoothstep(.4,.6,broad.g));vec4 pk=texture2D(pNor,m/3.1);
   tilt=(pk.xy*2.-1.)*.9;rough=.97;
   float green=smoothstep(.36,.62,broad.g*.6+near_.g*.45);
-  diffuseColor.rgb=pow(tc/vec3(.287,.235,.136),vec3(1.15))*mix(vec3(.215,.172,.108),vec3(.088,.112,.035),green);`,{metres:'vec2(0.)',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
+  diffuseColor.rgb=pow(tc/vec3(.287,.235,.136),vec3(1.4))*mix(vec3(.17,.136,.088),mix(vec3(.06,.07,.026),vec3(.135,.118,.062),near_.b),green);`,{metres:'vec2(0.)',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
 
  // All open ground. The zone map says how built-up and how green a place is. The spot map, painted around the car as the
  // streets load, holds closeness to walls in red, lawn in green, worn strips in blue and sand in alpha. With both at
@@ -122,9 +123,9 @@ export async function createSurfaces(r){
   float green=${grows};
   float hard=own*smoothstep(.5,.62,urban*1.25-.3+wall*(.12+.36*urban)+worn*.3*urban+(.5-broad.g)*.7+(.5-near_.g)*.35-lush*.22-lawn*.9-spot.a);
   vec3 soil=mix(vec3(.215,.172,.108),vec3(.232,.15,.088),own*smoothstep(1500.,8000.,m.x));soil=mix(soil,vec3(.34,.285,.195),max(worn*.35*own,spot.a));
-  vec3 grass=mix(vec3(.088,.112,.035),mix(vec3(.108,.124,.036),vec3(.07,.11,.03),near_.b),own*max(lawn,.5+lush*.5))*(1.+.06*lawn*sin(dot(m,vec2(.62,.27))));
+  vec3 grass=mix(mix(vec3(.06,.07,.026),vec3(.135,.118,.062),near_.b),mix(vec3(.108,.124,.036),vec3(.07,.11,.03),near_.b),own*max(lawn,.5+lush*.5))*(1.+.06*lawn*sin(dot(m,vec2(.62,.27))));
   grass*=mix(vec3(1.),mix(vec3(.84,.9,.86),vec3(1.4,1.14,.95),smoothstep(.38,.62,broad.g*.7+near_.g*.3)),own);
-  vec3 c=mix(soil*pow(d.g,1.15),grass*mix(pow(d.g,1.15),d.r,own),green);
+  vec3 c=mix(soil*pow(d.g,1.15),grass*mix(d.r*d.r,d.r,own),green*mix(.85,1.,own));
   float t=broad.g*.65+near_.g*.35;vec3 slab=mix(mix(vec3(.168,.155,.134),vec3(.236,.216,.18),smoothstep(.4,.5,t)),vec3(.27,.212,.142),.85*smoothstep(.51,.64,t))*d.b*(.78+.44*near_.b)*(1.-.5*near_.r);
   c=mix(c,slab,hard)*(1.-.3*wall*wall*own);
   vec4 pk=texture2D(pNor,m/3.1);tilt=(pk.xy*2.-1.)*(.9-.6*hard-.4*spot.a);rough=.97-.08*hard;
@@ -165,8 +166,10 @@ export async function createSurfaces(r){
   if(vM.y<-1.){float bare=1.-smoothstep(.45,.85,abs(vM.y+2.));diffuseColor.rgb=mix(vec3(.075,.045,.03),vec3(.25,.225,.2),bare*(.55+.6*blot));rough=mix(.8,.42,bare);tilt=vec2(0.);}`,{options:{vertexColors:true},metres:`uv;
   #ifdef USE_INSTANCING
   vM+=vec2(instanceMatrix[3].x*.37,uv.y>.5?floor(fract(instanceMatrix[3].z*.717+instanceMatrix[3].x*.31)*4.)*.125:0.);
+  // A rail of the fence has come down at one end here and there, or is gone.
+  if(part>.5){float luck=fract(sin(dot(instanceMatrix[3].xz,vec2(12.99,78.23))+part*3.7)*437.58);if(luck<.05)transformed=vec3(0.);else if(luck<.11)transformed.y-=position.x*.13*part*step(part,2.5);}
   #endif
-  `})
+  `,attributes:'attribute float part;'})
 
  // Beach sand. It darkens and shines where the last wave has wet it: uv.x is the height above the sea.
  const sand=make('land',`
@@ -184,7 +187,7 @@ export async function createSurfaces(r){
  // Close shapes, then far ones. Two metres across, standing on the ground.
  const boulders=(()=>{const n=new Uint32Array(stones,0,12);let at=48;const take=(A,k)=>{const a=new A(stones,at,k);at+=a.byteLength;return a}
   return [0,1,2,3,4,5].map(i=>{const v=n[i*2],t=n[i*2+1],g=new T.BufferGeometry(),p=take(Int16Array,v*4),uv=take(Uint16Array,v*2),N=take(Int8Array,v*4),list=take(Uint16Array,t);at+=t%2*2
-   g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from({length:v*3},(_,k)=>p[Math.floor(k/3)*4+k%3]/8000),3));g.setAttribute('uv',new T.BufferAttribute(uv,2,true));g.setAttribute('normal',new T.BufferAttribute(N,4,true));g.setIndex(new T.BufferAttribute(list,1));g.userData=i<3?{reach:46}:{from:46,reach:300};return g})})()
+   g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from({length:v*3},(_,k)=>p[Math.floor(k/3)*4+k%3]/8000),3));g.setAttribute('uv',new T.BufferAttribute(uv,2,true));g.setAttribute('normal',new T.BufferAttribute(N,4,true));g.setIndex(new T.BufferAttribute(list,1));return g})})()
 
  // Reflects the real sky at a grazing angle, darkens when looked into, and breaks white on the rocks.
  const sea=make('water',`
@@ -192,9 +195,9 @@ export async function createSurfaces(r){
   vec3 a=texture2D(pNor,m/83.+t*vec2(.006,.002)).xyz,b=texture2D(pNor,m.yx/29.+t*vec2(-.007,.011)).xyz,c=texture2D(pNor,m/8.3+t*vec2(.03,-.014)).xyz;
   tilt=((a.xy*2.-1.)*.5+(b.xy*2.-1.)*.42+(c.xy*2.-1.)*.34*smoothstep(170.,15.,away))*mix(.3,.035,smoothstep(10.,260.,away));
   float shoreward=vCoast,swell=sin(shoreward*.34+a.z*5.+t*.9),crest=a.z*.5+b.z*.5;
-  vec3 deep=mix(vec3(.018,.062,.058),vec3(.004,.022,.032),smoothstep(0.,90.,shoreward));
+  vec3 deep=mix(vec3(.026,.052,.048),vec3(.009,.022,.028),smoothstep(0.,90.,shoreward));
   float foam=(1.-smoothstep(1.,13.,shoreward+b.z*5.))*smoothstep(.1,.75,swell*.5+c.z*.9)+smoothstep(.7,.78,crest)*smoothstep(220.,30.,away)*.5;
-  foam*=smoothstep(.3,.62,c.z*.6+b.z*.4);foam=clamp(foam,0.,.85);
+  foam*=smoothstep(.3,.62,c.z*.6+b.z*.4)*smoothstep(.2,2.6,shoreward);foam=clamp(foam,0.,.85);
   diffuseColor.rgb=mix(deep,vec3(.62,.64,.62),foam);rough=mix(.12+.3*smoothstep(10.,300.,away),.9,foam);`,
   {attributes:'attribute float coast;varying float vCoast;',pass:`
   #ifdef USE_INSTANCING
@@ -226,27 +229,32 @@ export async function createSurfaces(r){
   if(k==s.y)c=d.y<0.?vec3(.16,.11,.075):vec3(.55,.53,.48);else if(k==s.x)c*=.75;
   float deep=q.z/hi.z;c*=mix(.42,.07,pow(deep,.6));
   if(k==s.z){vec2 g=(q.xy-lo.xy)/(hi.xy-lo.xy);c*=.75+.5*step(.25,g.x)*step(g.x,.6)*step(g.y,.45);}
-  if(shop>.5){float shelf=step(.5,fract(q.y*2.1))*step(.15,fract(q.x*1.7+floor(q.y*2.1)*.3));vec2 w=k==s.x?q.zy:q.xy;float row=floor(w.y/.42),item=floor(w.x/.13+row*.37),h=fract(sin(item*12.99+row*78.2+seed*31.)*437.5);
-   vec3 goods=mix(vec3(.4,.36,.28),mix(vec3(.42,.1,.07),mix(vec3(.08,.2,.3),vec3(.5,.42,.15),step(.6,h)),step(.3,h)),.25+.5*fract(h*7.))*(.5+.5*fract(h*13.));
-   float stock=step(fract(w.y/.42),.35+.5*h)*step(.12,fract(w.x/.13+row*.37))*step(.1,w.y)*step(w.y,2.2)*smoothstep(.02,.006,fwidth(w.x));
-   if(k!=s.y)c=mix(c*.8,goods*(.3-.16*deep),stock*.85);if(k==s.y&&d.y>0.)c=mix(c,vec3(1.5,1.45,1.3),step(.9,fract(q.z*.55))*step(.25,fract(q.x*.5)));c*=1.25;}
+  if(shop>.5){// Stock behind the glass, and the dark shop past it: see facade.js.
+   vec4 h=fract(seed*vec4(3.17,5.71,9.37,13.73)+.13);glow=vec3(0.);vec4 f=shop(vM,vPane.xy,vec3(d.xy,max(d.z,.05)),h,.3,dFdx(vM),dFdy(vM),length(vViewPosition));c=glow*1.3+f.rgb*(.1+.16*smoothstep(vPane.y,vPane.y*.3,vM.y));
+   // Half the shops pull a folding grille across.
+   if(h.y<.34){vec2 o=vM+d.xy*(.06/max(d.z,.05));float w=fwidth(o.x)+.001,x=o.x/.11,bar=max(max(clamp((.011-abs(fract(x)-.5)*.11)/w+.5,0.,1.),clamp((.008-abs(fract((o.y+o.x)/.24)-.5)*.17)/w+.5,0.,1.)),clamp((.008-abs(fract((o.y-o.x)/.24)-.5)*.17)/w+.5,0.,1.));c=mix(c,vec3(.055,.056,.054),mix(bar,.3,smoothstep(.03,.1,w)));}}
   else{
    // Curtains hang just inside and are drawn to a different width in every window.
    float side=min(vM.x,vPane.x-vM.x)+d.x/max(d.z,.2)*.1,drawn=vPane.x*(fract(seed*5.3)<.3?.5:.08+.3*fract(seed*9.1)),folds=.5+.5*sin((vM.x+d.x/max(d.z,.2)*.1)*38.+sin(vM.y*2.)*1.2);
    vec3 cloth=mix(vec3(.55,.5,.41),mix(vec3(.42,.2,.15),vec3(.2,.31,.34),step(.5,fract(seed*3.7))),step(.62,fract(seed*17.)));
    if(side<drawn)c=cloth*(.13+.2*folds)*(.7+.3*vM.y/vPane.y);
   }
-  glow=c;diffuseColor.rgb=vec3(.02);rough=.05;
+  // Dust on the pane, thickest at the foot and along the frame.
+  float edge=min(min(vM.x,vPane.x-vM.x),min(vM.y,vPane.y-vM.y)),grime=clamp(.1+.5*exp(-edge*9.)+.5*shop*exp(-vM.y*3.),0.,1.)*texture2D(pWear,vW.xy*.4+vW.z*.3).g;
+  glow=c*(1.-.55*grime);diffuseColor.rgb=mix(vec3(.02),vec3(.2,.185,.16),grime*.6);rough=.05+.3*grime;
   tilt=(texture2D(pWear,vW.xy*.19+vW.z*.11+seed).gb-.5)*.035;`,
-  {attributes:'attribute vec4 pane;varying vec4 vPane;varying vec3 vN;',pass:'vPane=pane;vN=normal;',extra:'vec3 glow;',light:'totalEmissiveRadiance+=glow;',options:{metalness:.32,color:0x9fb0b4}})
+  {attributes:'attribute vec4 pane;varying vec4 vPane;varying vec3 vN;',pass:'vPane=pane;vN=normal;',extra:'vec3 glow;uniform sampler2D pGoods;'+INSIDE,uniforms:{pGoods:goods},light:'totalEmissiveRadiance+=glow;',options:{metalness:.32,color:0x9fb0b4}})
  // The room shows through the glass, so the reflection keeps a pane-like strength at straight angles.
  glass.customProgramCacheKey=()=>'photo-glass'
 
  const through=k=>sunny+`reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(4.2,3.76,2.43)*max(0.,dot(-normal,toSun))*${k};`
  const leaf=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.72})
  leaf.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+through('.16'))}
+ // Awnings and washing: sun has faded the cloth, rain has left dirt in its folds.
  const cloth=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.95})
- cloth.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+through('.12'))}
+ cloth.onBeforeCompile=sh=>{sh.uniforms.pWear={value:wear};sh.vertexShader='varying vec3 vAt;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=(modelMatrix*vec4(position,1.)).xyz;')
+  sh.fragmentShader='varying vec3 vAt;uniform sampler2D pWear;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  {vec2 m=vec2(vAt.x+vAt.z,vAt.y*.6+vAt.x*.5-vAt.z*.5);float broad=texture2D(pWear,m*.19).g,run=texture2D(pWear,vec2(m.x*.5,m.y*.13)).b;vec3 c=diffuseColor.rgb;c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.05,1.,.9)+.03,.34);c*=.62+.66*broad;diffuseColor.rgb=mix(c,c*vec3(.5,.44,.36),smoothstep(.45,.72,run)*.75);}`).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+through('.12'))}
  const metal=new T.MeshStandardMaterial({vertexColors:true,roughness:.48,metalness:.35})
 
  // Traffic carries its own roughness and metalness per vertex: glossy paint, dark glass, matt tyres.
@@ -255,5 +263,5 @@ export async function createSurfaces(r){
   sh.vertexShader='attribute vec4 finish;varying vec4 vFinish;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
   sh.fragmentShader='varying vec4 vFinish;\n'+sh.fragmentShader.replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFinish.x,.06,1.);').replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;')
  }
- return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,track,rock,boulders,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot,photos:maps}
+ return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,track,rock,boulders,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot,goods,photos:maps}
 }

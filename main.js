@@ -300,7 +300,7 @@ function updateVisibility(){
    if(dirty)obj.instanceMatrix.needsUpdate=obj.instanceColor.needsUpdate=true
   }
  }
- city.plants?.update(visibleCamera,city.furniture?.laid)
+ city.plants?.update(visibleCamera,city.furniture?.laid);city.ground?.update(visibleCamera)
 }
 function box(x,y,z,w,h,d,color,angle=0,m=solid,tilt=0,roll=0,g=cube){
  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(tilt,angle,roll,'YXZ');o.updateMatrix()

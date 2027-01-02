@@ -11,16 +11,32 @@ export const SIGN_COLS=4,SIGN_ROWS=12
 // What each sign board sells, in the order of SIGNS: 0 groceries, 1 clothes, 2 plastic and hardware, 3 bags, shoes and cartons, 4 shut, 5 behind glass.
 export const STOCK='1520'+'0353'+'3031'+'3523'+'2000'+'5331'+'3223'+'5550'+'0020'+'1030'+'4325'+'5310'
 const stockBits=Array.from({length:6},(_,i)=>[...STOCK.slice(i*8,i*8+8)].reduce((v,c,k)=>v+(+c)*16**k,0)+'u').join()
+// A shop seen through its front. It needs pGoods and adds what shines out of the dark to glow. The finished block in street.js uses it too.
+const GOODS=`// Pictures of stock. Tiles 0 to 3 hang and stand at the front of a shop and are clear in between, 4 to 6 are shelves, 7 holds single things.
+// Colour is already multiplied by cover. q runs from the lower left corner.
+vec4 goods(float tile,vec2 q,vec2 gx,vec2 gy){const vec2 k=vec2(.5,.25);q=clamp(q,.006,.994);return textureGrad(pGoods,vec2((mod(tile,2.)+q.x)*k.x,1.-(floor(tile*.5)+1.-q.y)*k.y),gx*k,gy*k);}
+`
+const SHOP=`// The inside of a shop: two layers of stock near the street, then shelves in the dark. Returns the lit stock in front with its cover,
+// and adds what shines out of the dark to glow.
+vec4 shop(vec2 g,vec2 s,vec3 d,vec4 h,float z1,vec2 gx,vec2 gy,float away){
+ float set=floor(h.x*4.),flip=step(.5,h.w);vec2 a=(g+d.xy*(z1/d.z))/s,b=(g+d.xy*((z1+1.15)/d.z))/s;vec4 f=vec4(0.),f2=f;vec2 k=gx/s,l=gy/s;
+ if(a.x>0.&&a.x<1.&&a.y>0.&&a.y<1.)f=goods(set,vec2(mix(a.x,1.-a.x,flip),a.y),k,l);
+ if(f.a<.98&&b.x>.04&&b.x<.96&&b.y>0.&&b.y<1.){f2=goods(mod(set+1.+floor(h.z*3.),4.),vec2(mix(1.-b.x,b.x,flip),b.y),k*1.2,l*1.2);f2.rgb*=.2*(.45+.55*b.y)*smoothstep(1.05,.75,b.y);}
+ vec3 P=vec3(g,0.),lo=vec3(-.12,-.12,0.),hi=vec3(s.x+.12,s.y+.3,3.2+h.z*2.8),W=(mix(lo,hi,step(0.,d))-P)/d;float t=min(W.x,min(W.y,W.z));vec3 A=P+d*t;
+ float deep=A.z/hi.z,light=.17*exp(-deep*3.4)+.012+.02*h.y*smoothstep(.2,.8,deep);vec3 back;
+ if(t==W.y)back=d.y<0.?vec3(.15,.12,.09)*light:mix(vec3(.2)*light*.6,vec3(.75,.78,.7),step(.94,fract(A.z*.37+h.z))*step(.35,fract(A.x*.5+h.x))*step(.45,h.z));
+ else{vec2 v=t==W.x?A.zy:A.xy;back=goods(4.+min(set,2.),vec2(fract(v.x/4.4+h.y),v.y/2.9),gx/2.6,gy/2.).rgb*light*1.3;}
+ glow+=back*(1.-f.a)*(1.-f2.a)*step(away,130.);return vec4(f.rgb+f2.rgb*(1.-f.a),f.a);
+}
+`
+export const INSIDE=GOODS+SHOP
 const common=`
-uniform sampler2D pCol,pNor,pWear,pSign,pGoods,pStain;
+uniform sampler2D pCol,pNor,pWear,pSign,pGoods,pStain,pCool;
 vec3 gN,glow;float rough,metal,lit,open_,mirror;
 vec4 dice(float i,float j,float s){uint n=uint(i+.5)*374761393u+uint(j+.5)*668265263u+uint(s+.5)*2246822519u;n=(n^(n>>13u))*1274126177u;n^=n>>16u;return vec4(n&255u,(n>>8u)&255u,(n>>16u)&255u,n>>24u)/255.;}
 float stroke(float d,float h,float px){return clamp((h-d)/px+.5,0.,1.)*min(1.,2.*h/px);}
 vec3 signAt(float tile,vec2 q,vec2 gx,vec2 gy){vec2 k=vec2(1./${SIGN_COLS}.,-1./${SIGN_ROWS}.);tile=mod(tile,${SIGN_COLS*SIGN_ROWS}.);q=clamp(q,.012,.988);return textureGrad(pSign,vec2((mod(tile,${SIGN_COLS}.)+q.x)*k.x,1.+(floor(tile/${SIGN_COLS}.)+1.-q.y)*k.y),gx*abs(k),gy*abs(k)).rgb;}
-// Pictures of stock. Tiles 0 to 3 hang and stand at the front of a shop and are clear in between, 4 to 6 are shelves, 7 holds single things.
-// Colour is already multiplied by cover. q runs from the lower left corner.
-vec4 goods(float tile,vec2 q,vec2 gx,vec2 gy){const vec2 k=vec2(.5,.25);q=clamp(q,.006,.994);return textureGrad(pGoods,vec2((mod(tile,2.)+q.x)*k.x,1.-(floor(tile*.5)+1.-q.y)*k.y),gx*k,gy*k);}
-`
+${GOODS}`
 
 const wallHead=`
 varying vec4 vSpan,vGrid,vOpen,vLook,vTint,vTrim;varying vec3 vN,vP,vE,vAir;uniform vec3 toSun;
@@ -41,19 +57,7 @@ vec3 room(vec2 q,vec2 s,vec3 d,float h,float px){
  if(s.x>2.4){float n=floor(q.x/1.5),b=s.y*(.12+.75*fract(n*.37+h*5.)*step(.35,fract(n*.61+h*7.)));if(q.y>s.y-b)c=vec3(.19,.18,.155)*(.8+.2*mix(.5,step(.5,fract(q.y/.05)),smoothstep(.04,.015,px)))*(.7+.4*fract(n*.77+h));}
  return c;
 }
-// The inside of a shop: two layers of stock near the street, then shelves in the dark. Returns the lit stock in front with its cover,
-// and adds what shines out of the dark to glow.
-vec4 shop(vec2 g,vec2 s,vec3 d,vec4 h,float z1,vec2 gx,vec2 gy,float away){
- float set=floor(h.x*4.),flip=step(.5,h.w);vec2 a=(g+d.xy*(z1/d.z))/s,b=(g+d.xy*((z1+1.15)/d.z))/s;vec4 f=vec4(0.),f2=f;vec2 k=gx/s,l=gy/s;
- if(a.x>0.&&a.x<1.&&a.y>0.&&a.y<1.)f=goods(set,vec2(mix(a.x,1.-a.x,flip),a.y),k,l);
- if(f.a<.98&&b.x>.04&&b.x<.96&&b.y>0.&&b.y<1.){f2=goods(mod(set+1.+floor(h.z*3.),4.),vec2(mix(1.-b.x,b.x,flip),b.y),k*1.2,l*1.2);f2.rgb*=.2*(.45+.55*b.y)*smoothstep(1.05,.75,b.y);}
- vec3 P=vec3(g,0.),lo=vec3(-.12,-.12,0.),hi=vec3(s.x+.12,s.y+.3,3.2+h.z*2.8),W=(mix(lo,hi,step(0.,d))-P)/d;float t=min(W.x,min(W.y,W.z));vec3 A=P+d*t;
- float deep=A.z/hi.z,light=.17*exp(-deep*3.4)+.012+.02*h.y*smoothstep(.2,.8,deep);vec3 back;
- if(t==W.y)back=d.y<0.?vec3(.15,.12,.09)*light:mix(vec3(.2)*light*.6,vec3(.75,.78,.7),step(.94,fract(A.z*.37+h.z))*step(.35,fract(A.x*.5+h.x))*step(.45,h.z));
- else{vec2 v=t==W.x?A.zy:A.xy;back=goods(4.+min(set,2.),vec2(fract(v.x/4.4+h.y),v.y/2.9),gx/2.6,gy/2.).rgb*light*1.3;}
- glow+=back*(1.-f.a)*(1.-f2.a)*step(away,130.);return vec4(f.rgb+f2.rgb*(1.-f.a),f.a);
-}
-vec3 frameHue(float f){return f<.5?vec3(.6,.58,.52):f<1.5?vec3(.13,.065,.035):f<2.5?vec3(.05,.055,.06):vec3(.36,.37,.37);}
+${SHOP}vec3 frameHue(float f){return f<.5?vec3(.6,.58,.52):f<1.5?vec3(.13,.065,.035):f<2.5?vec3(.05,.055,.06):vec3(.36,.37,.37);}
 vec3 patchwork(float h){return h<.18?vec3(.66,.43,.1):h<.32?vec3(.06,.13,.33):h<.46?vec3(.66,.64,.58):h<.56?vec3(.4,.12,.06):h<.68?vec3(.25,.38,.53):h<.78?vec3(.06,.16,.1):h<.88?vec3(.64,.54,.33):h<.94?vec3(.42,.05,.05):vec3(.5,.26,.27);}
 `
 
@@ -265,8 +269,9 @@ const after=`#include <lights_fragment_end>
 export function createFacades(surf){
  // The photos and the wear map are already loaded by the shared surfaces.
  const {plaster,stained,clay,tin,roller}=surf.photos,uniforms={pCol:{value:plaster[0]},pNor:{value:plaster[1]},pStain:{value:stained[0]},pClay:{value:clay[0]},pClayN:{value:clay[1]},pTin:{value:tin[0]},pTinN:{value:tin[1]},pRoll:{value:roller[0]},pRollN:{value:roller[1]},
-  pWear:{value:surf.wear},pSign:{value:signSheet()},pGoods:{value:goodsSheet()},toSun:{value:sunDirection},eye:{value:new T.Vector3()}}
+  pWear:{value:surf.wear},pSign:{value:signSheet()},pGoods:surf.goods,pCool:{value:surf.photos.cooler[0]},toSun:{value:sunDirection},eye:{value:new T.Vector3()}}
 
+ surf.goods.value=goodsSheet()
  const wall=new T.MeshStandardMaterial({roughness:1,metalness:0})
  wall.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,uniforms);const [head,sky]=ambient(sh)
@@ -296,8 +301,9 @@ export function createFacades(surf){
    open_=mix(.62,1.,smoothstep(0.,.3,vIn.z))*(vFace.y<-.5?.5:1.);
    if(kind<.5){c*=grain*(.8+.35*blot);c*=mix(vec3(1.),texture2D(pStain,mm/2.9).rgb*vec3(2.5,2.7,2.9),smoothstep(.3,.62,run+.12)*(vFace.y>.5?1.:.8));}
    else if(kind<1.5){ // air conditioner
-    if(vFace.z>.5){vec2 q=vIn.xy-vec2(-vSize.x*.13,vSize.y*.5);float d=length(q),fan=stroke(d,.21,px.x),ring=abs(fract(d/.045)-.5)*.045;c=mix(c,vec3(.03)+c*.55*stroke(ring,.006,px.x)+c*.5*stroke(d,.05,px.x),fan);}
-    c*=.8+.3*blot;c=mix(c,vec3(.2,.11,.06),smoothstep(.6,.8,run)*.4);rough=.5;}
+    // The scan: clean in the upper row, rusted in the lower. The front takes three quarters of a row, the side the rest.
+    float row=step(.55,fract(seed*.377));vec2 q=vFace.z>.5?vec2((vIn.x/vSize.x+.5)*.75,vIn.y/vSize.y):vec2(.75+.25*vIn.z/vSize.z,vIn.y/vSize.y);
+    vec3 k=abs(vFace.y)>.5?vec3(.34,.335,.32):textureGrad(pCool,vec2(q.x,(clamp(q.y,.01,.99)+1.-row)*.5),gx/vSize.xy*vec2(.75,.5),gy/vSize.xy*vec2(.75,.5)).rgb;c=k*c*1.7*(.72+.4*blot);c=mix(c,c*vec3(.62,.5,.38),smoothstep(.5,.75,run)*.6);rough=.55;}
    else if(kind<2.5){ // bars, with sky between them
     float x=abs(vFace.x)>.5?vIn.z:vIn.x,w=abs(vFace.x)>.5?px.x:px.x,bar=max(stroke(abs(fract(x/.125)-.5)*.125,.011,w),max(stroke(abs(vIn.y-vSize.y+.03),.03,px.y),stroke(abs(vIn.y-.06),.02,px.y)));
     if(abs(vFace.y)>.5)discard;if(bar<.25+.5*fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))))discard;rough=.55;metal=.2;}

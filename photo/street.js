@@ -70,6 +70,8 @@ class Batch{
 export function createStreet({surf,near,trees}){
  let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[floor(rnd()*a.length)]
  const colors=new Map(),hex=h=>{if(!colors.has(h))colors.set(h,new T.Color(h));return colors.get(h)}
+ // Paint after years of sea air: k of its strength gone towards dusty grey-beige, and no two houses equally light.
+ const aged=(h,k,id)=>{const c=hex(h).clone(),l=c.r*.3+c.g*.6+c.b*.1,v=.8+.16*(id*7%5)/4;return c.setRGB((c.r+(l*1.07-c.r)*k)*v,(c.g+(l-c.g)*k)*v,(c.b+(l*.86-c.b)*k)*v)}
  const board=document.createElement('canvas');board.width=1280;board.height=1024
  const g=board.getContext('2d');g.textAlign='center'
  SIGNS.forEach(([a,b,bg,fg,font],i)=>{
@@ -77,7 +79,10 @@ export function createStreet({surf,near,trees}){
   g.fillStyle=fg;g.font=font;g.fillText(a,X+320,b?Y+66:Y+84,600);g.font='34px LocalSI, LocalTA, Arial';if(b)g.fillText(b,X+320,Y+110,590)
   // Sun fading and rain marks.
   const f=g.createLinearGradient(0,Y,0,Y+128);f.addColorStop(0,'#fff3');f.addColorStop(.3,'#fff0');f.addColorStop(1,'#3a2c1a40');g.fillStyle=f;g.fillRect(X,Y,640,128)
-  for(let k=0;k<26;k++){g.fillStyle='#2a221810';const w=2+rnd()*9;g.fillRect(X+rnd()*640,Y,w,40+rnd()*88)}g.restore()
+  g.fillStyle='#b8ad9838';g.fillRect(X,Y,640,128);for(let k=0;k<26;k++){g.fillStyle='#2a221818';const w=2+rnd()*9;g.fillRect(X+rnd()*640,Y,w,40+rnd()*88)}
+  // Joints between the sheets, rust at the screws, a scuffed lower edge.
+  g.fillStyle='#0000002c';for(const x of [213,427])g.fillRect(X+x,Y,2,128);for(let k=0;k<8;k++){const x=X+8+(k%4)*208,y=Y+(k<4?7:118),r=g.createLinearGradient(0,y,0,y+26);r.addColorStop(0,'#5a2f1899');r.addColorStop(1,'#5a2f1800');g.fillStyle=r;g.fillRect(x-1,y,4,26)}
+  for(let k=0;k<40;k++){g.fillStyle=k%3?'#3a2e2030':'#d8d0c040';g.beginPath();g.ellipse(X+(k*97%640),Y+126-(k%5)*2,3+k%7*3,1+k%3,0,0,7);g.fill()}g.restore()
  })
  const art=new T.CanvasTexture(board);art.colorSpace=T.SRGBColorSpace;art.anisotropy=8
  const signs=new T.MeshStandardMaterial({map:art,roughness:.42})
@@ -126,9 +131,15 @@ export function createStreet({surf,near,trees}){
   const p=B.plaster;if(a>u)front(p,f,u,a,y,Y,0,c,e);if(A<U)front(p,f,A,U,y,Y,0,c,e);if(d>y){const w=A-a,h=d-y,T=e[0];front(p,f,a,A,y,d,0,c,[[T,0,w,h],[T,w,0,h],[T,w,0,0],[T,0,w,0]])};if(D<Y)front(p,f,a,A,D,Y,0,c,e)
   side(p,f,a,d,D,-deep,0,1,c,e);side(p,f,A,d,D,-deep,0,-1,c,e);level(p,f,a,A,-deep,0,D,-1,c,e);if(sill)level(p,f,a,A,-deep,0,d,1,c,e)
  }
+ // Its front and sides are pictures of a scan, kept in the last row of the sheet of boards. Every other one is rusted.
+ const COOL=(x,X,rust)=>[(x+(rust?512:0))/1280,0,(X+(rust?512:0))/1280,.125]
+ {const im=surf.photos.cooler[0].image;for(const j of [0,1])g.drawImage(im,0,j*256,512,256,j*512,896,512,128);g.fillStyle='#8f8d86';g.fillRect(1024,896,256,128)}
+ const shown=(q,N,[l,b,r,t])=>B.signs.face(q,N,[[l,b],[r,b],[r,t],[l,t]])
  function conditioner(f,u,y,n=.08){
-  const c=hex(pick(['#d6d4cb','#c9c7bb','#dedcd4']));block(B.steel,f,u,u+.82,y,y+.56,n,n+.3,c);disc(B.metal,f,u+.31,y+.28,n+.304,.215,hex('#26292b'));disc(B.metal,f,u+.31,y+.28,n+.308,.06,c,6)
-  for(let i=-2;i<=2;i++)block(B.metal,f,u+.1,u+.52,y+.275+i*.08,y+.285+i*.08,n+.3,n+.315,c,null,'tb')
+  const c=hex(pick(['#d6d4cb','#c9c7bb','#dedcd4'])),rust=(round(u*13+y*7)&1)===1,U=u+.82,Y=y+.56,N=n+.3,flip=f.N[2]*f.U[0]-f.N[0]*f.U[2]<0,face=COOL(4,380,rust),end=COOL(386,508,rust),top=[1040/1280,.03,1200/1280,.09]
+  shown(flip?[f.at(U,y,N),f.at(u,y,N),f.at(u,Y,N),f.at(U,Y,N)]:[f.at(u,y,N),f.at(U,y,N),f.at(U,Y,N),f.at(u,Y,N)],f.N,face)
+  for(const [x,M] of [[u,f.W],[U,f.U]])shown([f.at(x,y,n),f.at(x,y,N),f.at(x,Y,N),f.at(x,Y,n)],M,end)
+  shown([f.at(u,Y,n),f.at(U,Y,n),f.at(U,Y,N),f.at(u,Y,N)],UP,top);shown([f.at(u,y,n),f.at(U,y,n),f.at(U,y,N),f.at(u,y,N)],DOWN,top)
   for(const q of [.1,.66])block(B.metal,f,u+q,u+q+.05,y-.06,y,0,n+.32,hex('#55504a'));tube(B.metal,f.at(u+.8,y+.15,.03),f.at(u+.8,y+1.5,.03),.018,hex('#d8d3c4'),4)
  }
  function railing(f,u,U,y,n,style,c,e,tint,ends){
@@ -180,8 +191,11 @@ export function createStreet({surf,near,trees}){
    else{const m=a+(A-a)*.36;glazing(f,a,m,.3,2.95,-.42,{cols:1,rows:2,color:'#33383a',shop:1});glazing(f,m,A,.3,2.95,-.42,{cols:max(2,round((A-m)/1.3)),rows:1,color:'#33383a',shop:1});block(B.metal,f,m-.22,m-.18,1.05,1.5,-.4,-.32,hex('#c8c8c4'))
     if(state>.72)for(let j=0;j<3;j++)block(B.cloth,f,a+.3+j*.62,a+.78+j*.62,.17,.55+.16*(j%2),.25,.66,hex(pick(['#b38a55','#4b6f8c','#a8452f','#c9b48a'])))}
    block(B.steel,f,u+.1,U-.1,3.02,3.84,0,.16,hex('#3a3d3e'));signOn(f,u+.13,U-.13,3.05,3.81,.166,sign)
-   if(rnd()<.45){const c=hex(pick(['#9b2f27','#27604f','#2b4f7d','#b98a35','#d8d2c2'])),p=7,d=1.65,q=j=>a-.05+(A-a+.1)*j/p
-    for(let j=0;j<p;j++){const z=(j+(j%2?0:0))%2?c:hex('#e4dfd1'),n=[f.N[0]*.38,.92,f.N[2]*.38];B.cloth.face([f.at(q(j),2.95,.17),f.at(q(j+1),2.95,.17),f.at(q(j+1),2.4,d),f.at(q(j),2.4,d)],n,[[0,0],[1,0],[1,1],[0,1]],z);front(B.cloth,f,q(j),q(j+1),2.2,2.4,d,z)}
+   if(rnd()<.45){const c=hex(pick(['#86453c','#3f6257','#4c6079','#a48a55','#bdb6a4'])),p=14,d=1.65,q=j=>a-.05+(A-a+.1)*j/p,plain=i%2 // every other one is plain sheet
+    // The cloth hangs between its bars and its edge is uneven.
+    const sag=(j,t)=>f.at(q(j),2.95-.55*t-.13*sin(t*PI)*(.6+.4*sin(j*1.9+i))-.05*t*sin(j*PI/p*2)**2,.17+(d-.17)*t),flap=j=>2.2+.035*sin(j*2.3+i*5)+(j%2?.05:0)
+    for(let j=0;j<p;j++){const z=plain||(j>>1)%2?c:hex('#cfc8b6');for(let t=0;t<3;t++){const lean=.38+.12*cos(t/2*PI);B.cloth.face([sag(j,t/3),sag(j+1,t/3),sag(j+1,(t+1)/3),sag(j,(t+1)/3)],[f.N[0]*lean,.92,f.N[2]*lean],[[0,0],[1,0],[1,1],[0,1]],z)}
+     const Q=sag(j,1),R=sag(j+1,1);B.cloth.face([Q,R,f.at(q(j+1),flap(j+1),d+.02),f.at(q(j),flap(j),d+.02)],f.N,[[0,0],[1,0],[1,1],[0,1]],z)}
     for(const x of [a,A])tube(B.steel,f.at(x,2.1,.02),f.at(x,2.4,d),.016,hex('#8a8c8a'),4)}
    else if(rnd()<.5){const S=f.at(0,0,0),x=u+.06,p=frame([f.at(x,0,.1)[0],f.at(x,0,.1)[2]],[f.at(x,0,1)[0],f.at(x,0,1)[2]],[f.W[0],f.W[2]]),r={...p,N:p.M},i2=pick(h.signs);block(B.metal,p,.05,.95,4.15,4.95,-.1,0,hex('#3a3d3e'));signOn(p,.07,.93,4.17,4.93,.006,i2);signOn(r,.07,.93,4.17,4.93,-.106,i2)}
   }
@@ -207,7 +221,7 @@ export function createStreet({surf,near,trees}){
   const h=HOUSES[id];seed=id%99991+7;h.frame??=pick(['#e2ded2','#5b4636','#d3d2cc','#7a5a40']);h.grille??=h.floors<5&&rnd()<.5
   const P=ring.map(([x,z])=>{for(let i=0;i<4;i++){const q=near(x,z),m=q.R?.n==='Marine Drive'?3.1:1.55;if(q.best>=m)break;const d=hypot(x-q.X,z-q.Z)||1;x+=(x-q.X)/d*(m-q.best);z+=(z-q.Z)/d*(m-q.best)}return [x,z]})
   let area=0;P.forEach(([x,z],i)=>{const [u,v]=P[(i+1)%P.length];area+=x*v-u*z});const turn=Math.sign(area)
-  const tint=hex(h.tint),trim=hex(h.trim),base=h.ground==='super'?5.1:h.ground==='shops'?4.05:3.7,H=(h.ground?base:3.2)+(h.floors-1)*3.1,e=[H+.9]
+  const tint=aged(h.tint,.42,id),trim=aged(h.trim,.25,id+7),base=h.ground==='super'?5.1:h.ground==='shops'?4.05:3.7,H=(h.ground?base:3.2)+(h.floors-1)*3.1,e=[H+.9]
   const ground={shops,super:market,lobby}[h.ground]
   P.forEach((A,i)=>{
    const Z=P[(i+1)%P.length],L=hypot(Z[0]-A[0],Z[1]-A[1]);if(L<.6)return

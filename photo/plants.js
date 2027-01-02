@@ -55,6 +55,8 @@ void main(){
   vec2 k=t.gb*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.85);
   // Inside a crown leaves are darker and bluer. Bright leaves are the yellow ones.
   c*=crown>.5?mix(vec3(.88,1.,.94),vec3(1.14,1.03,1.15),clamp(t.r*1.1+ao*.35-.15,0.,1.))*(t.r*t.r*4.+.08):mix(vec3(.9,.97,1.),vec3(1.12,1.04,.86),t.r)*(t.r*t.r*2.6+.35);
+  // Road dust and sun take the strong green out.
+  c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.12,1.,.7),.34);
  }else{
   vec2 k=textureGrad(barkN,vAt,gx,gy).xy*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.9);c*=textureGrad(barkC,vAt,gx,gy).rgb/vec3(.354,.299,.24);
  }
@@ -69,7 +71,7 @@ void main(){
  // Light through the leaf is strongest when you look towards the sun.
  // In a crown only the thin outer leaves let it through.
  float back=pow(max(dot(V,S),0.),3.),thin=crown>.5?smoothstep(.55,1.,ao):1.;
- vec3 light=c*(SUN*lit*same+sky)+leaf*glowing*thin*(SUN*lit*(through*.75+.22*(1.-crown))*(.35+1.1*back)+.3*(1.-crown*.6)*sky);
+ vec3 light=c*(SUN*lit*same+sky)+leaf*glowing*thin*(SUN*lit*(through*.95+.22*(1.-crown))*(.4+1.1*back)+.3*(1.-crown*.6)*sky);
  #ifndef PLAIN
  vec3 H=normalize(S-V);float shine=pow(max(abs(dot(N,H)),0.),28.)*.55*lit;
  float rimlight=pow(1.-min(1.,abs(front)),4.);light+=leaf*(SUN*shine*(.12+crown*.05)+skyGlow(reflect(V,M))*(rimlight*.2+crown*.01)*ao);
@@ -212,6 +214,11 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   }
   return true
  }
+ // Rough growth along the track and the fence of Marine Drive, thickest against the back of the paving.
+ function trackside(q){
+  if(!/Marine Drive/.test(q.n||''))return;const r=dice(q.x,q.z,41),ax=sin(q.a),az=cos(q.a),g=az>0?-1:1,stand=(t,o,k)=>{const x=q.x+ax*t+g*az*(q.w/2+o),z=q.z+az*t-g*ax*(q.w/2+o);if(near(x,z).best>o-.35)tuft(x,z,r()*6.3,k)}
+  for(let t=r();t<q.d;t+=.5+r()*1.5){const v=r();v<.45?stand(t,2+r()*.25,r()):v<.85?stand(t,2.4+r()*.9,r()*1.1):stand(t,4+r()*9,r()*.8)}
+ }
  const tuft=(x,z,yaw,k=1)=>put('weeds',x,-.06,z,.7+k*.5,{yaw,road:.2,wall:-9,color:[.9+.2*abs(sin(x*3)),1,.9]})
 
  function build(cell){
@@ -220,6 +227,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   // Shops on a main road have paved ground in front. Bushes keep off it.
   const offMain=(x,z)=>wide.every(u=>{const f=min(u.d,max(0,(x-u.x)*sin(u.a)+(z-u.z)*cos(u.a)));return hypot(x-u.x-sin(u.a)*f,z-u.z-cos(u.a)*f)-u.w/2>11})
   for(const g of cell.items)if(g.k==='g')park(g)
+  for(const q of roads)trackside(q)
   const edge=[cell.i*160,cell.j*160,cell.i*160+160,cell.j*160+160];for(const g of greens)if(g.x0<edge[2]&&g.x1>edge[0]&&g.z0<edge[3]&&g.z1>edge[1])row(g.p,edge,here,40)
   // A main road without a big tree on some stretch gets one wherever there is room, on the paving or in front of a house.
   for(const q of roads){

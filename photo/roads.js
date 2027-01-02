@@ -91,7 +91,7 @@ export function createRoads({surf,street}){
   // open: no kerb, the asphalt ends in dirt. line: 1 yellow by the kerb, 2 white along an open verge, 3 an expressway with a paved shoulder outside its line. solid: an unbroken centre line.
   const open=!lift&&(!main||edge.raised<2),line=quick&&one&&t.w>=10?3:quick||lift&&main&&one?2:rank>3?(open?2:1):rank>2?(open?(tone<.5?2:0):1):rank===2&&roll<.3?1:0
   g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone:t.n==='Marine Drive'?.04:quick?age*.3:lift?age*.6:age, // Marine Drive was laid new not long ago
-   lift,quick,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55||lift&&!quick&&/fly ?over/i.test(name),block:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t),up:lift?(x,z)=>heightOn(t,x,z):null}
+   lift,quick,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55||lift&&!quick&&/fly ?over/i.test(name),block:t.n==='Marine Drive'?.3:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t),up:lift?(x,z)=>heightOn(t,x,z):null}
   // Wider roads lie over narrower ones, and no two crossing ways share a level, so nothing flickers where they overlap.
   g.y=.004+rank*.0024+(Math.abs(way)%5)*.0004
   wrapped.set(t,g);return g}
