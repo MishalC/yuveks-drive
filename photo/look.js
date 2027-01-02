@@ -285,9 +285,9 @@ export async function createLook({r,s,cam,sun}){
   r.clear=()=>{};try{only(true,()=>drawShadows(lights,body,camera))}finally{r.clear=wipe}
  }
  function aim(x,z,yaw,n=0){
-  const q=eyes[n],{last}=q,now=performance.now(),far=Math.hypot(x-last.x,z-last.z);if(far<5&&Math.abs(yaw-last.yaw)<.12&&now-last.time<500)return
+  const q=eyes[n],{last}=q,now=performance.now(),far=Math.hypot(x-last.x,z-last.z),two=eyes.length>1;if(far<(two?9:5)&&Math.abs(yaw-last.yaw)<.12&&now-last.time<(two?900:500))return
   // Two pictures take turns, so that only one is drawn afresh in a frame. A few metres late does not show.
-  if(n&&eyes[0].stale&&far<9&&now-last.time<900)return
+  if(n&&eyes[0].stale&&far<13&&now-last.time<1300)return
   Object.assign(last,{x,z,yaw,time:now});q.stale=true
   const c=new T.Vector3(x-Math.sin(yaw)*34,0,z-Math.cos(yaw)*34),t=SPAN*2/2048,a=c.dot(across),b=c.dot(over)
   c.addScaledVector(across,Math.round(a/t)*t-a).addScaledVector(over,Math.round(b/t)*t-b)
@@ -308,7 +308,8 @@ export async function createLook({r,s,cam,sun}){
   const k=count%16+1,jx=halton(k,2)-.5,jy=halton(k,3)-.5,e=cam.projectionMatrix.elements
   e[8]-=2*jx/w;e[9]-=2*jy/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
   const tan=Math.tan(cam.fov*Math.PI/360);lens.value.set(tan*cam.aspect,tan,cam.near,cam.far)
-  r.setClearColor(clear,1);r.setRenderTarget(scene);open('scene');r.render(s,cam);shut('scene');lit.map=sun.shadow.map
+  r.setClearColor(clear,1);r.setRenderTarget(scene);if(n){sun.updateMatrixWorld();sun.target.updateMatrixWorld();s.matrixWorldAutoUpdate=false} // the street has not moved since the first picture
+  open('scene');r.render(s,cam);shut('scene');lit.map=sun.shadow.map;s.matrixWorldAutoUpdate=true
   cam.projectionMatrix.copy(P);cam.projectionMatrixInverse.copy(P).invert()
   r.setRenderTarget(shade);open('ao');ao.quad.render(r);shut('ao')
   const m=cam.matrixWorld.elements,g=mixed.u;g.right.value.set(m[0],m[1],m[2]);g.up.value.set(m[4],m[5],m[6]);g.ahead.value.set(-m[8],-m[9],-m[10]);g.eye.value=m[13]

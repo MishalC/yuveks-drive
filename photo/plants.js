@@ -325,6 +325,8 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   }
  }
  return {roadside,build,update,
+  // For two small pictures: every level of detail gives way to the next one sooner, and nothing is drawn beyond `most` metres.
+  nearer(k,most){for(const q of Object.values(kinds)){q.ends=q.ends.map((e,i,a)=>i<a.length-1?e*k:min(e,most));q.past=(q.ends.at(-1)*1.06)**2;q.beds.forEach((b,i)=>b.o.material.uniforms.band.value.set(i?q.ends[i-1]:0,q.ends[i],0,0))}},
   palm(x,z){const r=dice(x,z);grow.coconut(x,z,r,.88,{road:-9,wall:-9})},
   tree(x,z,k){const r=dice(x,z);grow[r()<.55?'mango':'almond'](x,z,r,k*.85,{road:-9,wall:-9})},
   bush(x,z){const r=dice(x,z);put('climber',x,-.05,z,.9+r()*.15,{yaw:r()*6.3,color:BLOOM[floor(r()*BLOOM.length)],road:-9,wall:-9})}}

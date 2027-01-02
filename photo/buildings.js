@@ -374,12 +374,12 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
  const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);market?.front(h,c);apron(h,c.X,c.Z);porch(h,c.X,c.Z);fences.around(h,c.X,c.Z,c)}
  function forget(c){for(const h of c.list)each(h,k=>{const l=buckets.get(k);if(l){const i=l.indexOf(h);if(i>=0)l.splice(i,1);if(!l.length)buckets.delete(k)}});fences.forget(c);if(homes.get(c.key)===c)homes.delete(c.key)}
  let job=null
- function work(x,z,until){
+ function work(x,z,until,also){
   // Roads past the edge of the loaded map can change which way a house faces, so outer cells are done again once they are inside.
-  const ci=floor(x/160),cj=floor(z/160)
-  for(const c of homes.values()){if(!c.root.parent&&c.added){forget(c);if(job===c)job=null}else if(c.rim&&c.done&&max(abs(c.i-ci),abs(c.j-cj))<2&&!queue.includes(c)){c.rim=false;queue.push(c)}}
+  const ci=floor(x/160),cj=floor(z/160),ring=c=>{const d=max(abs(c.i-ci),abs(c.j-cj));return also?min(d,max(abs(c.i-floor(also.x/160)),abs(c.j-floor(also.z/160)))):d},off=c=>{const d=hypot(c.x-x,c.z-z);return also?min(d,hypot(c.x-also.x,c.z-also.z)):d}
+  for(const c of homes.values()){if(!c.root.parent&&c.added){forget(c);if(job===c)job=null}else if(c.rim&&c.done&&ring(c)<2&&!queue.includes(c)){c.rim=false;queue.push(c)}}
   while(job||queue.length){
-   if(!job){queue.sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z));job=queue.shift();if(!homes.has(job.key)){job=null;continue}job.at=0;job.rim=max(abs(job.i-ci),abs(job.j-cj))>1;clear();for(const h of job.list)h.record=null}
+   if(!job){queue.sort((a,b)=>off(a)-off(b));job=queue.shift();if(!homes.has(job.key)){job=null;continue}job.at=0;job.rim=ring(job)>1;clear();for(const h of job.list)h.record=null}
    while(job.at<job.list.length){open(job.list[job.at++],job);if(full())break;if(job.at%4===0&&performance.now()>until)return}
    finish(job);job.done=true;stats.cells++;job=null;if(performance.now()>until)return
   }
@@ -399,7 +399,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   update(x,z,eyes){
    const from=performance.now();for(const c of homes.values())if(c.root.parent)c.added=true
    if(seen<25)return // the first 25 cells are noted together, so neighbours are known before anything is drawn
-   work(x,z,settled?from+1.3:Infinity)
+   work(x,z,settled?from+1.3:Infinity,eyes?.[1])
    if(eyes){ // two players
     const [p,q]=eyes,turned=(e,x,z,a,b)=>hypot(e.x-x,e.z-z)>9||e.fx*a+e.fz*b<.96
     if(turned(p,last.x,last.z,last.a,last.b)||!before||turned(q,before.x,before.z,before.fx,before.fz)||last.n!==stats.cells||wants)gather(p.x,p.z,p.fx,p.fz,settled?from+1.6:Infinity,q)

@@ -579,7 +579,7 @@ function hall(x,z,span){
 }
 hall(1473,-1578,60);hall(-1195,-4517,90)
 if(city.buildings)landmarks.visible=false // photo/landmarks.js draws them in the photo look
-if(duel)return duel.run({r,s,cam,look,surf,cells,city,env,budgets,level,around,wallAt,pump,resize,sun,softest,sharpness,clock:clockSea,left:()=>pending.length,stand(X,Z){x=X;z=Z;y=0;ground.position.set(X,-.09,Z)}})
+if(duel)return duel.run({r,s,cam,look,surf,cells,city,env,level,around,wallAt,pump,resize,clock:clockSea,left:()=>pending.length,stand(X,Z){x=X;z=Z;y=0;ground.position.set(X,-.09,Z);ground.updateMatrixWorld()}})
 const distantColor=new T.Color()
 landmarks.children.forEach(p=>p.userData.tint=p.material.color.clone())
 const player=new T.Group(),chassis=new T.Group(),axles=new T.Group()

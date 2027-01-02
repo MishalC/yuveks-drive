@@ -10,6 +10,7 @@ import {createRules,LOST} from './rules.js'
 import {createInput} from './input.js'
 import {createScreens} from './screens.js'
 import {createGate} from './banner.js'
+import {thin} from './thin.js'
 import {createEye,gather,raceRig,between} from './eyes.js'
 const {sin,cos,abs,min,max,hypot,floor}=Math,PI=Math.PI
 // Another paint for player 2 when both pick the same vehicle: name, colour, and how to tint the picture on the join screen.
@@ -96,16 +97,18 @@ export function createDuel({choices,shown,ready,start}){
   const street={level:(x,z,y)=>level(x,z,y),floor:ground,lines:(x,z,reach)=>city.roads?.strips(x,z,reach)||[]}
   const shade=new T.MeshBasicMaterial({transparent:true,depthWrite:false}),stock=new Map(),models=[null,null],orbits=[createOrbit(),createOrbit()],arms=[{room:20,hold:0},{room:20,hold:0}],wide=[false,false]
   const bar=()=>Math.round(min(innerWidth/1920,innerHeight/1080)*36)
-  look.split(bar())
+  look.split(bar());look.setScale(.9,.8) // never softer than four fifths: both halves stay crisp, and the laptop it was made on holds over 50 frames a second
   const fit=()=>{w.resize();for(const e of eyes){e.cam.aspect=innerWidth/((innerHeight-bar())/2);e.cam.updateProjectionMatrix()}}
-  onresize=()=>{look.split(bar());fit()};fit();env.eyes=eyes
+  onresize=()=>{look.split(bar());fit()};fit();env.eyes=eyes;city.plants.nearer(.8,270)
 
   // ---- A vehicle as it is drawn. Kept, so changing back and forth costs nothing.
   async function model(n,paint){
    const key=n+paint;if(stock.has(key))return stock.get(key)
    const o=new T.Group(),chassis=new T.Group(),axles=new T.Group(),blot=new T.Mesh(new T.PlaneGeometry(1,1),shade);blot.rotation.x=-PI/2;o.add(chassis,axles,blot)
    const work={own(){throw Error('the vehicle could not be loaded')}};await ownVehicle(work,surf,n,paint,chassis,axles)
-   const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06),m={o,chassis,axles,ride:work.ride,body:{object:chassis,min:b.min,max:b.max}};stock.set(key,m);return m
+   const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06),skins=[...chassis.children,...axles.children].filter(a=>!a.castShadow&&a.geometry.index).map(a=>[a,a.geometry,thin(a.geometry,.09)]),m={o,chassis,axles,ride:work.ride,body:{object:chassis,min:b.min,max:b.max},far:false,
+    // Seen from the other half it is small, so it is drawn with a fifth of its triangles there.
+    distant(v){if(v!==m.far){m.far=v;for(const [a,near,away] of skins)a.geometry=v?away:near}}};stock.set(key,m);return m
   }
   const feel=i=>v=>input.seats[i]?.kind==='pad'&&input.pads[i].hit(v)
   const far=()=>cars.map(c=>locate(c.x,c.z).s+c.size[1])
@@ -168,7 +171,7 @@ export function createDuel({choices,shown,ready,start}){
    // Side by side, one shadow picture around both is enough. Further apart each has its own.
    const [a,b]=cars,d=hypot(a.x-b.x,a.z-b.z),off=abs(wrap(eyes[0].heading-eyes[1].heading));close=d<(close?27:22)&&off<(close?.45:.3)
    if(close)look.aim((a.x+b.x)/2,(a.z+b.z)/2,eyes[0].heading,0);else cars.forEach((c,i)=>look.aim(c.x,c.z,eyes[i].heading,i))
-   eyes.forEach((e,i)=>{aimed(e);w.stand(e.x,e.z);city.buildings.eye.set(e.x,2,e.z);look.render(models[i].body,i,!!i&&close,models[1-i].body,between(cars[i],cars[1-i],e.x,e.z)?models[1-i].o:null)})
+   eyes.forEach((e,i)=>{aimed(e);models[i].distant(false);models[1-i].distant(d>40);w.stand(e.x,e.z);city.buildings.eye.set(e.x,2,e.z);look.render(models[i].body,i,!!i&&close,models[1-i].body,between(cars[i],cars[1-i],e.x,e.z)?models[1-i].o:null)})
   }
 
   // ---- The loop.
