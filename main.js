@@ -81,7 +81,7 @@ function request(){
  if(active||pending.length)return
  let i=Math.floor(x/160),j=Math.floor(z/160)
  if(i===cx&&j===cz)return
- active=true;worker.postMessage({cx:i,cz:j,keep:[...cells.keys()],keys:first?atlas.keys:null});first=false
+ active=true;worker.postMessage({cx:i,cz:j,keep:[...cells.keys()],keys:first?atlas.keys:null,full:wantPhoto});first=false
 }
 worker.onerror=()=>rejectWorld(Error('Map worker could not start'))
 worker.onmessage=({data})=>{
