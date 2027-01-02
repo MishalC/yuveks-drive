@@ -60,6 +60,7 @@ export function drawSheet(stock){
   for(let y=h;y>h*.62;y-=15)for(let x=R(-10,0);x<w;){const k=R(12,34);rect(shadeOf(pick(LOUD),R(.45,.95)),x,y-14,k,13);rect('#00000045',x,y-4,k,3);x+=k+1}
   const f=g.createLinearGradient(0,0,0,h);f.addColorStop(0,'#000000a0');f.addColorStop(.3,'#00000018');f.addColorStop(1,'#00000030');g.fillStyle=f;g.fillRect(0,0,w,h)
  })
+ for(let n=0;n<32;n++)at(PIC.single(n),(w,h)=>{const k=pick(['#b08c5e','#d9d4c6','#a58355','#c9b48a','#3d6299','#b8503a','#d8c26a','#6f8f6a']);rect(k,0,0,w,h);rect(shadeOf(k,.7),0,h-7,w,7);rect(shadeOf(k,1.25),0,0,w,4)})
  if(src)g.drawImage(src,768,1152,768,384,0,2048,768,384)
  for(let n=0;n<3;n++)at(PIC.poster(n),(w,h)=>{const k=LOUD[(n*3+2)%9],k2=LOUD[(n*5+4)%9];rect(k,0,0,w,h);g.fillStyle=k2;g.beginPath();g.ellipse(w*.5,h*.9,w*.7,h*.5,-.3,0,7);g.fill();for(let i=0;i<9;i++)thing(R(40,w-40),R(h*.5,h*.9),R(18,46));g.fillStyle='#ffffff';g.textAlign='center';g.font='900 64px Arial';g.fillText(['BIG SALE','NEW','OFFER'][n],w/2,86,w-30);g.font='bold 36px LocalSI, LocalTA, Arial';g.fillText(['අඩු මිලට','අලුත්','விசேட விலை'][n],w/2,140,w-30);worn(w,h)})
  // Fruit in rows on sloping trays, each kind beside the next.
@@ -189,11 +190,11 @@ export function railing(F,w,fine){
 export function shopfront(F,L,o,r){
  const {G,H,shops:k,floors,step}=o,w=L/k,B=()=>PIC.board(floor(r()*COUNT.board))
  for(let i=0;i<k;i++){
-  const c=(i+.5)*w-L/2,out=.1+r()*.22,tall=max(.5,min(1.25,G-2.86+r()*.3)),W=w-.08-r()*.2;F.box(c,2.84,out/2,W,tall,out,B(),FULL,PIC.plain,STEEL)
+  const c=(i+.5)*w-L/2,out=.1+r()*.22,tall=max(.5,G-2.9)*(.84+r()*.16),W=w-.08-r()*.2;F.box(c,2.84,out/2,W,tall,out,B(),FULL,PIC.plain,STEEL)
   // Cloth or tin over the door.
   const q=r();if(q<.5){const t=q<.26?TARP[floor(r()*10)]:TIN[floor(r()*6)],far=.9+r()*.7,pic=q<.26?r()<.4?PIC.stripe:PIC.cloth:r()<.4?PIC.rust:PIC.tin,d=.3+r()*.35;F.slope(c,w-.1,2.84,out,2.84-d,out+far,pic,t[0],t[1]);F.face([c-w/2+.05,2.7-d,out+far],[c+w/2-.05,2.7-d,out+far],[c+w/2-.05,2.84-d,out+far],[c-w/2+.05,2.84-d,out+far],pic,t[0])}
   // The business upstairs has a board of its own, and so has the one above it.
-  if(floors>1&&r()<.72){const h=.75+r()*.95,K=w*(.5+r()*.48);F.box(c+(w-K)*(r()-.5),2.9+tall+r()*.12,.05+r()*.12,K,h,.1,B(),FULL,PIC.plain,STEEL)}
+  if(floors>1&&r()<.72){const h=.75+r()*.95,K=w*(.5+r()*.48);F.box(c+(w-K)*(r()-.5),G+.14+r()*.14,.05+r()*.12,K,h,.1,B(),FULL,PIC.plain,STEEL)}
   if(floors>2&&r()<.34){const K=min(w*.94,1.8+r()*2.4);F.box(c+(w-K)*(r()-.5),G+step*(1+floor(r()*(floors-2)))-.35,.06,K,K*.27+r()*.5,.1,B(),FULL,PIC.plain,STEEL)}
  }
  // Tall signs on brackets, standing out over the pavement.

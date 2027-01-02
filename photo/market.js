@@ -21,13 +21,13 @@ export function createMarket({s,surf}){
   before(sh,r);Object.assign(sh.uniforms,{pTar:{value:surf.photos.asphalt[0]},pBrick:{value:surf.photos.brick[0]}})
   sh.fragmentShader='uniform sampler2D pTar,pBrick;\n'+sh.fragmentShader.replace('float roughnessFactor=clamp(rough,.03,1.);',`
    {vec2 m=vW.xz,e=min(m-vec2(${MARKET.x0}.,${MARKET.z0}.),vec2(${MARKET.x1}.,${MARKET.z1}.)-m);float in_=smoothstep(0.,14.,min(e.x,e.y));if(in_>0.){
-    vec3 c=diffuseColor.rgb;float bare=in_*smoothstep(-.06,.06,(c.r-c.g)/max(c.r,.01));
-    vec4 a=texture2D(pWear,m*.0131+.2),b=texture2D(pWear,m*.083),d=texture2D(pWear,m*.37);float k=a.g+(b.g-.5)*.24;
+    vec3 c=diffuseColor.rgb;float green=1.-smoothstep(-.06,.06,(c.r-c.g)/max(c.r,.01));
+    vec4 a=texture2D(pWear,m*.0131+.2),b=texture2D(pWear,m*.083),d=texture2D(pWear,m*.37);float k=a.g+(b.g-.5)*.24,bare=in_*(1.-green*smoothstep(.56,.66,b.b*.6+d.g*.4));
     vec3 tar=texture2D(pTar,m/3.3).rgb,brick=texture2D(pBrick,m/2.1).rgb;float g=dot(tar,vec3(.333));
-    vec3 road=vec3(.078,.075,.07)*(.45+.55*g/.09)*(.8+.5*b.b),slab=vec3(.168,.155,.132)*(.72+.5*b.g)*(.8+.2*g/.09),dirt=vec3(.15,.112,.074)*(.6+.8*d.g);
+    vec3 road=vec3(.092,.087,.079)*(.45+.55*g/.09)*(.8+.5*b.b),slab=vec3(.142,.132,.114)*(.72+.5*b.g)*(.8+.2*g/.09),dirt=vec3(.128,.104,.077)*(.6+.8*d.g);
     vec2 j=abs(fract(m/vec2(2.9,3.4))-.5)*vec2(2.9,3.4),w=fwidth(m)+.012;slab*=1.-.55*max(1.-smoothstep(w.x*.5,w.x*1.5,1.45-j.x),1.-smoothstep(w.y*.5,w.y*1.5,1.7-j.y));
-    vec3 h=mix(road,slab,smoothstep(.485,.5,k));h=mix(h,brick*vec3(.62,.55,.52)*(.6+.6*b.g),smoothstep(.6,.612,k));h=mix(h,dirt,smoothstep(.5,.66,b.g*.55+d.b*.3+a.b*.25)*.85);
-    float wet=smoothstep(.57,.63,a.b*.55+b.b*.45),oil=smoothstep(.6,.72,d.g*.5+b.r*.5);h*=(1.-.5*wet)*(1.-.35*oil);
+    vec3 h=mix(road,slab,smoothstep(.47,.52,k));h=mix(h,brick*vec3(.62,.55,.52)*(.6+.6*b.g),smoothstep(.6,.612,k));h=mix(h,dirt,smoothstep(.46,.74,b.g*.55+d.b*.3+a.b*.25)*.7);
+    float wet=smoothstep(.57,.63,a.b*.55+b.b*.45),oil=smoothstep(.6,.72,d.g*.5+b.r*.5);h*=(1.-.36*wet)*(1.-.35*oil);
     vec2 q=m/.42,i=floor(q),f=fract(q)-.5;vec3 z=fract(sin(vec3(dot(i,vec2(12.9,78.2)),dot(i,vec2(39.3,11.1)),dot(i,vec2(73.1,52.2))))*43758.5);float fine=1.-smoothstep(.02,.1,fwidth(q.x)+fwidth(q.y));
     if(z.x<.07){vec2 o=f-(z.yz-.5)*.6;float t=z.y*6.3;o=vec2(o.x*cos(t)-o.y*sin(t),o.x*sin(t)+o.y*cos(t));h=mix(h,z.z<.5?vec3(.42,.4,.36):z.z<.7?vec3(.3,.08,.05):z.z<.85?vec3(.07,.13,.25):vec3(.3,.24,.1),fine*step(abs(o.x),.13+.1*z.z)*step(abs(o.y),.07+.06*z.y));}
     diffuseColor.rgb=mix(c,h,bare);rough=mix(rough,mix(.93,.34,wet*.8),bare);}}
@@ -48,16 +48,14 @@ export function createMarket({s,surf}){
 
  // ---- Shop fronts
  const open=c=>{let f=fronts.get(c.key);if(!f||f.cell!==c)fronts.set(c.key,f={cell:c,list:[],mesh:null});return f}
- function front(h,c){if(h.zone==='pettah'&&h.faces)for(const f of h.faces)if(f.ground===GROUND.shops&&f.L>1.8)open(c).list.push([h,f])}
+ function front(h,c){if(h.zone==='pettah'&&h.faces)for(const f of h.faces)if(f.ground===GROUND.shops&&f.L>1.8){
+  const r=roll(h.q.id*31+round(f.ux*60)+round(f.uz*40)*3),F=parts.frame((f.A[0]+f.B[0])/2-c.X,(f.A[1]+f.B[1])/2-c.Z,atan2(f.nx,f.nz));parts.clear()
+  parts.shopfront(F,f.L,{G:h.G,H:h.H,shops:max(1,floor(f.L/4.6+.5)),floors:h.floors,step:h.F,main:f.road>=9,lower:f.road<6||f.gap<1.8,roof:h.roof==='flat'||h.floors<2},r);open(c).list.push(parts.take())
+ }}
  function finish(c){
   const w=fronts.get(c.key);if(!w||w.cell!==c)return
   if(w.mesh){c.root.remove(w.mesh);w.mesh.geometry.dispose();w.mesh=null}
-  parts.clear()
-  for(const [h,f] of w.list){
-   const r=roll(h.q.id*31+round(f.ux*60)+round(f.uz*40)*3),F=parts.frame((f.A[0]+f.B[0])/2-c.X,(f.A[1]+f.B[1])/2-c.Z,atan2(f.nx,f.nz))
-   parts.shopfront(F,f.L,{G:h.G,H:h.H,shops:max(1,floor(f.L/4.6+.5)),floors:h.floors,step:h.F,main:f.road>=9,lower:f.road<6||f.gap<1.8,roof:h.roof==='flat'||h.floors<2,eave:h.over},r)
-  }
-  w.list=[];w.mesh=hang(c.root,c.X,c.Z,0)
+  parts.clear();parts.join(w.list);w.list=[];w.mesh=hang(c.root,c.X,c.Z,0)
  }
 
  // ---- Stalls
