@@ -1,9 +1,10 @@
 // Where people are and what they do. No drawing here, so it can be tested without a browser.
 // Everybody belongs to a spot on the side of a road piece, chosen by a number made from the piece's id, so the same people are met every time.
+import {inMarket} from './market-rules.js'
 const {sin,cos,abs,min,max,hypot,atan2,PI,floor,exp}=Math
 // Town centres and how busy they are. The rest of the map is quiet.
 const BUSY={Pettah:[1,750],Fort:[.8,650],'Galle Face':[.6,500],Borella:[.75,600],Nugegoda:[.85,600],Wellawatte:[.65,700],'Marine Drive':[.5,700],Dehiwala:[.65,600],'Mount Lavinia':[.5,600],Maharagama:[.75,600],Kottawa:[.55,500],Homagama:[.5,500],Kaduwela:[.5,450],Rajagiriya:[.5,500],Battaramulla:[.45,500],Kelaniya:[.45,500],Wattala:[.5,500],'Ja-Ela':[.55,600],Moratuwa:[.6,700],Panadura:[.6,700],'Lotus Tower':[.45,500]}
-const LANE=1.05,CLEAR=.85,STEP=2,REACH=150,LIMIT=28
+const LANE=1.05,CLEAR=.85,STEP=2,REACH=150,LIMIT=28,PACKED=58 // PACKED: in the market of Pettah
 const bend=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a}
 export const hash=id=>{let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);h^=h>>>15;h=Math.imul(h,2246822519);h^=h>>>13;h=Math.imul(h,3266489917);h^=h>>>16;return h>>>0}
 const part=(h,k)=>(Math.imul(h^k*0x9e3779b1,2654435761)>>>8&65535)/65536
@@ -26,10 +27,13 @@ export function createPlaces({near,starts=[]}){
   return false
  }
  // The line people walk along one side of a road piece. Each point is free (1), on another road (0) or in a building (-1).
- function rail(t,n){
-  const id=t.id+'.'+t.i+'.'+n;let r=rails.get(id);if(r)return r
-  const q=t.w/2+LANE,count=max(1,Math.round((t.d-.6)/STEP)),p=[]
-  for(let k=0;k<count;k++){const s=(k+.5)/count*t.d,x=t.x+s*sin(t.a)+n*q*cos(t.a),z=t.z+s*cos(t.a)-n*q*sin(t.a);p.push([x,z,near(x,z).best<CLEAR?0:housed(x,z)?-1:1])}
+ function rail(t,n,lane=0){
+  const id=t.id+'.'+t.i+'.'+n+'.'+lane;let r=rails.get(id);if(r)return r
+  const q=t.w/2+LANE+lane,tight=t.w<9&&inMarket(t.x,t.z),count=max(1,Math.round((t.d-.6)/STEP)),p=[]
+  for(let k=0;k<count;k++){const s=(k+.5)/count*t.d,x=t.x+s*sin(t.a)+n*q*cos(t.a),z=t.z+s*cos(t.a)-n*q*sin(t.a);let f=[x,z,near(x,z).best<CLEAR?0:housed(x,z)?-1:1]
+   // In the narrow streets of the market the shops stand right at the road, and people squeeze along them.
+   if(tight&&f[2]!==1){const o=t.w/2+.5,X=t.x+s*sin(t.a)+n*o*cos(t.a),Z=t.z+s*cos(t.a)-n*o*sin(t.a);if(near(X,Z).best>.42&&!housed(X,Z))f=[X,Z,1]}
+   p.push(f)}
   r={t,n,p};if(rails.size>6000)rails.clear();rails.set(id,r);return r
  }
  // What comes after the end of a piece: straight on if possible, else round the corner on the same side. side: -1 left, 1 right of travel.
@@ -47,14 +51,17 @@ export function createPlaces({near,starts=[]}){
  // Spots on one piece of road, both sides.
  function populate(t){
   const id=t.id+'.'+t.i,had=spots.get(id);if(had)return had
-  const all=[],b=busy((t.x+t.u)/2,(t.z+t.v)/2),grade=t.w>=14?1:t.w>=12?.9:t.w>=10?.85:t.w>=9?.75:t.w>=6?.3:.1
+  const all=[],b=busy((t.x+t.u)/2,(t.z+t.v)/2),market=inMarket((t.x+t.u)/2,(t.z+t.v)/2),grade=(t.w>=14?1:t.w>=12?.9:t.w>=10?.85:t.w>=9?.75:t.w>=6?market?.6:.3:.1)*(market?2.6:1)
   for(const n of [-1,1]){
    const h=hash(id+'/'+n),many=t.d/100*(.35+5.2*b)*grade,total=floor(many)+(part(h,1)<many%1?1:0);if(!total)continue
-   const {p}=rail(t,n)
+   const lanes=[rail(t,n),market&&t.w>=9?rail(t,n,.42):null]
    for(let k=0;k<total;k++){
-    const own=hash(id+'/'+n+'/'+k),at=min(p.length-1,floor((k+.15+.7*part(own,2))/total*p.length)),f=p[at];if(f[2]!==1)continue
+    const own=hash(id+'/'+n+'/'+k),outer=lanes[1]&&part(own,17)<.5,{p}=lanes[outer?1:0],at=min(p.length-1,floor((k+.15+.7*part(own,2))/total*p.length)),f=p[at];if(f[2]!==1)continue
     const what=part(own,3),lively=b>.3
-    if(what<.66||t.w<6)all.push({key:own,mode:'walk',t,n,k:at,dir:part(own,4)<.5?1:-1,x:f[0],z:f[1]})
+    // Customers stand in front of a stall or a shop and look at the goods, alone or side by side.
+    if(market&&what>.56){
+     const face=t.a+n*PI/2,pair=part(own,18)<.4?2:1;for(let i=0;i<pair;i++){const back=[.55,.4,.2,0][floor(part(own,19+i)*4)],X=f[0]+n*back*cos(t.a)+i*.62*sin(t.a),Z=f[1]-n*back*sin(t.a)+i*.62*cos(t.a);if(near(X,Z).best>=(t.w<9?.42:CLEAR)&&!housed(X,Z))all.push({key:hash(own+'b'+i),mode:'stand',x:X,z:Z,a:face+(part(own,8+i)-.5)*1.1,group:own})}
+    }else if(what<.66||t.w<6)all.push({key:own,mode:'walk',t,n,lane:outer?.42:0,k:at,dir:part(own,4)<.5?1:-1,x:f[0],z:f[1]})
     else{
      // Standing people keep back from the kerb where there is room.
      const back=k=>{const X=f[0]+n*k*cos(t.a),Z=f[1]-n*k*sin(t.a);return near(X,Z).best>=CLEAR&&!housed(X,Z)?[X,Z]:null},[x,z]=back(1.15)||back(.55)||f,face=t.a-n*PI/2 // towards the road
@@ -93,7 +100,7 @@ export function createPlaces({near,starts=[]}){
   const pool=[],close=roads.filter(t=>t.d>5&&hypot((t.x+t.u)/2-x,(t.z+t.v)/2-z)<REACH+t.d/2).map(t=>[t,weigh({x:(t.x+t.u)/2,z:(t.z+t.v)/2},x,z,yaw)]).sort((a,b)=>a[1]-b[1]),start=globalThis.performance?.now()??0
   for(const [t] of close){const known=spots.has(t.id+'.'+t.i);if(!known&&list.length&&performance.now()-start>1.2)continue;pool.push(...populate(t))}
   const key=signals.map(s=>s.X+','+s.Z).join();if(key!==corners.key){corners=crossings(signals,street,paint);corners.key=key}pool.push(...corners)
-  const now=new Map(list.map(p=>[p.key,p])),rows=pool.map(s=>{const p=now.get(s.key);return [s,weigh(p||s,x,z,yaw)*(p?.85:1)]}).filter(r=>r[1]<REACH).sort((a,b)=>a[1]-b[1]).slice(0,LIMIT)
+  const now=new Map(list.map(p=>[p.key,p])),rows=pool.map(s=>{const p=now.get(s.key);return [s,weigh(p||s,x,z,yaw)*(p?.85:1)]}).filter(r=>r[1]<REACH).sort((a,b)=>a[1]-b[1]).slice(0,inMarket(x,z)?PACKED:LIMIT)
   list=rows.map(([s])=>now.get(s.key)||enter(s))
  }
  function enter(s){
@@ -106,10 +113,10 @@ export function createPlaces({near,starts=[]}){
  function look(p){
   let {t,n,k,dir}=p,gap=0;const side=-n*dir
   for(let i=0;i<14;i++){
-   k+=dir;const r=rail(t,n)
+   k+=dir;const r=rail(t,n,p.lane)
    if(k<0||k>=r.p.length){
     const q=onward(t,dir,side,part(p.key,12)<.35);if(!q)return false
-    ;[t,dir]=q;n=-side*dir;k=dir>0?-1:rail(t,n).p.length;continue
+    ;[t,dir]=q;n=-side*dir;k=dir>0?-1:rail(t,n,p.lane).p.length;continue
    }
    const f=r.p[k];if(f[2]<0)return false
    if(f[2]>0){
@@ -155,5 +162,5 @@ export function createPlaces({near,starts=[]}){
   for(const p of list){const y=height(p.x,p.z);p.y=p.y===undefined?y:ease(p.y,y,dt*9)} // the only place that asks how high the ground is
   return list
  }
- return {plan,move,busy,get list(){return list},rail,limit:LIMIT}
+ return {plan,move,busy,get list(){return list},rail,limit:(x,z)=>inMarket(x,z)?PACKED:LIMIT}
 }

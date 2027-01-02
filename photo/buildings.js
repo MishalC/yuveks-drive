@@ -14,7 +14,8 @@ const TONE=Object.fromEntries(Object.entries({white:'d6d4cb cfccc1 dad8d0 c9c7bf
  mint:'8aaa88 7b9c79 a3b88f',green:'2d5a45 3a684c 47745a',grey:'989a99 80858a adada8',slate:'424950 53606a 3a4046',red:'a12628 8c2226 ad382e',brown:'5d3d2a 6b4a33',bare:'8f8b80 979287 87837a'}).map(([k,v])=>[k,list(v)]))
 // Which second paint goes with which first one.
 const MATE={white:['blue','red','slate','brick','green','grey','yellow','brown'],cream:['brown','brick','green','red','white','peach'],yellow:['white','brown','red','blue'],peach:['white','brown','brick'],brick:['cream','white'],pink:['white','brown'],sky:['white','blue','slate'],blue:['white','sky','yellow','grey'],mint:['white','green','cream'],green:['white','cream','yellow'],grey:['white','red','slate','yellow'],slate:['red','white','yellow','grey'],red:['slate','white','grey']}
-const COAT={shop:{white:18,cream:18,yellow:12,blue:12,sky:8,green:6,brick:6,grey:7,mint:5,pink:4,peach:6,slate:4},house:{white:28,cream:26,yellow:9,peach:8,sky:6,mint:7,pink:5,grey:4,green:2,brick:4},flats:{white:32,cream:24,peach:8,sky:8,grey:9,yellow:7,mint:5,pink:5},
+const SOUK=new Set([BOX.sign,BOX.awning,BOX.tin,BOX.blade])
+const COAT={souk:{cream:15,white:12,yellow:12,blue:10,sky:13,pink:9,brick:7,mint:8,red:6,slate:4,peach:7,green:7,grey:6},shop:{white:18,cream:18,yellow:12,blue:12,sky:8,green:6,brick:6,grey:7,mint:5,pink:4,peach:6,slate:4},house:{white:28,cream:26,yellow:9,peach:8,sky:6,mint:7,pink:5,grey:4,green:2,brick:4},flats:{white:32,cream:24,peach:8,sky:8,grey:9,yellow:7,mint:5,pink:5},
  public:{cream:24,white:20,yellow:16,sky:10,blue:10,green:8,mint:8,brick:4},office:{white:34,grey:20,cream:12,slate:12,blue:12,brick:8},clad:{blue:26,slate:26,red:18,white:16,grey:14}}
 // The second paint: 0 none, 1 pillars, 2 floor bands, 3 panels under windows, 4 a frame, 5 the whole ground floor, 7 pierced blocks.
 const PLAN={shop:{0:24,1:20,2:20,3:14,4:14,7:3},house:{0:60,5:14,2:12,1:8,3:6},flats:{0:24,1:22,2:30,3:24},public:{0:22,1:24,2:28,3:26},office:{0:24,1:26,2:26,4:16,7:4}}
@@ -30,8 +31,8 @@ function zone(x,z,shore){
  return 'suburb'
 }
 
-export function createBuildings({s,cam,surf,street,near,shore}){
- const {wall,hush,fit,shade,uniforms}=createFacades(surf)
+export function createBuildings({s,cam,surf,street,near,shore,market}){
+ const {wall,hush,fit,shade,uniforms}=createFacades(surf);market?.stock(uniforms.pGoods.value)
  createLandmarks({s},wall,hush)
  const homes=new Map(),buckets=new Map(),large=[],queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
  let seed=1,settled=false,seen=0
@@ -117,7 +118,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   if(h.short<4.2&&kind!=='hut')kind=main||Z==='pettah'?'shop':'hut'
   h.trade=q.stall||trades(h,Z,road);if(kind==='shop'&&!h.trade)kind=size<30?'hut':size>420?'public':'house'
   h.kind=kind
-  const tall={shop:()=>Z==='pettah'?odds(2,.38,3,.4,4,.18,5,.04):main?odds(1,.16,2,.42,3,.28,4,.1,5,.04):odds(1,.5,2,.42,3,.08),house:()=>size<62?odds(1,.85,2,.15):Z==='suburb'?odds(1,.56,2,.42,3,.02):odds(1,.3,2,.58,3,.12),hut:()=>1,
+  const tall={shop:()=>Z==='pettah'?h.short<3.4?1:odds(2,.16,3,.42,4,.3,5,.12):main?odds(1,.16,2,.42,3,.28,4,.1,5,.04):odds(1,.5,2,.42,3,.08),house:()=>size<62?odds(1,.85,2,.15):Z==='suburb'?odds(1,.56,2,.42,3,.02):odds(1,.3,2,.58,3,.12),hut:()=>1,
    flats:()=>size>420?odds(5,.3,6,.2,8,.25,11,.15,14,.1):odds(3,.35,4,.4,5,.2,6,.05),office:()=>size>600&&(Z==='fort'||Z==='coast')?odds(7,.3,10,.3,14,.25,19,.15):odds(3,.3,4,.35,5,.2,7,.15),colonial:()=>odds(2,.45,3,.4,4,.15),public:()=>odds(1,.2,2,.42,3,.28,4,.1),shed:()=>1}
   h.floors=min(46,mapped||tall[kind]());if(mapped>4&&(kind==='house'||kind==='hut'||kind==='shed'))h.kind='flats'
   style(h);return true
@@ -131,11 +132,11 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   let marks=h.frame,upper=WALL.window,ground=GROUND.same,bay=3.1,a=.85,d=.95,D=2.25,deep=.2,cols=3,G=3.05,F=3.05,roof='flat',tint=pick(PAINT.house),side=null
   if(kind==='shop'){
    tint=pick(rnd()<(Z==='pettah'?.45:.2)?PAINT.bright:PAINT.shop);ground=GROUND.shops;G=3.95;marks|=(rnd()<.55?MARK.ledge:0)|(rnd()<.3?MARK.grille:0);upper=floors<2?WALL.window:odds(WALL.window,.66,WALL.balcony,.12,WALL.strip,.12,WALL.loggia,.1);bay=odds(2.6,.4,3.1,.4,3.8,.2);a=odds(.6,.35,.9,.45,1.15,.2)
-   if(floors<5&&(h.front.L>8.5&&Z==='pettah'||rnd()<.12))marks|=MARK.patch;if(rnd()<.45)side=pick(PAINT.bare);if(floors<3&&rnd()<.5)roof=odds('tin',.6,'fibre',.4);h.cool=Z==='pettah'?.3:.24
+   if(floors<5&&(h.front.L>8.5&&Z==='pettah'||rnd()<.12))marks|=MARK.patch;if(rnd()<.45)side=pick(PAINT.bare);if(floors<3&&rnd()<.5)roof=odds('tin',.6,'fibre',.4);h.cool=Z==='pettah'?.46:.24
   }else if(kind==='house'){
    ground=GROUND.house;G=F=2.95;marks|=(rnd()<.62?MARK.ledge:0)|(rnd()<.6?MARK.grille:0)|(rnd()<.14?MARK.surround:0)|(rnd()<.1?MARK.dado:0);bay=3.3;a=odds(.6,.4,.85,.45,1.1,.15);cols=a>1?4:a>.7?3:2;h.age=floor(h.age*.8)
    roof=Z==='garden'?odds('clay',.72,'flat',.28):odds('clay',.56,'fibre',.14,'tin',.1,'flat',.2);if(floors===1&&roof==='flat'&&rnd()<.5)h.stubs=true;h.cool=.12;if(rnd()<.18)side=pick(PAINT.bare);if(Z==='garden')tint=pick(PAINT.pale);if(floors>1&&rnd()<.3)upper=WALL.balcony
-  }else if(kind==='hut'){roof=odds('tin',.6,'fibre',.3,'flat',.1);G=F=2.7;ground=main?GROUND.shops:GROUND.house;bay=2.6;a=.5;cols=2;if(ground===GROUND.shops)G=3.6;if(rnd()<.4)tint=pick(PAINT.bare);h.cool=0}
+  }else if(kind==='hut'){roof=odds('tin',.6,'fibre',.3,'flat',.1);G=F=2.7;ground=main||Z==='pettah'&&h.front.gap<12?GROUND.shops:GROUND.house;bay=2.6;a=.5;cols=2;if(ground===GROUND.shops)G=3.6;if(rnd()<.4)tint=pick(PAINT.bare);h.cool=0}
   else if(kind==='flats'){tint=pick(rnd()<.5?PAINT.pale:PAINT.shop);upper=odds(WALL.balcony,.52,WALL.loggia,.3,WALL.window,.18);bay=odds(3.6,.4,4.2,.4,4.8,.2);a=1.05;ground=main?odds(GROUND.shops,.45,GROUND.lobby,.3,GROUND.open,.25):odds(GROUND.open,.45,GROUND.lobby,.3,GROUND.same,.25);G=ground===GROUND.same?3.05:3.6;h.cool=.3;marks|=rnd()<.4?MARK.ledge:0;h.age=floor(h.age*.7)}
   else if(kind==='office'){
    const glass=rnd()<(floors>6?.62:.34);tint=pick(glass?PAINT.glass:PAINT.pale);upper=glass?WALL.curtain:odds(WALL.strip,.62,WALL.window,.38);ground=main&&rnd()<.4?GROUND.shops:GROUND.lobby;G=4.2;F=3.5;bay=glass?4.4:3.4;a=glass?1:upper===WALL.strip?bay/2-.02:1.2;d=glass?.75:.95;D=glass?3.3:2.55;deep=.22;h.age=floor(h.age*.5);h.cool=glass?0:.12;h.parapet=1.1;marks=(glass?2:h.frame)|(upper===WALL.window?MARK.ledge:0)
@@ -145,7 +146,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   // Paint. Chosen from the building's own number, so a change here never moves a wall or a window.
   const coat=draw(h,11),glassy=upper===WALL.curtain,big=(kind==='shop'||kind==='office'&&!glassy)&&main&&h.size>150&&floors>1&&floors<6&&draw(h,12)<(h.size>330?.6:.34);let plan=0
   if(kind!=='colonial'&&kind!=='shed'&&!glassy){
-   const table=COAT[big?'clad':kind==='hut'?'house':kind],base=choose(Z==='garden'&&!big?{white:50,cream:34,yellow:8,peach:5,mint:3}:table,coat);tint=one(TONE[base],draw(h,13));const mate=one(MATE[base],draw(h,14))
+   const table=COAT[big?'clad':Z==='pettah'&&kind==='shop'?'souk':kind==='hut'?'house':kind],base=choose(Z==='garden'&&!big?{white:50,cream:34,yellow:8,peach:5,mint:3}:table,coat);tint=one(TONE[base],draw(h,13));const mate=one(MATE[base],draw(h,14))
    plan=big?6:kind==='hut'?0:+choose(PLAN[kind]||PLAN.house,draw(h,15));if(Z==='garden'&&plan>3)plan=0;if(plan===7&&floors<2)plan=4
    h.trim=plan||draw(h,16)<.34?one(TONE[mate],draw(h,17)):one(TONE[draw(h,18)<.7?'white':'cream'],draw(h,17));if(kind==='house'||kind==='hut'||kind==='public')if(!plan&&draw(h,19)<.3){marks|=MARK.dado;h.trim=one(TONE[mate],draw(h,17))}
    if(big){upper=WALL.none;roof='flat';marks&=~(MARK.patch|MARK.ledge|MARK.surround)}
@@ -160,7 +161,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   Object.assign(h,{marks,upper,ground,bay,a,d,D,deep,cols,G:floors>1?G:max(G,ground===GROUND.shops?G:F),F,roof,tint,side})
   h.H=h.G+(floors-1)*F
   for(const f of h.faces){
-   const show=f===h.front||f.road&&f.gap<9&&!f.hidden;f.k=max(1,round(f.L/bay));f.seed=S+round(f.ux*40)+round(f.uz*23)*3&255;f.marks=marks;f.tint=tint;f.plan=h.plan;f.ground=GROUND.same;f.up=upper;f.a=a;f.d=d;f.D=D;f.deep=deep;f.cols=cols
+   const show=f===h.front||f.road&&f.gap<(Z==='pettah'?25:9)&&!f.hidden;f.k=max(1,round(f.L/bay));f.seed=S+round(f.ux*40)+round(f.uz*23)*3&255;f.marks=marks;f.tint=tint;f.plan=h.plan;f.ground=GROUND.same;f.up=upper;f.a=a;f.d=d;f.D=D;f.deep=deep;f.cols=cols
    if(show)f.ground=ground===GROUND.house&&f!==h.front?GROUND.same:ground
    else{
     f.marks=f.marks&~(MARK.patch|MARK.ledge)|(kind==='house'||kind==='public'||kind==='flats'&&!f.hidden||h.size>330&&!f.hidden?0:MARK.sparse);if(kind==='house')f.marks|=marks&MARK.ledge;if(side){f.tint=side;f.plan=0}if(f.plan===6||f.plan===7||f.plan===4)f.plan=0
@@ -274,11 +275,11 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  }
  function dress(h,X,Z){
   m=0;seed=imul(h.q.id^0x5bd1e995)%2147483646+1;rnd();const {H,G,F,trim,tint}=h,top=H+h.parapet,white=hex('#d9d7cf'),pipe=pick(list('b9b7ae 8c8f8c cfcabb'))
-  let big=0
+  let big=0;const souk=h.zone==='pettah' // its boards and awnings come from market.js
   for(const stage of [0,1]){
    for(const f of h.faces){
     if(f.up===WALL.none&&!f.ground)continue
-    const show=f.ground>0||f===h.front,put=(...a)=>box(f,X,Z,...a),far=(...a)=>{if(!stage)put(...a)},close=(...a)=>{if(stage)put(...a)},mid=f.L/2
+    const show=f.ground>0||f===h.front,put=(...a)=>box(f,X,Z,...a),far=(...a)=>{if(!stage&&!(souk&&SOUK.has(a[0])))put(...a)},close=(...a)=>{if(stage)put(...a)},mid=f.L/2
     if(h.parapet>.1)far(BOX.plaster,0,130,trim,mid,top-.1,0,f.L+.12,.1,.07)
     if(show&&f.marks&MARK.ledge)for(let j=1;j<h.floors;j++)close(BOX.plaster,0,70,trim,mid,G+(j-1)*F-.06,0,f.L,.12,.07)
     if(f.L>4)for(const u of show?[.2,f.L-.2]:[.22])close(BOX.metal,0,60,pipe,u,.1,0,.085,top-.2,.1)
@@ -354,6 +355,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
 
  // ---- Cells
  function finish(cell){
+  market?.finish(cell)
   if(!written()){if(cell.mesh){cell.root.remove(cell.mesh);cell.mesh.geometry.dispose();cell.mesh=null}return}
   const g=cut()
   const o=new T.Mesh(g,wall);o.custom=true;o.castShadow=o.receiveShadow=true;o.position.set(cell.X,0,cell.Z);o.updateMatrix();o.matrixAutoUpdate=false
@@ -361,7 +363,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const under=new T.Mesh(g,hush);under.renderOrder=-1;under.raycast=()=>{};under.matrixAutoUpdate=false;o.add(under);o.renderOrder=1 // after cars and trees, which hide much of it
   if(cell.mesh){cell.root.remove(cell.mesh);cell.mesh.geometry.dispose()}cell.mesh=o;cell.root.add(o)
  }
- const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);apron(h,c.X,c.Z);porch(h,c.X,c.Z);fences.around(h,c.X,c.Z,c)}
+ const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);market?.front(h,c);apron(h,c.X,c.Z);porch(h,c.X,c.Z);fences.around(h,c.X,c.Z,c)}
  function forget(c){for(const h of c.list)each(h,k=>{const l=buckets.get(k);if(l){const i=l.indexOf(h);if(i>=0)l.splice(i,1);if(!l.length)buckets.delete(k)}});fences.forget(c);if(homes.get(c.key)===c)homes.delete(c.key)}
  let job=null
  function work(x,z,until){
@@ -387,6 +389,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   },
   // A small roadside shop, where main.js used to set a plain box. Left out where a mapped building already stands.
   stall(x,z,a,cell){
+   if(zone(x,z,shore(z))==='pettah')return true // the market has stalls of its own
    const u=Math.cos(a)*1.65,v=-Math.sin(a)*1.65,w=Math.sin(a)*4.25,t=Math.cos(a)*4.25;(cell.stalls??=[]).push({k:'b',id:Math.imul(round(x*8),73856093)^Math.imul(round(z*8),19349663),n:'1',stall:true,p:[[x-u-w,z-v-t],[x+u-w,z+v-t],[x+u+w,z+v+t],[x-u+w,z-v+t]]});return true
   },
   // Called every frame with the car's place. Keeps to about a millisecond and a half once the game is running.
