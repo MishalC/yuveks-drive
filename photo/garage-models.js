@@ -125,8 +125,10 @@ function tuk(){
  const {body:b,glass:g}=threeWheeler(0,false)
  for(const e of [1,-1]){const at=where(b,(m,x)=>headlamp(m)&&x*e>0);at[2]-=.008;lamp(b,g,at,.074,.05,.02)}
  drop(b,headlamp)
- // The hood is closed where its side meets the roof, and hemmed along the front.
- pair(e=>{for(const [m,o,flip] of [[stuff(0x16171a,.78),0,e<0],[stuff(0x1f2023,.75),.012,e>0]])b.grid(Array.from({length:9},(_,j)=>{const z=lerp(-.46,-1.23,j/8),top=1.655-.27*pow(j/8,4);return [0,.25,.5,.75,1].map(t=>[e*(lerp(.6,.648,Math.sqrt(t))-o),lerp(top,top-.16,t)-o,z])}),m,{flip})})
+ // The hood is closed where its side meets the roof: strips that follow the roof's own edge.
+ const {position:Q,index:J}=b,over=(x,z)=>{let y=1.5;for(let i=0;i<J.length;i+=3){if(abs(b.finish[J[i]*4]-.78)>.01)continue;const [A,B,C]=[0,1,2].map(e=>J[i+e]*3),D=(Q[B]-Q[A])*(Q[C+2]-Q[A+2])-(Q[C]-Q[A])*(Q[B+2]-Q[A+2]),u=((x-Q[A])*(Q[C+2]-Q[A+2])-(Q[C]-Q[A])*(z-Q[A+2]))/D,w=((Q[B]-Q[A])*(z-Q[A+2])-(x-Q[A])*(Q[B+2]-Q[A+2]))/D;if(u>-1e-6&&w>-1e-6&&u+w<1.00001)y=max(y,Q[A+1]+(Q[B+1]-Q[A+1])*u+(Q[C+1]-Q[A+1])*w)}return y}
+ const edge=Array.from({length:13},(_,j)=>{const z=lerp(-.46,-1.17,j/12);return [...[.56,.59,.615,.635].map(x=>[x,over(x,z)-.004,z]),[.648,over(.635,z)-.025,z],[.648,over(.635,z)-.17,z]]})
+ pair(e=>{for(const [m,o,flip] of [[stuff(0x16171a,.78),0,e<0],[stuff(0x1f2023,.75),.012,e>0]])b.grid(edge.map(r=>r.map(([x,y,z])=>[e*(x-o),y-o,z])),m,{flip})})
  // The posts end under the hood.
  const {position:P0,finish:F0,tint:T0}=b;for(let i=0;i<P0.length/3;i++)if(P0[i*3+1]>1.6&&abs(F0[i*4]-.07)<.01&&T0[i*4]<.003&&abs(P0[i*3])>.5)P0[i*3+1]-=P0[i*3+2]<0?.04:.014
  // Wiper.
@@ -154,8 +156,9 @@ function bike(){
  pair(e=>{b.box([e*.112,.768,-.418],[.017,.021,.021],PLASTIC,.008,5);b.tube([[e*.05,.79,-.41],[e*.134,.768,-.418]],.011,12,CHROME)})
  // Chain on its two wheels under a guard, and the covers on the engine with their bolts.
  pair(e=>b.tube([[-.0475,.385+e*.034,-.12],[-.0475,.3+.0795*e+(e>0?.004:0),-.66]],[.0035,.0055],8,GUN));b.tube(smooth([[-.066,.43,-.2],[-.066,.44,-.45],[-.066,.41,-.62],[-.066,.37,-.72]],8),[.003,.016],16,BLACK)
- b.lathe([[.0,-.137],[.05,-.136],[.062,-.131],[.07,-.118],[.072,-.1]],96,CAST,{at:[0,.4,.02],flip:true});b.lathe([[.0,-.142],[.022,-.141],[.026,-.135]],64,CHROME,{at:[0,.4,.02],flip:true});for(let i=0;i<7;i++){const a=i/7*PI*2;b.lathe([[0,-.1375],[.0045,-.137],[.005,-.128]],16,CHROME,{at:[0,.4+sin(a)*.057,.02+cos(a)*.057],flip:true})}
- b.lathe([[0,-.13],[.034,-.129],[.042,-.12],[.044,-.1]],96,CAST,{at:[0,.385,-.125],flip:true})
+ const engine=[0,.4,.02],cover=(rows,m,at=engine,seg=96)=>b.lathe(rows,seg,m,{at,flip:true});cover([[0,-.16],[.05,-.159],[.061,-.155],[.066,-.15],[.07,-.138],[.071,-.12]],CAST);cover([[.024,-.158],[.025,-.163],[.0275,-.164],[.03,-.158]],CHROME);cover([[0,-.1625],[.018,-.162],[.021,-.157]],BLACK)
+ for(let i=0;i<7;i++){const a=i/7*PI*2+.2;cover([[0,-.1625],[.0045,-.162],[.0052,-.15]],CHROME,[0,.4+sin(a)*.0535,.02+cos(a)*.0535],16)}
+ b.lathe([[0,-.13],[.034,-.129],[.042,-.12],[.044,-.1]],96,CAST,{at:[0,.385,-.125],flip:true});for(let i=0;i<4;i++){const a=i/4*PI*2+.5;cover([[0,-.1315],[.004,-.131],[.0046,-.122]],CHROME,[0,.385+sin(a)*.029,-.125+cos(a)*.029],16)}
  const front=cast(.3,.05,true),back=cast(.3,.055,false),out=[{data:pack([[b],[front,{turned:true,y:.3,z:.66,wheel:1}],[back,{turned:true,y:.3,z:-.66,wheel:-1}]])},{data:pack([[g]]),glass:true}]
  // On its stand, as it leans beside the road in the game.
  for(const {data:a} of out)for(const [v,n] of [[a.position,3],[a.normal,4]])for(let k=0;k<v.length;k+=n){const x=v[k],y=v[k+1];v[k]=x*.985+y*.17;v[k+1]=y*.985-x*.17}

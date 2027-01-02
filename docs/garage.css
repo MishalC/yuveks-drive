@@ -5,8 +5,8 @@
 .brand em{color:var(--gold);font-style:normal}.brand i{display:inline-block;width:.13em;height:.66em;background:var(--gold);transform:skew(-15deg);margin-right:.04em;box-shadow:-.2em 0 #ffd04799,-.4em 0 #ffd04755;margin-left:.45em}
 #garage .meta{position:absolute;top:5.8vh;right:var(--pad);display:flex;align-items:center;gap:11px;letter-spacing:.16em;font-size:14px;text-shadow:0 2px 5px #121723}
 #garage .meta svg{color:var(--gold)}
-#vehicle{position:absolute;right:4vw;bottom:23vh;width:56vw;height:44vh;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 8px 6px #000a)}
-#ground{position:absolute;right:7vw;bottom:20vh;width:51vw;height:14vh;background:radial-gradient(ellipse,#000e 22%,transparent 69%);transform:rotate(-5deg)}
+/* One frame for every vehicle, its road and shadow included: the tyres stand 7% above its lower edge. */
+#vehicle{position:absolute;left:69.5%;transform:translateX(-50%);bottom:19.5vh;width:min(57vw,96vh);aspect-ratio:1/.58;pointer-events:none}
 #info{position:absolute;top:30%;left:var(--pad);width:36vw;text-shadow:0 4px 16px #050b15bb}
 .tag{color:var(--gold);font-size:14px;letter-spacing:.22em;text-transform:uppercase}
 #model{font:clamp(46px,6.45vw,125px)/.99 Race;letter-spacing:-.035em;margin:.14em 0 .22em;text-transform:uppercase;white-space:nowrap}
@@ -29,10 +29,10 @@ select{height:54px;width:clamp(240px,21vw,350px);border-radius:9px;background:#0
 #load span{max-width:70vw}
 #mode{color:#a6bfd0;font-size:14px}
 #status{position:fixed;left:50%;top:30px;transform:translateX(-50%);padding:10px 14px;background:#132331ed;border-radius:10px}
-@media(max-aspect-ratio:1/1){#garage{background-position:65% center}#info{top:16%}#place{bottom:26%}#vehicle{width:69vw;bottom:34%;height:35vh}#ground{bottom:30%;width:68vw}#dock{bottom:3vh;height:19vh;grid-template-columns:repeat(4,1fr);grid-template-rows:60% 40%}#dock #go{grid-column:1/5}}
-@media(max-height:650px){#info{top:24%}#model{font-size:8vh}#dock{height:16vh}#vehicle{bottom:25vh}#place{bottom:26vh}}
+@media(max-aspect-ratio:1/1){#garage{background-position:65% center}#info{top:16%}#place{bottom:26%}#vehicle{left:58%;width:min(84vw,62vh);bottom:32%}#dock{bottom:3vh;height:19vh;grid-template-columns:repeat(4,1fr);grid-template-rows:60% 40%}#dock #go{grid-column:1/5}}
+@media(max-height:650px){#info{top:24%}#model{font-size:8vh}#dock{height:16vh}#place{bottom:26vh}}
 #dock button,#dock button img{min-height:0;min-width:0}
-@media(min-aspect-ratio:1/1){#dock{grid-template-rows:minmax(0,1fr)}#vehicle{height:40vh;width:51vw;right:6vw;bottom:24vh}}
+@media(min-aspect-ratio:1/1){#dock{grid-template-rows:minmax(0,1fr)}}
 #dock button img{max-height:8vh}
 #garage .brand{font-weight:400}
 @font-face{font-family:LocalSI;src:url(NotoSansSinhala-Bold.ttf)}
