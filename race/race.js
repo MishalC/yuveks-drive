@@ -34,7 +34,7 @@ export function createDuel({choices,shown,ready,start}){
  const home=()=>{location.href='../new/'}
 
  // ---- What the buttons do outside the race.
- let sat=0
+ let sat=0,ended=-1e9
  function press({from,key,player}){
   if(phase==='join'){
    if(key==='ok'&&player<0&&input.sit(from)>=0){ui.join(input.seats,names());if(input.seats[0]&&input.seats[1]){const now=++sat;setTimeout(()=>{if(phase==='join'&&now===sat&&input.seats[0]&&input.seats[1])choosing()},900)}}
@@ -50,7 +50,7 @@ export function createDuel({choices,shown,ready,start}){
    return
   }
   const menu=ui.menu();if(!menu){if(key==='escape'&&phase==='race')pause();return}
-  if(key==='left'||key==='up')menu.move(-1);if(key==='right'||key==='down')menu.move(1);if(key==='ok')menu.press()
+  if(key==='left'||key==='up')menu.move(-1);if(key==='right'||key==='down')menu.move(1);if(key==='ok'&&performance.now()-ended>900)menu.press() // X was the handbrake a moment ago
   if((key==='escape'||key==='back')&&phase==='race'&&lost<0)resume()
  }
 
@@ -201,7 +201,7 @@ export function createDuel({choices,shown,ready,start}){
    if(rules.state==='go'&&(rules.done[0]!==null)!==(rules.done[1]!==null)){first||=rules.time;if(rules.time-first>WAIT)rules.stop()}else if(rules.state==='go')first=0
    if(rules.state==='done'){over||=now;if(now-over>2600){over=0;finish()}}
   }
-  function finish(){input.quiet();audio?.forEach(a=>a.enable(false));go('end');ui.end(rules.result(),sel,[['Race again',begin],['Change vehicles',choosing],['Back to the game',home]])}
+  function finish(){ended=performance.now();input.quiet();audio?.forEach(a=>a.enable(false));go('end');ui.end(rules.result(),sel,[['Race again',begin],['Change vehicles',choosing],['Back to the game',home]])}
   requestAnimationFrame(frame)
   return {prepare,grid,far,restart(){simulation.reset(performance.now());last=0;since=0;frames=0;spent=0;first=over=0;if(!muted)audio?.forEach(a=>a.enable(true))},
    back(i){const c=cars[i],o=cars[1-i],q=locate(c.x,c.z),s=max(-3,q.s);let side=q.o>0?SIDE:-SIDE;const clear=k=>{const p=at(s,k);return hypot(p.x-o.x,p.z-o.z)>5};if(!clear(side))side=-side;const p=at(s,side);c.put(p.x,p.z,p.yaw);c.held=LOST;orbits[i].reset();look.reset(i)},

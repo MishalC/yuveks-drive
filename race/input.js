@@ -10,7 +10,7 @@ const PAD={0:'ok',1:'back',12:'up',13:'down',14:'left',15:'right',9:'escape'}
 
 // actions: pause(player), camera(player), back(player). paused(): true while nobody drives.
 export function createInput({pause=()=>{},camera=()=>{},back=()=>{},paused=()=>false}={}){
- const seats=[null,null],down={},queue=[],before=new Map()
+ const seats=[null,null],down={},queue=[],before=new Map();let asked=false
  const list=()=>{try{return [...navigator.getGamepads?.()||[]].filter(p=>p?.connected&&p.mapping==='standard')}catch{return []}}
  const find=i=>{const s=seats[i];return s?.kind==='pad'?list().find(p=>p.index===s.index):undefined}
  const silent=()=>({textContent:'',hidden:true,onclick:null})
@@ -43,11 +43,13 @@ export function createInput({pause=()=>{},camera=()=>{},back=()=>{},paused=()=>f
   // Every press since the last call: {from,key}. from: 'pad0', 'keys0', 'keys1', or 'keys' for Escape.
   events(){
    if(document.hasFocus())for(const p of list()){
-    const now={},x=p.axes[0]||0,y=p.axes[1]||0,was=before.get(p.index)||{all:true};for(const [b,k] of Object.entries(PAD))if(p.buttons[b]?.pressed)now[k]=true
+    const now={},x=p.axes[0]||0,y=p.axes[1]||0,was=before.get(p.index)||(asked?{}:{all:true});for(const [b,k] of Object.entries(PAD))if(p.buttons[b]?.pressed)now[k]=true
     if(Math.abs(x)>.6&&Math.abs(x)>Math.abs(y))now[x<0?'left':'right']=true;else if(Math.abs(y)>.6)now[y<0?'up':'down']=true
     if(!was.all)for(const k in now)if(!was[k])queue.push({from:'pad'+p.index,key:k})
     before.set(p.index,now)
    }
+   // Browsers show a controller only once a button goes down on it, so that first press has to count. Only what is held while the page opens does not.
+   asked=true
    const out=queue.splice(0);for(const e of out){e.player=input.player(e.from);if(e.key==='ok'&&e.player>=0)pair(e.player)}return out
   },
   // Which player a press belongs to, or -1.

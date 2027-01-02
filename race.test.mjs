@@ -92,6 +92,8 @@ console.log('race fine: closest overlap',worst.toFixed(2)+' m,',contact,'steps i
  assert.equal(input.missing(),-1);pads[0].connected=false;assert.equal(input.missing(),1);pads[0].connected=true;assert.equal(input.missing(),-1)
  const gone=pads[0];pads[0]=null;assert.equal(input.missing(),1);pads[2]=Object.assign(pad(2));assert.equal(input.missing(),-1);assert.equal(input.seats[1].index,2);pads[0]=null
  input.leave(0);input.leave(1)
+ // A browser shows a controller only when its first button goes down. That press joins.
+ {const late=pad(3);late.buttons[0]={value:1,pressed:true};pads[3]=late;const [e]=input.events();assert.deepEqual([e?.from,e?.key],['pad3','ok'],'the first press counts');late.buttons[0]={value:0,pressed:false};input.events();pads[3]=null}
  // The keyboard: W A S D is always player 1, the arrows always player 2, and a controller makes room.
  assert.equal(input.sit('pad1'),0);assert.equal(input.sit('keys0'),0);assert.equal(input.seats[1].from,'pad1','the controller moved to player 2');input.leave(1);assert.equal(input.sit('keys1'),1)
  key('KeyW');key('KeyA');key('ArrowDown');key('ArrowRight');key('ShiftRight');let a=input.drive(0),b=input.drive(1);assert.deepEqual([a.gas,a.brake,a.steer,a.hand],[1,0,1,false]);assert.deepEqual([b.gas,b.brake,b.steer,b.hand],[0,1,-1,true]);key('KeyW',true);assert.equal(input.drive(0).gas,0)
