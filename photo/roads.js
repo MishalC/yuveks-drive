@@ -82,10 +82,10 @@ export function createRoads({surf,street}){
   // Named streets are kept up better than the small lanes behind them.
   const town=inTown((t.x+t.u)/2,(t.z+t.v)/2),seed=k=>hash(name+k)
   const edge=rank>2?(town||roll<.72?PAVED:SHOULDER):main?(roll<(town?.62:.35)?NARROW:town||roll<.5?STONE:SHOULDER):t.n?(roll<(town?.34:.2)?SLAB:roll<(town?.5:.26)?STONE:VERGE):roll<(town?.2:.08)?SLAB:VERGE
-  const tone=seed('~'),one=t.one==='yes',style=main?(one?ONEWAY:rank>4||rank>3&&(WIDE.test(t.n)||town&&tone>.6)?DOUBLE:DASHED):t.n||one?PLAIN:t.w<6&&roll>.66?CONCRETE:roll>.4?DUSTY:PLAIN
+  const tone=seed('~'),age=seed('@338640'),one=t.one==='yes',style=main?(one?ONEWAY:rank>4||rank>3&&(WIDE.test(t.n)||town&&tone>.6)?DOUBLE:DASHED):t.n||one?PLAIN:t.w<6&&roll>.66?CONCRETE:roll>.4?DUSTY:PLAIN
   // open: no kerb, the asphalt ends in dirt. line: 1 yellow by the kerb, 2 white along an open verge. solid: an unbroken centre line.
   const open=!main||edge.raised<2,line=rank>3?(open?2:1):rank>2?(open?(tone<.5?2:0):1):rank===2&&roll<.3?1:0
-  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55,block:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t)}
+  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone:age,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55,block:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t)}
   // Wider roads lie over narrower ones, and no two crossing ways share a level, so nothing flickers where they overlap.
   g.y=.004+rank*.0024+(Math.abs(way)%5)*.0004
   wrapped.set(t,g);return g}
@@ -301,10 +301,10 @@ export function createRoads({surf,street}){
      row.push(kerb.add(x,-.02,z,-a,0,-b,length,0,paint),kerb.add(x,top,z,-a,0,-b,length,top+.02,paint),kerb.add(x,top,z,-a*.7,.7,-b*.7,length,top+.02,paint),kerb.add(x+a*e,y,z+b*e,-a*.7,.7,-b*.7,length,top+.05,paint))
      const v=slab?2:.25;row.push(kerb.add(x+a*e,y,z+b*e,0,1,0,length,v,paint),kerb.add(x+a*w,y,z+b*w,0,1,0,length,v+w,paint))
     }
-    let p0=0,p1=0;if(R>2){const X=x+a*w,Z=z+b*w;D=max(0,deep-w);p0=paver.add(X,y,Z,0,1,0,run(X,Z),out(X,Z),block,0,D);p1=paver.add(f.b[0],y,f.b[1],0,1,0,run(f.b[0],f.b[1]),out(f.b[0],f.b[1]),block,D,f.shut?D:0)}
-    const v0=R?verge.add(bx,y,bz,0,1,0,.45,0):verge.add(x,.0035,z,0,1,0,0,1),v1=R?verge.add(bx+a*.5,-.115,bz+b*.5,0,1,0,1,0):verge.add(bx,.0035-.1*min(1,deep*2),bz,0,1,0,1,1)
-    if(was){for(let k=0;k<row.length;k+=2)kerb.quad(was.row[k],row[k],row[k+1],was.row[k+1]);if(R>2)paver.quad(was.p0,p0,p1,was.p1);if(!R||!f.shut&&!F[i-1].shut)verge.quad(was.v0,v0,v1,was.v1)}
-    was={row,p0,p1,v0,v1}
+    let p0=0,p1=0;if(R>2){const X=x+a*w,Z=z+b*w,D=max(0,deep-w);p0=paver.add(X,y,Z,0,1,0,run(X,Z),out(X,Z),block,0,D);p1=paver.add(f.b[0],y,f.b[1],0,1,0,run(f.b[0],f.b[1]),out(f.b[0],f.b[1]),block,D,f.shut?D:0)}
+    const vi=R?0:verge.add(x-a*.55,.021,z-b*.55,0,1,0,-.55,look.wide),v0=R?verge.add(bx,y,bz,0,1,0,.45,0):verge.add(x,.0205,z,0,1,0,0,look.wide),v1=R?verge.add(bx+a*.5,-.115,bz+b*.5,0,1,0,1,0):verge.add(bx,.0035-.1*min(1,deep*2),bz,0,1,0,deep,look.wide)
+    if(was){for(let k=0;k<row.length;k+=2)kerb.quad(was.row[k],row[k],row[k+1],was.row[k+1]);if(R>2)paver.quad(was.p0,p0,p1,was.p1);if(!R)verge.quad(was.vi,vi,v0,was.v0);if(!R||!f.shut&&!F[i-1].shut)verge.quad(was.v0,v0,v1,was.v1)}
+    was={row,p0,p1,vi,v0,v1}
    }
   }
   const lift=(look,x,z)=>look.rise>.05&&rails.length&&onRail(x,z)?.02:look.rise
