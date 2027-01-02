@@ -719,16 +719,21 @@ function between(m,bus,far,room){
  for(let [p,d,h] of [[u*cos(a)-w*sin(a),far*sin(follow-a),(bus?1.2:.95)+room],[u*sin(a)+w*cos(a),far*cos(follow-a),(bus?5.8:2.3)+room]]){let i=(-h-p)/d,j=(h-p)/d;lo=max(lo,min(i,j));hi=min(hi,max(i,j))}
  return lo<=hi
 }
-// Is another vehicle close ahead in the same lane? Then this one waits, so traffic does not drive through itself.
-function queued(m,slot){
- let a=m.rotation.y
- return traffic.some(o=>{
-  if(o.slot===slot||!o.t||!o.m.visible)return false
-  let u=o.m.position.x-m.position.x,w=o.m.position.z-m.position.z,on=u*sin(a)+w*cos(a)
-  return (on>0||on===0&&o.slot<slot)&&on<fleet.bulk(m).z+fleet.bulk(o.m).z+1.8&&abs(u*cos(a)-w*sin(a))<1.7&&cos(o.m.rotation.y-a)>.5
- })
+// Who is close ahead in the same lane? Traffic waits for them, so it does not drive through itself. Where each waits for the next
+// all the way round, as at a full roundabout, they all go.
+function queue(){
+ for(let c of traffic){
+  let {m}=c,a=m.rotation.y,near=1/0;c.lead=null
+  if(c.t&&m.visible)for(let o of traffic){
+   if(o===c||!o.t||!o.m.visible)continue
+   let u=o.m.position.x-m.position.x,w=o.m.position.z-m.position.z,on=u*sin(a)+w*cos(a)
+   if(on>=0&&on<near&&on<fleet.bulk(m).z+fleet.bulk(o.m).z+1.8&&abs(u*cos(a)-w*sin(a))<1.7&&cos(o.m.rotation.y-a)>.5){near=on;c.lead=o}
+  }
+ }
+ for(let c of traffic.filter(c=>{let q=c.lead;for(let i=0;q&&q!==c&&i<traffic.length;i++)q=q.lead;return q===c}))c.lead=null
 }
 function updateCars(dt){
+ if(photo)queue()
  for(let car of traffic){
  let {m,slot}=car
  if(!car.t||hypot(m.position.x-x,m.position.z-z)>220){
@@ -740,7 +745,7 @@ function updateCars(dt){
  let {t,dir}=car
  let red=signals.some(l=>l.list.includes(t)&&(dir>0?l.X===t.u&&l.Z===t.v:l.X===t.x&&l.Z===t.z)&&phase(t.a)!==2&&(dir>0?t.d-car.f:car.f)<min(t.d*.65,isBus(slot)?16:11))
  let past=(m.position.x-x)*sin(t.a)*dir+(m.position.z-z)*cos(t.a)*dir>0
- if(!red&&!(photo&&m.visible&&queued(m,slot))&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(isBus(slot)?7:10)
+ if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(isBus(slot)?7:10)
  if(car.f>t.d||car.f<0){
  let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
  for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
