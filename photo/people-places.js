@@ -69,11 +69,12 @@ export function createPlaces({near,starts=[]}){
  }
 
  // People who cross at the lights, one or two to a crossing. They wait on the pavement until the cars have a red light.
- function crossings(signals,street){
+ function crossings(signals,street,paint){
   const all=[]
   for(const {X,Z,list:arms} of signals)for(const t of arms){
    if(t.w<9||t.d<14)continue
-   const a=t.a+(X===t.x&&Z===t.z?PI:0),b=busy(X,Z),own=street?.ownsRoad(t),back=own?9.5:8,post=own?street.signal(t.n==='Marine Drive')[0]:6,id=t.id+'.'+t.i+'.x'
+   const a=t.a+(X===t.x&&Z===t.z?PI:0),b=busy(X,Z),own=street?.ownsRoad(t),back=own?9.5:paint?paint.crossing(t,X,Z):8,post=own?street.signal(t.n==='Marine Drive')[0]:paint?.signal(t,X,Z)?.[0]??6,id=t.id+'.'+t.i+'.x'
+   if(back===null||paint&&back+1>t.d)continue // no stripes here, or the road turns before them
    for(let k=0,last=-9;k<(b>.6?3:b>.3?2:1);k++){
     let off=(k-.8)*.75;const aside=back+off-post;if(abs(aside)<.8)off=post-back+(aside<0?-.8:.8);last=off=max(off,last+.65) // not against the post of the lights, nor each other
     const h=hash(id+k),ends=[-1,1].map(n=>{const o=t.w/2+LANE-.1;return [X-(back+off)*sin(a)+n*o*cos(a),Z-(back+off)*cos(a)-n*o*sin(a)]})
@@ -86,12 +87,12 @@ export function createPlaces({near,starts=[]}){
 
  const weigh=(s,x,z,yaw)=>{const dx=s.x-x,dz=s.z-z,d=hypot(dx,dz),ahead=-(dx*sin(yaw)+dz*cos(yaw));return d*(ahead<-8?1.9:1)}
  // Called about once a second. Picks who is about, keeping people already there.
- function plan({x,z,yaw,roads,cells,signals=[],street=null}){
+ function plan({x,z,yaw,roads,cells,signals=[],street=null,paint=null}){
   grid=cells
   if(roads!==last){last=roads;nodes=new Map();for(const t of roads)for(const k of [t.x+','+t.z,t.u+','+t.v]){const l=nodes.get(k);l?l.push(t):nodes.set(k,[t])}}
   const pool=[],close=roads.filter(t=>t.d>5&&hypot((t.x+t.u)/2-x,(t.z+t.v)/2-z)<REACH+t.d/2).map(t=>[t,weigh({x:(t.x+t.u)/2,z:(t.z+t.v)/2},x,z,yaw)]).sort((a,b)=>a[1]-b[1]),start=globalThis.performance?.now()??0
   for(const [t] of close){const known=spots.has(t.id+'.'+t.i);if(!known&&list.length&&performance.now()-start>1.2)continue;pool.push(...populate(t))}
-  const key=signals.map(s=>s.X+','+s.Z).join();if(key!==corners.key){corners=crossings(signals,street);corners.key=key}pool.push(...corners)
+  const key=signals.map(s=>s.X+','+s.Z).join();if(key!==corners.key){corners=crossings(signals,street,paint);corners.key=key}pool.push(...corners)
   const now=new Map(list.map(p=>[p.key,p])),rows=pool.map(s=>{const p=now.get(s.key);return [s,weigh(p||s,x,z,yaw)*(p?.85:1)]}).filter(r=>r[1]<REACH).sort((a,b)=>a[1]-b[1]).slice(0,LIMIT)
   list=rows.map(([s])=>now.get(s.key)||enter(s))
  }

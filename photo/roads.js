@@ -342,6 +342,8 @@ export function createRoads({surf,street}){
    const back=mouth(N,a)+(g.main?STOP:.8),[ox,oz]=a.o,X=x+ox*back,Z=z+oz*back,first=g.one&&!a.end?-1:1
    for(let k=0;k<8;k++)for(const side of [first,-first]){const out=side*(g.h+.7+k);if(k<1&&side!==first)continue;if(room(X+oz*-out,Z+ox*out)>.5)return [back,out]}
    return null},
+  // How far back from the junction (x,z) the painted crossing on road t lies. None where there are no stripes.
+  crossing(t,x,z){fresh();const g=wrap(t),N=node(x,z),a=N.arms.find(q=>q.g===g);return a&&mark(N,a)===2?mouth(N,a)+(ZEBRA[0]+ZEBRA[1])/2:null},
   // Height of the ground a person stands on: the pavement where there is one.
   height(x,z){let h=0;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d),d=hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h;if(d<=0)return 0;if(!g.own&&g.edge.raised>2&&d<g.edge.wide)h=g.edge.rise}return h},
   materials:looks

@@ -646,7 +646,7 @@ function layout(){
  if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z))parked.push({X,Z,t})
  }
  if(street)for(const {x:X,Z,a} of street.spots)if(hypot(X-x,Z-z)<170){if(parked.length>=14)parked.pop();parked.unshift({X,Z,t:{a,i:0}})}
- if(photo)places.plan({x,z,yaw,roads,cells,signals,street})
+ if(photo)places.plan({x,z,yaw,roads,cells,signals,street,paint:city.roads})
 }
 const rise=(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0,movingCars=photo?[player,...traffic.map(c=>c.m)]:[];let walked=0
 function cityLife(){
