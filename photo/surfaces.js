@@ -114,26 +114,42 @@ export async function createSurfaces(r){
  // All open ground. The zone map says how built-up and how green a place is. The spot map, painted around the car as the
  // streets load, holds closeness to walls in red, lawn in green, worn strips in blue and sand in alpha. With both at
  // zero, as around the finished block, this is the same mix of earth and grass as the surface above.
+ // The ground and the tufts standing on it share one rule for where grass grows.
+ const plot='vec3 zone=texture2D(pZone,(m-vec2(-3840.,-30240.))/vec2(28800.,54912.)).rgb;float own=zone.b,urban=zone.r*own,lush=zone.g*own;vec4 spot=texture2D(pSpot,m/1280.)*own;',
+  grows='smoothstep(.36,.62,broad.g*.6+near_.g*.45+lush*.34-urban*urban*urban*.4-.08*own-spot.b*(.42+.45*lawn)-spot.r*.12-spot.a*.8+lawn*.5)',ground={pZone:{value:zone},pSpot:spot}
  const land=make('land',`
   vec2 m=vW.xz;vec4 broad=texture2D(pWear,m*.017),near_=texture2D(pWear,m*.11);
-  vec3 zone=texture2D(pZone,(m-vec2(-3840.,-30240.))/vec2(28800.,54912.)).rgb;float own=zone.b,urban=zone.r*own,lush=zone.g*own;
-  vec4 spot=texture2D(pSpot,m/1280.)*own*smoothstep(305.,235.,length(vViewPosition));
+  ${plot}spot*=smoothstep(305.,235.,length(vViewPosition));
   vec3 d=mix(texture2D(pCol,m/3.1).rgb,texture2D(pCol,mat2(.8,.6,-.6,.8)*m/4.3).rgb,smoothstep(.4,.6,broad.g))*2.;
-  float n=broad.g*.6+near_.g*.45,lawn=smoothstep(.3,.7,spot.g+(near_.g-.5)*.5),worn=spot.b,wall=spot.r;
-  float green=smoothstep(.36,.62,n+lush*.34-urban*.4-.03*own-worn*(.42+.45*lawn)-wall*.12-spot.a*.8+lawn*.5);
-  float hard=own*smoothstep(.5,.62,urban*.95+wall*(.16+.36*urban)+worn*.3*urban+(.5-broad.g)*.7+(.5-near_.g)*.35-lush*.22-lawn*.9-spot.a);
+  float lawn=smoothstep(.3,.7,spot.g+(near_.g-.5)*.5),worn=spot.b,wall=spot.r;
+  float green=${grows};
+  float hard=own*smoothstep(.5,.62,urban*1.25-.3+wall*(.12+.36*urban)+worn*.3*urban+(.5-broad.g)*.7+(.5-near_.g)*.35-lush*.22-lawn*.9-spot.a);
   vec3 soil=mix(vec3(.215,.172,.108),vec3(.232,.15,.088),own*smoothstep(1500.,8000.,m.x));soil=mix(soil,vec3(.34,.285,.195),max(worn*.35*own,spot.a));
   vec3 grass=mix(vec3(.088,.112,.035),mix(vec3(.108,.124,.036),vec3(.07,.11,.03),near_.b),own*max(lawn,.5+lush*.5))*(1.+.06*lawn*sin(dot(m,vec2(.62,.27))));
   vec3 c=mix(soil*pow(d.g,1.15),grass*mix(pow(d.g,1.15),d.r,own),green);
-  float t=broad.g*.65+near_.g*.35;vec3 slab=mix(mix(vec3(.13,.126,.118),vec3(.235,.22,.19),smoothstep(.4,.5,t)),vec3(.285,.24,.17),.75*smoothstep(.53,.66,t))*d.b*(.78+.44*near_.b)*(1.-.5*near_.r);
+  float t=broad.g*.65+near_.g*.35;vec3 slab=mix(mix(vec3(.2,.183,.155),vec3(.275,.25,.205),smoothstep(.4,.5,t)),vec3(.31,.25,.17),.8*smoothstep(.53,.66,t))*d.b*(.78+.44*near_.b)*(1.-.5*near_.r);
   c=mix(c,slab,hard)*(1.-.3*wall*wall*own);
   vec4 pk=texture2D(pNor,m/3.1);tilt=(pk.xy*2.-1.)*(.9-.6*hard);rough=.97-.08*hard;
-  diffuseColor.rgb=c;`,{metres:'vec2(0.)',uniforms:{pZone:{value:zone},pSpot:spot},extra:'uniform sampler2D pZone,pSpot;',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
+  diffuseColor.rgb=c;`,{metres:'vec2(0.)',uniforms:ground,extra:'uniform sampler2D pZone,pSpot;',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
+
+ // Grass tufts on a grid that moves with the car. The graphics chip looks up where grass grows and folds the rest away.
+ const middle={value:new T.Vector2()}
+ const tuft=make('land',`float y=vTuft.x;diffuseColor.rgb=mix(vec3(.05,.066,.018),mix(vec3(.13,.16,.045),vec3(.215,.19,.085),vTuft.y),y)*(.8+.4*y);rough=.8;`,{attributes:'attribute vec2 seat;varying vec2 vTuft;',metres:'vec2(0.)',normal:'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',uniforms:{...ground,middle},options:{side:T.DoubleSide},
+  extra:'uniform sampler2D pZone,pSpot;',pass:`
+   {vec2 at=floor(middle/TUFT)+seat,h=fract(sin(vec2(dot(at,vec2(12.9898,78.233)),dot(at,vec2(39.346,11.135))))*43758.5453);vec2 m=(at+h)*TUFT;
+   vec4 broad=textureLod(pWear,m*.017,0.),near_=textureLod(pWear,m*.11,0.);${plot}
+   float lawn=smoothstep(.3,.7,spot.g+(near_.g-.5)*.5),g=${grows},tall=own*smoothstep(.45,.9,g)*(1.-smoothstep(.55,.8,spot.b))*(1.-smoothstep(.75,.95,spot.r));
+   tall*=(.1+.3*h.x*h.x+.16*h.y*lush)*mix(1.,.3,lawn)*(1.-smoothstep(.72,1.,length(m-middle)/(TUFT*REACH)));
+   float a=h.x*6.2832,c=cos(a),s=sin(a);vec3 p=position;p.xz*=.7+.6*h.y;p.xz=mat2(c,-s,s,c)*p.xz;p.xz+=p.y*p.y*(.25*(h-.5)+.05*sin(clock*1.7+m.x*.7+m.y*.4));
+   transformed=tall<.03?vec3(0.,-9.,0.):vec3(m.x,-.1,m.y)+p*vec3(tall*1.5+.05,tall,tall*1.5+.05);vTuft=vec2(position.y,fract(h.x*7.+h.y*3.));vW=transformed;}`})
+ const withTuft=tuft.onBeforeCompile;tuft.onBeforeCompile=sh=>{withTuft(sh);sh.vertexShader=`#define TUFT ${tuft.userData.spacing.toFixed(3)}\n#define REACH ${tuft.userData.reach.toFixed(1)}\nuniform sampler2D pWear,pZone,pSpot;uniform vec2 middle;uniform float clock;\n`+sh.vertexShader}
+ tuft.userData={spacing:.95,reach:25,middle}
 
  // The railway bed: crushed stone, half-buried sleepers and rust that has run off the rails. uv holds metres across and along the track.
  const gravel=make('ballast',`
   vec2 m=vW.xz;vec3 tc=texture2D(pCol,m/1.9).rgb;vec4 pk=texture2D(pNor,m/1.9);vec3 wide_=texture2D(pWear,m*.09).rgb;float blot=wide_.g,side=abs(vM.x);tilt=(pk.xy*2.-1.)*1.3;rough=.95;
   vec3 c=pow(tc/vec3(.369,.363,.249),vec3(1.5))*vec3(.17,.15,.125)*(.6+.75*blot);
+  if(side>2.25+.75*tc.g+.5*blot)discard;
   float f=fwidth(vM.y)/.68+.02,q=abs(fract(vM.y/.68)-.5),wood=clamp((.19-q)/f+.5,0.,1.);wood=mix(wood,.38,smoothstep(.3,.8,f))*(1.-smoothstep(1.24,1.32+fwidth(vM.x),side))*smoothstep(.25,.5,blot+tc.g*.5);
   float grain=texture2D(pWear,vec2(vM.y*.9,vM.x*.11)).b;c=mix(c,mix(vec3(.085,.066,.05),vec3(.2,.172,.14),grain)*(.75+.5*blot),wood*.95);tilt*=1.-.8*wood;
   c*=mix(vec3(1.),vec3(.95,.6,.4),.75*exp(-pow((side-.84)/.26,2.)));c*=1.-.35*exp(-pow(side/.3,2.))*wide_.b*2.*step(side,2.);
@@ -222,5 +238,5 @@ export async function createSurfaces(r){
   sh.vertexShader='attribute vec4 finish;varying vec4 vFinish;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
   sh.fragmentShader='varying vec4 vFinish;\n'+sh.fragmentShader.replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFinish.x,.06,1.);').replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;')
  }
- return {road,paver,plaster,concrete,shutter,bark,earth,land,sand,gravel,rock,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot}
+ return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,rock,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot}
 }

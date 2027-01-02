@@ -51,7 +51,7 @@ export function createGround(env){
    const e=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],f=[d[0]-a[0],d[1]-a[1],d[2]-a[2]],n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],l=hypot(...n)||1
    for(const [v,w] of [[a,ua],[b,ub],[c,uc],[a,ua],[c,uc],[d,ud]]){this.p.push(v[0],v[1],v[2]);this.n.push(n[0]/l,n[1]/l,n[2]/l);this.u.push(w[0],w[1]);if(tint)this.c.push(tint[0],tint[1],tint[2])}
   }
-  add(m,parent,order){return this.p.length?still(geometry(this.p,this.u,this.n,this.c.length&&this.c),m,parent,order):null}
+  add(m,parent,order){return this.p.length?still(geometry(this.p,this.u,m!==surf.sand&&this.n,this.c.length&&this.c),m,parent,order):null}
  }
  // Water lies below the land. Its bed is drawn first, then an invisible lid at ground height keeps the ground off it.
  const lid=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide}),BED=-4,LID=-3
@@ -83,11 +83,11 @@ export function createGround(env){
     if(last&&(!box_||mx>=box_[0]&&mx<box_[2]&&mz>=box_[1]&&mz<box_[3])){
      if(k==='c'){
       const h=near(mx,mz).best>2.2?.3:-.06,at=(c,o,y)=>[c[0]+c[2]*o,y,c[1]+c[3]*o],P=last,tone=[.52,.5,.45]
-      const face=(o,y,e,w,f)=>{const U=P[4],V=c[4],g=f?[P,c]:[P,c],q=[at(g[0],o,y),at(g[1],o,y),at(g[1],e,w),at(g[0],e,w)],m=[[U,y+o],[V,y+o],[V,w+e+.01],[U,w+e+.01]];turn>0?piles.c.quad(q[0],q[1],q[2],q[3],...m,tone):piles.c.quad(q[1],q[0],q[3],q[2],m[1],m[0],m[3],m[2],tone)}
+      const face=(o,y,e,w,f)=>{const U=P[4],V=c[4],g=f?[P,c]:[P,c],q=[at(g[0],o,y),at(g[1],o,y),at(g[1],e,w),at(g[0],e,w)],m=[[U,y+o],[V,y+o],[V,w+e+.01],[U,w+e+.01]];turn<0?piles.c.quad(q[0],q[1],q[2],q[3],...m,tone):piles.c.quad(q[1],q[0],q[3],q[2],m[1],m[0],m[3],m[2],tone)}
       if(h>0){face(-.34,-.1,-.34,h);face(-.34,h,0,h)}face(0,h,.06,-1.3)
      }else{
       const R=slopes[k],pile=piles[k],at=(c,r)=>{const e=k==='w'?(noise(round(c[0]*3),round(c[1]*3))-.5)*.22:0;return [c[0]+c[2]*(r[0]+e)*fit,r[1]+e*.3,c[1]+c[3]*(r[0]+e)*fit]}
-      for(let r=0;r<R.length-1;r++){const q=[at(last,R[r]),at(c,R[r]),at(c,R[r+1]),at(last,R[r+1])],U=[R[r][1]-LOW,0],V=[R[r+1][1]-LOW,0];turn>0?pile.quad(q[0],q[1],q[2],q[3],U,U,V,V):pile.quad(q[1],q[0],q[3],q[2],U,U,V,V)}
+      for(let r=0;r<R.length-1;r++){const q=[at(last,R[r]),at(c,R[r]),at(c,R[r+1]),at(last,R[r+1])],U=[R[r][1]-LOW,0],V=[R[r+1][1]-LOW,0];turn<0?pile.quad(q[0],q[1],q[2],q[3],U,U,V,V):pile.quad(q[1],q[0],q[3],q[2],U,U,V,V)}
      }
     }
     last=c
@@ -173,7 +173,7 @@ export function createGround(env){
 
  // ---- railway -----------------------------------------------------------------------------------------------------
  function track(list,root){
-  const bed=new Pile(),steel=new Pile(),rust=[.12,.078,.055],worn=[.5,.48,.46]
+  const bed=new Pile(),steel=new Pile(),rust=[.05,.03,.021],worn=[.42,.4,.38]
   for(const {x,z,a,d} of list){
    const X=cos(a),Z=-sin(a),K=max(1,round(d/9));let last=null
    for(let i=0;i<=K;i++){
@@ -187,6 +187,15 @@ export function createGround(env){
    }
   }
   bed.add(surf.gravel,root);steel.add(surf.metal,root)
+ }
+
+ // ---- grass tufts ---------------------------------------------------------------------------------------------------
+ {
+  const {reach,spacing,middle}=surf.tuft.userData,p=[],seats=[],g=new T.InstancedBufferGeometry(),look=new T.Vector3()
+  for(let i=0;i<7;i++){const a=i*2.4,o=.1+.13*noise(i,3),w=.035+.02*noise(i,5),h=.55+.45*noise(i,7),x=o*cos(a),z=o*sin(a),c=-sin(a)*w,d=cos(a)*w;p.push(x-c,0,z-d,x+c,0,z+d,x*2.1,h,z*2.1)}
+  for(let i=-reach;i<reach;i++)for(let j=-reach;j<reach;j++)if(hypot(i+.5,j+.5)<reach)seats.push(i,j)
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(p.map((_,i)=>i%3===1?1:0),3));g.setAttribute('seat',new T.InstancedBufferAttribute(new Float32Array(seats),2))
+  const o=new T.Mesh(g,surf.tuft);o.frustumCulled=false;o.receiveShadow=true;o.onBeforeRender=()=>{env.cam.getWorldDirection(look);const l=hypot(look.x,look.z)||1,k=spacing*reach*.72;middle.value.set(env.cam.position.x+look.x/l*k,env.cam.position.z+look.z/l*k)};s.add(o)
  }
 
  // ---- one map cell -------------------------------------------------------------------------------------------------
@@ -208,13 +217,13 @@ export function createGround(env){
   }
   if(houses>24)for(const q of ponds)q.k='c'
   const rim=(q,limit)=>{const p=q.p;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];if(!limit||max(a[0],b[0])>limit[0]-4&&min(a[0],b[0])<limit[2]+4&&max(a[1],b[1])>limit[1]-4&&min(a[1],b[1])<limit[3]+4)stroke(d,a[0],a[1],b[0],b[1],q.k==='s'?5:.9,q.k==='s'?13:3.4,q.k==='s'?SAND:WORN,.9)}}
-  for(const q of ponds){bank(q,piles);rim(q)}
+  for(const q of ponds){bank(q,piles);rim(q);dab(d,q.p,WALL)}
   water(ponds,surf.lake,c.root,-.9)
   for(const q of large){
    if(!meets(q.box,edge,0)){if(q.on&&!meets(q.box,edge,900)){for(const o of q.on){s.remove(o);o.geometry.dispose()}q.on=null}if(q.k==='g'||!meets(q.box,edge,330))continue}
    if(q.k==='g'){push(q.ink||(q.ink=park(q)));continue}
    if(!q.on)q.on=water([q],q.k==='s'?surf.sea:surf.lake,s,q.k==='s'?LOW:-.9)
-   if(meets(q.box,edge,0)){bank(q,piles,edge);rim(q,edge)}
+   if(meets(q.box,edge,0)){bank(q,piles,edge);rim(q,edge);push(q.fill||(q.fill=(()=>{const f=[];dab(f,q.p,WALL);return f})()))}
   }
   for(let m=0;m<16;m++){const z=c.j*CELL+m*10,a=at(z),b=at(z+10);if(!a||!b||a.k==='h'||a.x>edge[2]+20||a.x<edge[0]-150||z<5420&&z>-1940)continue
    const w=q=>q.k==='b'?min(70,q.room-5):q.k==='r'?1:-5,A=w(a),B=w(b),o=a.k==='b'?14:4;tri(d,[a.x-9,z,1],[b.x-9,z+10,1],[b.x+B,z+10,1],SAND);tri(d,[a.x-9,z,1],[b.x+B,z+10,1],[a.x+A,z,1],SAND);tri(d,[a.x+A,z,1],[b.x+B,z+10,1],[b.x+B+o,z+10,0],SAND);tri(d,[a.x+A,z,1],[b.x+B+o,z+10,0],[a.x+A+o,z,0],SAND)}
@@ -227,6 +236,8 @@ export function createGround(env){
   paint(c)
   return true
  }
+ // Hidden, so their shaders are ready before the car first meets water, sand or a railway.
+ for(const m of [surf.sea,surf.lake,surf.sand,surf.gravel,surf.concrete,surf.paver,surf.metal,lid]){const o=new T.Mesh(new T.BufferGeometry(),m);o.visible=false;s.add(o)}
  // area and rail only claim their pieces. cell draws everything once all of them are known.
  return {area:()=>true,rail:()=>true,cell}
 }
