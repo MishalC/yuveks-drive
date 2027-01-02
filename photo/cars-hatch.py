@@ -237,12 +237,15 @@ def flank(e):
  M.grid(st,'rubber',flip=e>0)
 pair(flank)
 # ------------------------------------------------------------ nose
+# The bowls stay behind the lens: what would stand through it is pushed back under the skin.
+def sunk(G):
+ Q=np.array(G,float);q=Q.reshape(-1,3);P,N_=S.near(q);return (q-N_*np.maximum(0,((q-P)*N_).sum(1)+.006)[:,None]).reshape(Q.shape)
 def face(e):
  f=nose
  P,q=f(.60,.640,e);o=P+np.array([-e*.005,0,-.050]);ci=lambda r,d:[o+np.array([math.cos(a)*r,math.sin(a)*r,d]) for a in np.arange(22)/22*2*pi]
- M.grid([ci(.056,.030),ci(.050,.006),ci(.034,-.016),ci(.012,-.024)],'bowl',closeU=True);M.grid([ci(.014,-.022),ci(.014,.004),ci(.008,.012),ci(.0005,.014)],'head',closeU=True);M.grid([ci(.056,.030),ci(.060,.032),ci(.063,.028)],'chrome',closeU=True)
- P,q=f(.775,.680,e);o=P-q*.045;M.grid([ci(.036,.022),ci(.030,.004),ci(.010,-.010)],'bowl',closeU=True);M.grid([ci(.011,-.008),ci(.009,.006),ci(.0005,.010)],'amber',closeU=True)
- P,q=f(.445,.610,e);o=P-q*.040;M.grid([ci(.026,.018),ci(.020,.002),ci(.008,-.006)],'bowl',closeU=True);M.grid([ci(.008,-.005),ci(.006,.006),ci(.0005,.008)],'run',closeU=True)
+ M.grid(sunk([ci(.056,.030),ci(.050,.006),ci(.034,-.016),ci(.012,-.024)]),'bowl',closeU=True);M.grid([ci(.014,-.022),ci(.014,.004),ci(.008,.012),ci(.0005,.014)],'head',closeU=True);M.grid(sunk([ci(.056,.030),ci(.060,.032),ci(.063,.028)]),'chrome',closeU=True)
+ P,q=f(.775,.680,e);o=P-q*.045;M.grid(sunk([ci(.036,.022),ci(.030,.004),ci(.010,-.010)]),'bowl',closeU=True);M.grid([ci(.011,-.008),ci(.009,.006),ci(.0005,.010)],'amber',closeU=True)
+ P,q=f(.445,.610,e);o=P-q*.040;M.grid(sunk([ci(.026,.018),ci(.020,.002),ci(.008,-.006)]),'bowl',closeU=True);M.grid([ci(.008,-.005),ci(.006,.006),ci(.0005,.008)],'run',closeU=True)
  P,q=f(.570,.412,e);o=P-q*.016;M.grid([ci(.030,.014),ci(.027,.016),ci(.024,.004),ci(.0005,.0)],'bowl',closeU=True)
 pair(face)
 for y in (.594,.618,.640):M.tube([ahead(x,y)[0]-ahead(x,y)[1]*.008 for x in np.linspace(-.25,.25,9)],(.010,.004),'black',6)
