@@ -145,7 +145,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
    plan=big?6:kind==='hut'?0:+choose(PLAN[kind]||PLAN.house,draw(h,15));if(Z==='garden'&&plan>3)plan=0;if(plan===7&&floors<2)plan=4
    h.trim=plan||draw(h,16)<.34?one(TONE[mate],draw(h,17)):one(TONE[draw(h,18)<.7?'white':'cream'],draw(h,17));if(kind==='house'||kind==='hut'||kind==='public')if(!plan&&draw(h,19)<.3){marks|=MARK.dado;h.trim=one(TONE[mate],draw(h,17))}
    if(big){upper=WALL.none;roof='flat';marks&=~(MARK.patch|MARK.ledge|MARK.surround)}
-   if(plan===7)h.trim=one(TONE[draw(h,22)<.7?'white':'cream'],draw(h,17));if(kind==='hut'&&draw(h,20)<.3)tint=one(TONE.bare,coat);side=draw(h,21)<(kind==='shop'?.3:kind==='house'?.1:.05)?one(TONE.bare,coat):draw(h,21)<.5&&kind==='shop'?one(TONE.white,coat):null
+   if(plan===7)h.trim=one(TONE[draw(h,22)<.7?'white':'cream'],draw(h,17));if(kind==='hut'&&draw(h,20)<.3)tint=one(TONE.bare,coat);side=draw(h,21)<(kind==='shop'?Z==='pettah'?.1:.3:kind==='house'?.1:.05)?one(TONE.bare,coat):draw(h,21)<.5&&kind==='shop'?one(TONE.white,coat):null
   }else if(kind==='shed')tint=one(TONE[choose({bare:40,cream:16,white:16,green:8,sky:10,grey:10},coat)],draw(h,13))
   h.plan=plan;h.big=big
   if(h.short>19&&(roof==='clay'||roof==='fibre'&&kind!=='public'))roof='flat'
