@@ -19,6 +19,7 @@ import {createKerb,expressway} from './photo/kerb.js'
 import {TUK,BIKE} from './photo/vehicle-data.js'
 import {heightOn,nearAt,floorOf,roofOf,margin,skirt,foot,grade,apart} from './photo/levels.js'
 import {createMarket} from './photo/market.js'
+import {createBarriers,SIZES} from './photo/barriers.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
 import {createTrees,createPlants} from './photo/plants.js'
@@ -1084,6 +1085,7 @@ function cockpit(){
 }
 
 const pad=controller({pause:()=>nav.open?nav.close():paused?dlg.close():pause(),paused:()=>paused,camera:nextView,recentre:cameraKey,reset})
+const barriers=photo&&createBarriers([(x,z,r)=>city.roads?.strips(x,z,r)||[],(x,z,r)=>city.market?.railings(x,z,r)||[]])
 function step(dt){
  oldX=x;oldZ=z;oldYaw=yaw;oldFollow=follow;oldY=y
  const prev=v
@@ -1102,6 +1104,8 @@ function step(dt){
  }else{x=X;z=Z}
  if(photo&&edge.R){ // follow the road up and down, and keep off the walls of a raised one
  const t=edge.R,w=edge.wall;y=edge.y;lean+=(-grade(t)*((t.u-t.x)*sin(yaw)+(t.v-t.z)*cos(yaw))/t.d-lean)*(1-Math.exp(-dt*min(9,1+abs(v)*.5)))
+ const met=barriers.meet(x,z,yaw,y,SIZES[sel],time)
+ if(met){x+=met.dx;z+=met.dz;yaw+=met.turn;if(met.square>.85){if(abs(v)>2)pad.hit(v);v*=-.15}else v*=Math.exp(-dt*(.2+5*met.square))}
  if(w&&w.dist<.9){const dx=x-w.X,dz=z-w.Z,f=min(.25,.9-w.dist)/(hypot(dx,dz)||1);x+=dx*f;z+=dz*f;v*=Math.exp(-dt*4)}
  }
 

@@ -132,5 +132,7 @@ export function createMarket({s,surf}){
   }while(first||performance.now()-from<until)
   const ms=performance.now()-from;if(first)stats.spent=ms;else stats.longest=max(stats.longest,ms);first=false
  }
- return {stock,front,finish,frame,covers,stats,get plans(){return laid}}
+ // The railings within reach of a point, for photo/barriers.js.
+ function railings(x,z,r){const out=[];if(inMarket(x,z))for(let i=floor((x-r)/160);i<=floor((x+r)/160);i++)for(let j=floor((z-r)/160);j<=floor((z+r)/160);j++){const h=laid.get(i+':'+j);if(h?.list)for(const q of h.list)if(q.kind==='rail'&&hypot(q.x-x,q.z-z)<r){const c=cos(q.turn)*q.w/2,s=sin(q.turn)*q.w/2;out.push({x:q.x-c,z:q.z+s,u:q.x+c,v:q.z-s,half:.04,y:0})}}return out}
+ return {stock,front,finish,frame,covers,railings,stats,get plans(){return laid}}
 }
