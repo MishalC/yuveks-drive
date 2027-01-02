@@ -13,8 +13,9 @@ import {createGate} from './banner.js'
 import {thin} from './thin.js'
 import {createEye,gather,raceRig,between} from './eyes.js'
 const {sin,cos,abs,min,max,hypot,floor}=Math,PI=Math.PI
-// Another paint for player 2 when both pick the same vehicle: name, colour, and how to tint the picture on the join screen.
-const SECOND=[['Silver','#a9afb4','brightness(2.3) contrast(.82)'],['Sky blue','#2579b8','hue-rotate(205deg) saturate(.9)'],['Signal red','#c4201d','hue-rotate(150deg) saturate(1.2)'],['Leaf green','#1d7a42','hue-rotate(140deg) saturate(.8)']]
+// Another paint for player 2 when both pick the same vehicle: name, colour, and how to tint the picture on the choosing screen.
+// Black cannot be tinted, so the silver Kia has a picture of its own.
+const SECOND=[['Silver','#a9afb4','','kiaSilverFront.webp'],['Sky blue','#2579b8','hue-rotate(205deg) saturate(.9)'],['Signal red','#c4201d','hue-rotate(150deg) saturate(1.2)'],['Leaf green','#1d7a42','hue-rotate(140deg) saturate(.8)']]
 const SIDE=2.3 // metres from the middle of the road at the start
 const WAIT=90 // seconds the slower one still has after the first has arrived
 

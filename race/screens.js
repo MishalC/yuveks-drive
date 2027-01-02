@@ -36,7 +36,7 @@ export function createScreens({choices,shown,paint,act}){
   show(name){for(const k in sections)sections[k].hidden=k!==name;stop.hidden=true},
   feel(possible,n){feel.hidden=!possible;if(n)feel.textContent=`Trigger feel is on for ${n} controller${n>1?'s':''}. Press X on each to match it.`},
   join(seats,names){q(join,'.p').forEach((e,i)=>{const s=seats[i],pill=q(e,'.pill')[0];on(e,'on',s);on(pill,'no',!s);set(pill,s?'Joined · '+names[i]:'Waiting');q(e,'.out')[0].hidden=!!s;const box=q(e,'.in')[0];box.hidden=!s;if(s)box.innerHTML=s.kind==='pad'?PADS:BOARD[i]})},
-  choose(sel,ready){picks.forEach((p,i)=>{const [key,title]=choices[sel[i]],[name,hex,tint]=paint(i,sel);on(p.pill,'no',!ready[i]);set(p.pill,ready[i]?'Ready':'X when ready');const src=shown(key,'Front');if(p.ride.getAttribute('src')!==src)p.ride.src=src;p.ride.style.filter=tint||'';set(p.title,title);set(p.tone,name);p.dot.style.background=hex;p.cards.forEach((c,n)=>on(c,'on',n===sel[i]))})},
+  choose(sel,ready){picks.forEach((p,i)=>{const [key,title]=choices[sel[i]],[name,hex,tint,own]=paint(i,sel);on(p.pill,'no',!ready[i]);set(p.pill,ready[i]?'Ready':'X when ready');const src=own||shown(key,'Front');if(p.ride.getAttribute('src')!==src)p.ride.src=src;p.ride.style.filter=tint||'';set(p.title,title);set(p.tone,name);p.dot.style.background=hex;p.cards.forEach((c,n)=>on(c,'on',n===sel[i]))})},
   wait(text){set(q(wait,'.foot span')[0],text)},
   // Ten times a second while racing.
   race(i,{place,time,far,speed,done,part,say,count}){const h=halves[i];set(h.pos,place);set(h.nd,!place?'':place===1?'st':'nd');set(h.time,clock(time));set(h.far,done?'Finished':metres(far)+' to go');set(h.speed,speed);set(h.say,say||'');h.say.hidden=!say;set(h.count,count||'');h.count.hidden=!count
@@ -46,7 +46,7 @@ export function createScreens({choices,shown,paint,act}){
   go(){stop.hidden=true},get stopped(){return !stop.hidden},
   end({winner,times,gap},sel,items){
    end.className='bg'+(winner===1?' b':'');set(q(end,'h2')[0],winner===null?'No winner':winner<0?'A draw':`Player ${winner+1} wins`);set(q(end,'.by')[0],winner===null?'Nobody reached the finish':winner<0?'Both at the same moment':gap===null?'The other one did not reach the finish':`by ${gapText(gap)} seconds`)
-   q(end,'.p').forEach((e,i)=>{const [key,title]=choices[sel[i]];on(e,'on',winner===i);set(q(e,'.took')[0],times[i]===null?'No time':(gap!==null&&gap<.1?closely:clock)(times[i]));set(q(e,'.with')[0],title);const p=q(e,'img')[0];p.src=shown(key,'Front');p.style.filter=paint(i,sel)[2]||''});endMenu.fill(items)},
+   q(end,'.p').forEach((e,i)=>{const [key,title]=choices[sel[i]];on(e,'on',winner===i);set(q(e,'.took')[0],times[i]===null?'No time':(gap!==null&&gap<.1?closely:clock)(times[i]));set(q(e,'.with')[0],title);const p=q(e,'img')[0];const [,,tint,own]=paint(i,sel);p.src=own||shown(key,'Front');p.style.filter=tint||''});endMenu.fill(items)},
   menu:()=>stop.hidden?end.hidden?null:endMenu:stopMenu,
   fps(text){fps.hidden=!text;if(text)set(fps,text)}
  }
