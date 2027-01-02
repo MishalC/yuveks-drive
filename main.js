@@ -17,6 +17,7 @@ import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
 import {createKerb,expressway} from './photo/kerb.js'
 import {TUK,BIKE} from './photo/vehicle-data.js'
+import {heightOn,nearAt,floorOf,roofOf,margin,skirt,foot,grade} from './photo/levels.js'
 import {createMarket} from './photo/market.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
@@ -70,6 +71,8 @@ let motor=powertrain(),suspension=rideState(),rig=cameraRig(suspension,view,sel)
 // The player's camera turn. camYaw is where the camera really faces, arm.room is how near a building has pushed it.
 const orbit=createOrbit();let camYaw=0,arm={room:20,hold:0},lookedAt=0,shadowYaw=0
 let oldX,oldZ,oldYaw,oldFollow,started=false,tick=0
+// How high the road under the player lies, and how steeply it climbs ahead. Both stay at zero in the earlier look.
+let y=0,oldY=0,lean=0,lowest=()=>0
 // How rough the ground is under the wheels, for the controller: 1 off the edge, a little on narrow broken lanes, 0 on a good road.
 let bumps=0;const wheels=[.95,.75,.3,.65][sel]
 const simulation=fixedClock(step)
@@ -77,10 +80,10 @@ function sync(){
  if(!started||paused||document.hidden)return 0
  return simulation.advance(performance.now())
 }
-function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0;orbit.reset();arm.room=20;suspension=rideState();oldX=x;oldZ=z;oldYaw=oldFollow=a;simulation.reset(performance.now())}
+function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0;orbit.reset();arm.room=20;suspension=rideState();y=oldY=lowest();lean=0;oldX=x;oldZ=z;oldYaw=oldFollow=a;simulation.reset(performance.now())}
 reset()
 const worker=new Worker('stream.js'),cells=new Map()
-let roads=[],rails=[],sprites=[],parks=[],pending=[],active=false,cx,cz,first=true,stats={},readyWorld,rejectWorld,firstWorld=new Promise((a,b)=>{readyWorld=a;rejectWorld=b})
+let roads=[],streets=[],rails=[],sprites=[],parks=[],pending=[],active=false,cx,cz,first=true,stats={},readyWorld,rejectWorld,firstWorld=new Promise((a,b)=>{readyWorld=a;rejectWorld=b})
 function request(){
  if(active||pending.length)return
  let i=Math.floor(x/160),j=Math.floor(z/160)
@@ -99,7 +102,10 @@ worker.onmessage=({data})=>{
  for(let a of data.cells){a.root=new T.Group();cells.set(a.key,a)}
  let all=[...cells.values()].flatMap(a=>a.items)
  roads=all.filter(q=>q.k=='r');rails=all.filter(q=>q.k=='t');parks=all.filter(q=>q.k=='g'||q.k=='w')
- roadIndex.clear().load(roads.map(t=>({minX:min(t.x,t.u)-10,maxX:max(t.x,t.u)+10,minY:min(t.z,t.v)-10,maxY:max(t.z,t.v)+10,t})))
+ // Raised roads and expressways have nothing at their side. back stands in for one wherever scenery asks which road it faces.
+ if(photo)for(const t of roads)if(expressway(t)||t.h0!==undefined)t.back??={...t,w:5}
+ streets=photo?roads.filter(t=>!t.back):roads
+ roadIndex.clear().load(roads.map(t=>{const r=10+(t.back?skirt(t):0);return {minX:min(t.x,t.u)-r,maxX:max(t.x,t.u)+r,minY:min(t.z,t.v)-r,maxY:max(t.z,t.v)+r,t}}))
  pending=data.cells.sort((a,b)=>hypot(a.i-cx,a.j-cz)-hypot(b.i-cx,b.j-cz))
  readyWorld()
 }
@@ -109,10 +115,13 @@ const roadIndex=new RBush()
 function near(x,z){
  let best=1e6,R,X,Z
  for(let {t} of roadIndex.search({minX:x-4,minY:z-4,maxX:x+4,maxY:z+4})){
- let f=clamp(((x-t.x)*(t.u-t.x)+(z-t.z)*(t.v-t.z))/t.d**2,0,1),u=t.x+f*(t.u-t.x),v=t.z+f*(t.v-t.z),dist=hypot(x-u,z-v)-t.w/2
- if(dist<best){best=dist;R=t;X=u;Z=v}}
+ let f=clamp(((x-t.x)*(t.u-t.x)+(z-t.z)*(t.v-t.z))/t.d**2,0,1),u=t.x+f*(t.u-t.x),v=t.z+f*(t.v-t.z),dist=hypot(x-u,z-v)-t.w/2;if(t.back)dist-=foot(t,x,z)
+ if(dist<best){best=dist;R=t.back||t;X=u;Z=v}}
  return {best,R,X,Z}
 }
+// The same for something at height Y: a road far above or below it does not count.
+const around=(X,Z,r=4)=>roadIndex.search({minX:X-r,minY:Z-r,maxX:X+r,maxY:Z+r}),level=(X,Z,Y=y)=>photo?nearAt(around(X,Z),X,Z,Y):near(X,Z)
+if(photo)lowest=()=>floorOf(around(x,z),x,z)
 const rear=new Image();rear.src=key+'Rear.webp'
 const [tuk,sky]=await Promise.all([gpu?new GLTFLoader().loadAsync(key+'.glb'):Promise.resolve({scene:new T.Group()}),photo?null:new T.TextureLoader().loadAsync('sky.jpg'),firstWorld,rear.decode(),Promise.allSettled([document.fonts.load('32px LocalSI'),document.fonts.load('32px LocalTA')])])
 const sun=new T.DirectionalLight(0xffefd5,2.68);s.add(sun,sun.target)
@@ -406,7 +415,7 @@ function build(cell){
  for(let side of [-1,1])box((x+u)*.5+side*.8*cos(a),-.025,(z+v)*.5-side*.8*sin(a),.12,.06,d+.2,0x4f4943,a)
  for(let j=.4;j<d;j+=1.15)box(x+sin(a)*j,-.042,z+cos(a)*j,2.5,.056,.24,0x64493c,a,solid,0,0,sleeper)
  }
- if(q.k!='r'||q.d<9||street?.ownsRoad(q))continue
+ if(q.k!='r'||q.d<9||q.back||street?.ownsRoad(q))continue
  let {x,z,a,d,w,n}=q
  for(let j=d*.45;j<d;j+=22){
  let side=n=='Marine Drive'||n.includes('Galle Face')?(cos(a)>0?-1:1):pick([-1,1])
@@ -652,8 +661,8 @@ function layout(){
  if(city.roads?.lights(X,Z)===false)continue
  signals.push({X,Z,list})
  }
- if(photo){kerb.update(x,z,roads);lanes=[];const here=near(x,z).R?.n
- for(const t of roads)if(t.w>=6&&t.d>6&&hypot(x-(t.x+t.u)/2,z-(t.z+t.v)/2)<190)for(let i=ceil(t.d/(t.w<9?60:20))*(here&&t.n===here?4:1);i--;)lanes.push(t)}
+ if(photo){kerb.update(x,z,streets);lanes=[];const here=level(x,z).R?.n
+ for(const t of roads)if(t.w>=6&&t.d>6&&hypot(x-(t.x+t.u)/2,z-(t.z+t.v)/2)<190)for(let i=t.h0!==undefined&&t.i%((t.W||t.w)<9?5:2)?0:ceil(t.d/(t.w<9?60:20))*(here&&t.n===here?4:1);i-->0;)lanes.push(t)}
  else for(let t of roads.filter(t=>t.d>17&&t.w>=8).sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z))){
  if(hypot(t.x-x,t.z-z)>170)break
  let side=(t.i%2?1:-1),q=t.w/2+1.1
@@ -661,7 +670,7 @@ function layout(){
  let off=side*(q+1.8),X=t.x+sin(t.a)*t.d*.48+cos(t.a)*off,Z=t.z+cos(t.a)*t.d*.48-sin(t.a)*off
  if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z)&&!city.market?.covers(X,Z,.8))parked.push({X,Z,t})
  }
- if(photo)places.plan({x,z,yaw,roads,cells,signals,street,paint:city.roads})
+ if(photo)places.plan({x,z,yaw,roads:streets,cells,signals,street,paint:city.roads})
 }
 const {rise}=env,movingCars=photo?[player,...traffic.map(c=>c.m)]:[];let walked=0
 function cityLife(){
@@ -680,7 +689,7 @@ function cityLife(){
   m.children[1].visible=hypot(spot.X-x,spot.Z-z)<70
  }
  if(!gpu)for(const {X,Z,t} of parked)extras.push([X,Z,2,-1,'#777',t.i])
- if(photo){people.begin(cam);for(const p of places.move(min(.1,max(0,time-walked)),{cars:movingCars,red:t=>phase(t.a)!==2,height:rise}))people.add(p);people.end();walked=time}
+ if(photo){people.begin(cam);for(const p of places.move(min(.1,max(0,time-walked)),{cars:movingCars.filter(m=>m.position.y<1.5),red:t=>phase(t.a)!==2,height:rise}))people.add(p);people.end();walked=time}
  for(let {t,n,q} of actors){
  if(hypot(t.x-x,t.z-z)>budgets.props+t.d)continue
  let a=t.a,d=3+(t.d-6)*(.5+.5*sin(time*2.55/(t.d-6)+t.id+n)),X=t.x+d*sin(a)+n*q*cos(a),Z=t.z+d*cos(a)-n*q*sin(a)
@@ -733,7 +742,7 @@ function wallAt(x,z,dx,dz,far){
  for(const c of cells.values()){
   if(x1<c.i*160-40||x0>c.i*160+200||z1<c.j*160-40||z0>c.j*160+200)continue
   for(const q of c.items){
-   if(q.k!=='b'||q.p.length<3)continue
+   if(q.k!=='b'||q.p.length<3||y>3&&(q.levels||2)*3.3<y+1.5)continue
    const b=q.box??=q.p.reduce((b,[u,w])=>[min(b[0],u),min(b[1],w),max(b[2],u),max(b[3],w)],[1e9,1e9,-1e9,-1e9])
    if(b[0]<=x1&&b[2]>=x0&&b[1]<=z1&&b[3]>=z0)near.push(q.p)
   }
@@ -743,6 +752,7 @@ function wallAt(x,z,dx,dz,far){
 
 // Is this vehicle in the line from the player back to a camera that is `far` metres behind?
 function between(m,bus,far,room,facing=follow){
+ if(abs(m.position.y-y)>2.5)return false
  let u=x-m.position.x,w=z-m.position.z,a=m.rotation.y,lo=0,hi=1
  for(let [p,d,h] of [[u*cos(a)-w*sin(a),far*sin(facing-a),(bus?1.2:.95)+room],[u*sin(a)+w*cos(a),far*cos(facing-a),(bus?5.8:2.3)+room]]){let i=(-h-p)/d,j=(h-p)/d;lo=max(lo,min(i,j));hi=min(hi,max(i,j))}
  return lo<=hi
@@ -753,7 +763,7 @@ function queue(){
  for(let c of traffic){
   let {m}=c,a=m.rotation.y,near=1/0;c.lead=null
   if(c.t&&m.visible)for(let o of traffic){
-   if(o===c||!o.t||!o.m.visible)continue
+   if(o===c||!o.t||!o.m.visible||abs(o.m.position.y-m.position.y)>1.5)continue
    let u=o.m.position.x-m.position.x,w=o.m.position.z-m.position.z,on=u*sin(a)+w*cos(a)
    if(on>=0&&on<near&&on<fleet.bulk(m).z+fleet.bulk(o.m).z+1.8&&abs(u*cos(a)-w*sin(a))<1.7&&cos(o.m.rotation.y-a)>.5){near=on;c.lead=o}
   }
@@ -763,11 +773,11 @@ function queue(){
 // Where a vehicle joins the traffic: on a road wide enough for it, mostly the ones ahead, clear of the others and out of sight once the drive has begun.
 const walled=car=>{const k=fleet.kind(car.slot);return k===TUK||k===BIKE} // not allowed on an expressway
 // How high the road lies under a vehicle that drives along it. Everything that moves takes its height from here.
-const roadHeight=(t,x,z)=>0
+const roadHeight=(t,x,z)=>heightOn(t,x,z)
 function join(car){
  const wide=isBus(car.slot)?10:fleet.bulk(car.m).z>2.4?9:6,ahead=[x-sin(yaw)*60,z-cos(yaw)*60];let best=null,score=1/0
  for(let i=0;i<9;i++){
-  const t=pick(lanes);if(!t||t.w<wide||expressway(t)&&walled(car))continue
+  const t=pick(lanes);if(!t||(t.W||t.w)<wide||expressway(t)&&walled(car))continue
   const f=t.d*(.1+.8*rand()),X=t.x+sin(t.a)*f,Z=t.z+cos(t.a)*f,far=hypot(X-x,Z-z),front=(x-X)*sin(camYaw)+(z-Z)*cos(camYaw)
   if(far<27||far>185||time>2&&far<110&&front>-12||traffic.some(q=>q.t&&hypot(q.m.position.x-X,q.m.position.z-Z)<13))continue
   const value=hypot(X-ahead[0],Z-ahead[1])*(t.w<9?2.4:1)+rand()*50;if(value<score){score=value;best=[t,f]}
@@ -789,11 +799,13 @@ function updateCars(dt){
  let {t,dir}=car
  let red=signals.some(l=>l.list.includes(t)&&(dir>0?l.X===t.u&&l.Z===t.v:l.X===t.x&&l.Z===t.z)&&phase(t.a)!==2&&(dir>0?t.d-car.f:car.f)<min(t.d*.65,isBus(slot)?16:11))
  let past=(m.position.x-x)*sin(t.a)*dir+(m.position.z-z)*cos(t.a)*dir>0
- if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(t.w<8?6:isBus(slot)?7:10)*(car.pace||1)
+ if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6))){
+ let pace=photo&&expressway(t)?isBus(slot)?14:17:(t.W||t.w)<8?6:isBus(slot)?7:10;if(photo)pace=car.rate=(car.rate??pace)+(pace-(car.rate??pace))*min(1,dt*1.5)
+ car.f+=dir*dt*pace*(car.pace||1)}
  if(car.f>t.d||car.f<0){
  let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
  for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
- if(q===t||q.w<(photo?isBus(slot)?10:6:8)||photo&&expressway(q)&&walled(car))continue
+ if(q===t||(q.W||q.w)<(photo?isBus(slot)?10:6:8)||photo&&expressway(q)&&walled(car))continue
  let d=q.x===u&&q.z===w?1:q.u===u&&q.v===w&&q.one!='yes'?-1:0
  if(!d)continue
  let value=cos(q.a-t.a)*dir*d+(t.n===q.n?.3:0)
@@ -803,9 +815,11 @@ function updateCars(dt){
  if(photo){ // it waits at the corner while someone stands where it is going
  const way=car.dir,long=fleet.bulk(m).z;if((car.hold=(car.hold||0)+dt)<9&&traffic.some(o=>o!==car&&o.t===next&&o.dir===way&&(way>0?o.f:next.d-o.f)<long+fleet.bulk(o.m).z+.8)){car.dir=dir;car.f=dir>0?t.d:0;continue}
  car.hold=0}
- car.t=t=next;dir=car.dir;car.f=dir>0?0:t.d;car.gap={from:m.position.clone(),a:m.rotation.y}
+ // Along a raised road, cut into short pieces, it rolls on: what it has driven past the end counts, and only a step to the side is smoothed.
+ const on=photo&&(t.h0!==undefined||next.h0!==undefined),extra=on?min(next.d*.5,dir>0?car.f-t.d:-car.f):0
+ car.t=t=next;dir=car.dir;car.f=dir>0?extra:t.d-extra;const k=on&&!car.gap?.from?dt*(car.rate||0)*(car.pace||1):0;car.gap={from:m.position.clone(),a:m.rotation.y};car.gap.from.x+=sin(m.rotation.y)*k;car.gap.from.z+=cos(m.rotation.y)*k
  }
- let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&t.w>=12?2.4*car.lane:off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
+ let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&(t.w>=12||t.back&&t.w>=7)?min(2.4,t.w/4)*car.lane:off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
  m.position.y+=roadHeight(t,m.position.x,m.position.z);m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
  if(photo&&car.gap){ // from one road to the next it turns over a few metres instead of all at once
@@ -1010,7 +1024,7 @@ function hud(){
  nav.tick(x,z,yaw,v)
  if(!nav.dirty&&hypot(x-prevX,z-prevZ)<1.1&&abs(yaw-prevYaw)<.025)return
  prevX=x;prevZ=z;prevYaw=yaw
- const street=near(x,z).R?.n,name=street||origin[0]
+ const street=level(x,z).R?.n,name=street||origin[0]
  if($('#name').textContent!==name)$('#name').textContent=name
  nav.mini(map,{x,z,yaw,v,roads,rails,parks,street})
 }
@@ -1059,7 +1073,7 @@ function cockpit(){
 
 const pad=controller({pause:()=>nav.open?nav.close():paused?dlg.close():pause(),paused:()=>paused,camera:nextView,recentre:cameraKey,reset})
 function step(dt){
- oldX=x;oldZ=z;oldYaw=yaw;oldFollow=follow
+ oldX=x;oldZ=z;oldYaw=yaw;oldFollow=follow;oldY=y
  const prev=v
  time+=dt
  if(++tick%2===0)updateCars(dt*2)
@@ -1067,20 +1081,26 @@ function step(dt){
  let input=drive(motor,dt,v,turn,f,b,steer||touch.steer||pad.steer,hand,top,accel,steering,sel)
  v=input.v;turn=input.turn;yaw+=input.rate*dt
  let X=x-sin(yaw-motor.slip)*v*dt,Z=z-cos(yaw-motor.slip)*v*dt
- let edge=near(X,Z);bumps=edge.R?max(clamp((edge.best+wheels)/.6,0,1),edge.R.w<5.6?.35:0):0
+ let edge=level(X,Z);if(photo&&!edge.R){y=oldY=lowest();edge=level(X,Z)}
+ const lip=photo?margin(edge.R,X,Z):.52;bumps=edge.R?max(clamp((edge.best+wheels)/.6,0,1),edge.R.w<5.6?.35:0):0
  if(!edge.R||edge.best>4){pad.hit(v);v*=-.28;yaw+=Math.sign(turn||1)*dt*.9}
- else if(edge.best>.52){
- let dx=X-edge.X,dz=Z-edge.Z,f=(edge.best-.49)/hypot(dx,dz)
+ else if(edge.best>lip){
+ let dx=X-edge.X,dz=Z-edge.Z,f=(edge.best-lip+.03)/hypot(dx,dz)
  x=X-dx*f;z=Z-dz*f;v*=Math.exp(-dt*4)
  }else{x=X;z=Z}
+ if(photo&&edge.R){ // follow the road up and down, and keep off the walls of a raised one
+ const t=edge.R,w=edge.wall;y=edge.y;lean+=(-grade(t)*((t.u-t.x)*sin(yaw)+(t.v-t.z)*cos(yaw))/t.d-lean)*(1-Math.exp(-dt*min(9,1+abs(v)*.5)))
+ if(w&&w.dist<.9){const dx=x-w.X,dz=z-w.Z,f=min(.25,.9-w.dist)/(hypot(dx,dz)||1);x+=dx*f;z+=dz*f;v*=Math.exp(-dt*4)}
+ }
 
- for(let a of traffic)if(a.m.visible){
+ for(let a of traffic)if(a.m.visible&&abs(a.m.position.y-y)<1.5){
  let dx=x-a.m.position.x,dz=z-a.m.position.z,ang=a.m.rotation.y
  if(abs(dx*cos(ang)-dz*sin(ang))<(sel==2?1.17:1.64)&&abs(dx*sin(ang)+dz*cos(ang))<(isBus(a.slot)?5.7:3.5)){
  if((dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
  }}
  if(photo)for(const m of parkedModels){ // nearest first
  if(m.near>45)break
+ if(abs(m.position.y-y)>1.5)continue
  const dx=x-m.position.x,dz=z-m.position.z,ang=m.rotation.y,b=fleet.bulk(m)
  if(abs(dx*cos(ang)-dz*sin(ang))<b.x+(sel==2?.4:.78)&&abs(dx*sin(ang)+dz*cos(ang))<b.z+(sel==2?.9:1.7)&&(dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
  }
@@ -1094,6 +1114,7 @@ while(pending.length){
  if(pending.length&&gpu)await new Promise(resolve=>requestAnimationFrame(resolve))
 }
 if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),fleet.moving];await look.warm()}
+y=oldY=lowest()
 let nextCull=0,lastCullYaw=99,lastCullPitch=0,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
 let fixed=gpu&&!photo // the photo look starts on Auto, which lowers sharpness a little when needed to hold 60 FPS
@@ -1116,8 +1137,8 @@ function loop(now){
  last=now;clockSea.value=time
  pad.feedback(now,abs(v)/top,motor.delay>0,abs(motor.slip)>.09,{v,ground:bumps})
  if(abs(v)>1&&!$('#hint').style.opacity)$('#hint').style.opacity=0
- const rx=oldX+(x-oldX)*blend,rz=oldZ+(z-oldZ)*blend,heading=oldFollow+(follow-oldFollow)*blend
- player.position.set(rx,.014,rz);player.rotation.y=oldYaw+(yaw-oldYaw)*blend
+ const rx=oldX+(x-oldX)*blend,rz=oldZ+(z-oldZ)*blend,heading=oldFollow+(follow-oldFollow)*blend,Y=oldY+(y-oldY)*blend
+ player.position.set(rx,.014+Y,rz);player.rotation.set(lean,oldYaw+(yaw-oldYaw)*blend,0,'YXZ')
  chassis.rotation.set(suspension.pitch,0,suspension.bank,'YXZ')
  chassis.position.y=suspension.lift
  axles.rotation.z=sel===2?suspension.bank:0
@@ -1140,6 +1161,8 @@ function loop(now){
   shot=place(rig,view,rx,rz,heading,orbit,ease(arm,room<shot.distance?max(2.4,room):20,dt))
  }else arm.room=20
  camYaw=shot.heading
+ if(Y||lean){shot.py+=Y-lean*shot.distance*(view===2?1:cos(orbit.yaw));shot.ty+=Y+lean*8*cos(orbit.yaw)}
+ if(photo&&view!==2)shot.py=min(shot.py,roofOf(around(shot.px,shot.pz,0),shot.px,shot.pz,Y)-.5,roofOf(around(rx,rz,0),rx,rz,Y)-.5)
  cam.position.set(shot.px,shot.py,shot.pz)
  // Traffic waits behind the camera. Anything that still ends up between it and the player starts again elsewhere.
  // A camera the player has turned only leaves them out of this picture, so nothing vanishes for good as it swings round.
@@ -1148,7 +1171,7 @@ function loop(now){
  for(let m of parkedModels)if(m.visible&&between(m,false,shot.distance,.3,camYaw))m.visible=false
  cam.lookAt(shot.tx,shot.ty,shot.tz)
  cam.rotateZ(suspension.bank*(view===2?.22:.05)*cos(orbit.yaw))
- if(photo&&(cab.object.visible=view===2))cab.sit(cam,{yaw:player.rotation.y,pitch:suspension.pitch,bank:suspension.bank,turn,v,mode:motor.gear,way:near(rx,rz).R,others:traffic})
+ if(photo&&(cab.object.visible=view===2))cab.sit(cam,{yaw:player.rotation.y,pitch:suspension.pitch+lean,bank:suspension.bank,turn,v,mode:motor.gear,way:level(rx,rz).R,others:traffic})
  if(gpu&&(time>=nextCull||abs(lastCullYaw-camYaw)>.08||abs(lastCullPitch-orbit.pitch)>.06||lastView!==view)){
   updateVisibility();nextCull=time+.1;lastCullYaw=camYaw;lastCullPitch=orbit.pitch;lastView=view
  }

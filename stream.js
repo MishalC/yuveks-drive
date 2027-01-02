@@ -28,7 +28,7 @@ function tile(k){
    if(k=='r'||k=='t'){
     let w=n=='Marine Drive'?15:n=='Galle Road'?14:['primary','trunk','motorway'].includes(type)?12:type=='secondary'?10:type=='tertiary'?9:type=='service'?5.2:6.7
     // Raised roads come in short pieces that know their height. Only the photo look asks for them.
-    if(up&&k=='r'){for(let t of cut({k,w,n,one,id,c:type},p,up[id]))items.push({minX:(t.x+t.u)/2,minY:(t.z+t.v)/2,id:id+'.'+t.i,t});continue}
+    if(up&&k=='r'){for(let t of cut({k,w,n,one,id,type},p,up[id]))items.push({minX:(t.x+t.u)/2,minY:(t.z+t.v)/2,id:id+'.'+t.i,t});continue}
     for(let i=1;i<p.length;i++){
      let [x,z]=p[i-1],[u,v]=p[i],a=Math.atan2(u-x,v-z),d=Math.hypot(u-x,v-z)
      if(d>.05)items.push({minX:(x+u)/2,minY:(z+v)/2,id:id+'.'+i,t:{k,x,z,u,v,a,d,w,n,one,id,i}})

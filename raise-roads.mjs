@@ -53,8 +53,12 @@ for(const s of S){if(!(s.bridge||s.fast||s.L>0))continue
   const rank=w=>w.rail?-1:w.L*10+(w.fast?w.main?3:4:0)+(w.bridge?2:0),top=rank(s)>rank(o)||rank(s)===rank(o)&&(s.name+s.id>o.name+o.id)?s:o,low=top===s?o:s,at=top===s?t:q,lo=top===s?q:t
   const e=min(70,(low.w/2+top.w/2*abs(s.ux*o.ux+s.uz*o.uz))/abs(c)+1);crossings.push({top,low,at,lo,e,rank:rank(top)})}}
 const plain=s=>!s.bridge&&!s.fast&&s.L<=0
+// Some roads on the ground cross another one, or a railway, without a point in common. Those places count as junctions too.
+const joints=new Set(),join=(s,o,t,q)=>{joints.add(t<s.d/2?s.a:s.b);if(!o.rail)joints.add(q<o.d/2?o.a:o.b)}
+for(const s of S){if(!plain(s))continue;for(const o of near(s)){if(o===s||o.id===s.id&&abs(o.i-s.i)<2||!o.rail&&(!plain(o)||o.a.id<s.a.id))continue
+ const px=o.a.x-s.a.x,pz=o.a.z-s.a.z,c=s.ux*o.uz-s.uz*o.ux;if(abs(c)<.1)continue;const t=(px*o.uz-pz*o.ux)/c,q=(px*s.uz-pz*s.ux)/c;if(t<0||t>s.d||q<0||q>o.d||s.a===o.a||s.a===o.b||s.b===o.a||s.b===o.b)continue;join(s,o,t,q)}}
 // A junction with a road that stays on the ground.
-const grounded=n=>n.arms.length>2&&n.arms.some(plain)
+const grounded=n=>joints.has(n)||n.arms.length>2&&n.arms.some(plain)
 
 // How far from n, leaving s behind, the road runs before it meets a ground road. Where the two part at a narrow angle the ramp can only start once they are clear of each other.
 function run(s,n){
@@ -65,7 +69,7 @@ function run(s,n){
  return {d:999,n}}
 
 // Where the map gives no bridge and a link road reaches the ground close by, it crosses on the level.
-let level=0;for(let i=crossings.length;i--;){const {top,low}=crossings[i];if(top.fast&&!top.main&&!low.rail&&plain(low)&&!top.bridge&&top.L===low.L&&min(run(top,top.a).d,run(top,top.b).d)<90){crossings.splice(i,1);level++}}
+let level=0;for(let i=crossings.length;i--;){const {top,low}=crossings[i];if(top.fast&&!top.main&&!low.rail&&plain(low)&&!top.bridge&&top.L===low.L&&min(run(top,top.a).d,run(top,top.b).d)<90){join(top,low,crossings[i].at,crossings[i].lo);crossings.splice(i,1);level++}}
 
 // An expressway that runs along on top of a smaller road goes up on pillars for that stretch.
 let beside=0;for(const s of S){if(!s.main||s.pillars||s.bridge)continue;for(const o of near(s,10)){if(o.rail||!plain(o)||abs(s.ux*o.ux+s.uz*o.uz)<.9)continue;const x=(s.a.x+s.b.x)/2,z=(s.a.z+s.b.z)/2;if(off(o,x,z)>(s.w+o.w)/2-1.3)continue;if(min(run(s,s.a).d,run(s,s.b).d)<170)continue;crossings.push({top:s,low:o,at:s.d/2,lo:along(o,x,z),e:s.d/2+3,rank:3});beside++;break}}
@@ -77,7 +81,7 @@ class Heap{constructor(){this.a=[]}push(v){const a=this.a;let i=a.length;a.push(
 function flow(starts,visit,pass=()=>true){const q=new Heap(),done=new Map();for(const [n,d,k] of starts)q.push([d,n,k]);while(q.size){const [d,n,k]=q.pop();if(done.has(n))continue;done.set(n,d);if(visit(n,d,k)===false)continue;for(const s of n.arms)if(pass(s)){const o=other(s,n);if(!done.has(o))q.push([d+s.d,o,k])}}return done}
 
 // ---- Expressways: on a bank, or on pillars, coming down where they meet ordinary roads and where another road passes over them
-const fastNodes=N.filter(n=>n.arms.some(s=>s.fast)),ground=fastNodes.filter(n=>n.arms.some(plain))
+const fastNodes=N.filter(n=>n.arms.some(s=>s.fast)),ground=fastNodes.filter(n=>joints.has(n)||n.arms.some(plain))
 const slow=(x,z)=>.5+.25*sin(x/410+1.3*sin(z/530))+.25*sin(z/370+1.7*sin(x/610))
 for(const n of fastNodes){const m=n.arms.filter(s=>s.main);n.base=m.length?m.some(s=>s.pillars)?8.6:3.2+1.5*slow(n.x,n.z):0}
 const lower=(starts,at,g,tight)=>flow(starts,(n,d)=>{const c=at+max(0,d-tight)*g;if(c>10)return false;n.base=min(n.base,c)},s=>s.fast)
@@ -115,6 +119,8 @@ function plan(c){
 }
 // No slope a car cannot climb, whatever the map says: the lower end comes up. Roads that stay low below another one are left alone as long as they can be.
 function ease(fast,road){const q=new Heap(),done=new Set();for(const n of N)if(n.h>.3)q.push([-n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n)||-h<n.h-1e-6)continue;done.add(n);for(const s of n.arms){const o=other(s,n),need=-h-s.d*(s.fast?fast:road);if(!done.has(o)&&need>o.h+.001){o.h=need;q.push([-need,o])}}}}
+// A flyover does not sag between two crossings: a dip that never comes near the ground is filled up to the lower of its two sides.
+function fill(){const q=new Heap(),done=new Set(),open=n=>n.h>1.6&&!grounded(n)&&!lows.has(n)&&n.arms.length>1&&!n.arms.some(s=>s.fast);for(const n of N)if(n.h>1.6&&!open(n)||n.h<=1.6&&n.h>0)q.push([n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n))continue;done.add(n);for(const s of n.arms){const o=other(s,n);if(done.has(o)||!open(o))continue;o.h=max(o.h,h);q.push([o.h,o])}}}
 const NEEDS=c=>c.low.rail?NEED-.5:NEED,gap=c=>high(c.top,c.at)-max(0,high(c.low,c.lo))
 const how=(H,D,[g0,g1,L0])=>{let L=min(L0,H/g0),g=g0;if(H/g+L>D){L=min(L,D*.25);g=H/max(1,D-L)}return [g,min(L,H/g)]}
 for(let pass=0;pass<4;pass++){for(const r of [...new Set(crossings.map(c=>c.rank))].sort((a,b)=>a-b)){
@@ -124,7 +130,7 @@ for(let pass=0;pass<4;pass++){for(const r of [...new Set(crossings.map(c=>c.rank
   if(abs(a.top.ux*(b.top.a.z-a.top.a.z)-a.top.uz*(b.top.a.x-a.top.a.x))<26)for(const i of [0,1])a.room[i]=b.room[i^k]=min(a.room[i],b.room[i^k])}
  const lift=new Map();for(const c of now){const w=c.room.map(D=>how(c.H,D,limit(c.top)));for(const [n,d,k] of c.list){const h=ramp(c.H,...w[k],d-c.e-4);if(h<=0)continue;lift.set(n,max(lift.get(n)||0,h));if(d<=c.e+PIECE+2)n.floor=max(n.floor,min(c.H,h))}}
  for(const [n,h] of lift)n.h=blend(n.h,h)
-}ease(.05,.095)}
+}fill();ease(.05,.095)}
 
 // ---- Smoothing. Kinks are worn down, overlapping roads on one level are drawn together, and what a crossing needs is kept.
 const held=n=>n.h<.02&&reach.has(n),up=N.filter(n=>n.h>.02||n.arms.some(s=>s.fast)&&!held(n)),crossed=new Set();for(const c of crossings)for(const o of [c.top,c.low])crossed.add(o)
