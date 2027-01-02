@@ -749,14 +749,20 @@ function between(m,bus,far,room,facing=follow){
 }
 // Who is close ahead in the same lane? Traffic waits for them, so it does not drive through itself. Where each waits for the next
 // all the way round, as at a full roundabout, they all go.
-function queue(){
+function queue(dt){
  for(let c of traffic){
-  let {m}=c,a=m.rotation.y,near=1/0;c.lead=null
+  let {m}=c,a=m.rotation.y,near=1/0,mine=fleet.bulk(m),across=null;c.lead=null
   if(c.t&&m.visible)for(let o of traffic){
    if(o===c||!o.t||!o.m.visible)continue
    let u=o.m.position.x-m.position.x,w=o.m.position.z-m.position.z,on=u*sin(a)+w*cos(a)
-   if(on>=0&&on<near&&on<fleet.bulk(m).z+fleet.bulk(o.m).z+1.8&&abs(u*cos(a)-w*sin(a))<1.7&&cos(o.m.rotation.y-a)>.5){near=on;c.lead=o}
+   if(on<0||on>12)continue
+   const his=fleet.bulk(o.m),side=abs(u*cos(a)-w*sin(a)),same=cos(o.m.rotation.y-a)
+   if(on<near&&on<mine.z+his.z+1.8&&side<1.7&&same>.5){near=on;c.lead=o}
+   else if(abs(same)<=.5&&o.across!==c){ // someone crosses in front: wait, but not for ever, and not once already among them
+    const k=abs(same),s=Math.sqrt(1-k*k),room=on-mine.z-his.z*k-his.x*s;if(room>-1.2&&room<1&&side<mine.x+his.x*k+his.z*s+.2)across=o
+   }
   }
+  c.across=across;c.held=across?(c.held||0)+dt:0;if(across&&!c.lead&&c.held<20)c.lead=across
  }
  for(let c of traffic.filter(c=>{let q=c.lead;for(let i=0;q&&q!==c&&i<traffic.length;i++)q=q.lead;return q===c}))c.lead=null
 }
@@ -775,7 +781,7 @@ function join(car){
  if(best){car.t=best[0];car.f=best[1];car.dir=car.t.one=='yes'?1:pick([1,-1]);car.lane=rand()<.45?-1:1;const k=fleet.kind(car.slot);car.sway=k===BIKE?(rand()<.5?.95:-.9):(rand()-.5)*(k===TUK?.8:isBus(car.slot)?.1:.4);car.pace=k===BIKE?1.15:.85+rand()*.25;car.gap=null}
 }
 function updateCars(dt){
- if(photo)queue()
+ if(photo)queue(dt)
  for(let car of traffic){
  let {m,slot}=car
  if(!car.t||hypot(m.position.x-x,m.position.z-z)>220){

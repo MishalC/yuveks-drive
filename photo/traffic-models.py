@@ -180,7 +180,7 @@ def weld(e,L,glass=False):
   m=e['MAT'][mat];q=slice(off[i],off[i+1]);tint[q,:3]=np.sqrt(m['tint']);tint[q,3]=(.5 if m['alpha']>.5 else 0) if glass else m['paint'];fin[q]=np.stack([np.full(len(p),v) for v in (m['rough'],m['metal'],LAMP.get(m['code'],0)/15,1)],1)
   if o is not None:fin[q,3]=o
   if w:axle[q]=w[0]
-  if m['code']==16:x,y=p[:,0],p[:,1];uv[q]=np.stack([(.0156+(x-x.min())/np.ptp(x)*.984)*65535,(.4375+(y-y.min())/np.ptp(y)*.0625)*65535],1)
+  if m['code']==16:x,y=p[:,0],p[:,1];uv[q]=np.stack([(1-(x-x.min())/np.ptp(x)*.984)*65535,(.4375+(y-y.min())/np.ptp(y)*.0625)*65535],1)
   if m['code'] in(7,8): # a plate: its picture, by where each corner lies on it
    x,y=p[:,0],p[:,1];x=(x-x.min())/np.ptp(x);y=(y-y.min())/np.ptp(y);x=x if m['code']==7 else 1-x;uv[q]=np.stack([np.clip((1-x)*.25,.003,.247)*65535,(.9375+np.clip(y,.02,.98)*.0625)*65535],1)
  ip=np.round(P*5000).astype('<i4');n_=np.round(e['unit'](N)*120).astype('<i2');it=np.round(np.clip(tint,0,1)*255).astype('u1');jf=np.round(np.clip(fin,0,1)*255).astype('u1');jo=(jf[:,3:]//12)
@@ -330,7 +330,7 @@ BUSPARTS='''
 y=lambda t:t
 across(.42,.66,.10,'trim' ,W+.01);across(.44,.62,.06,'steel',W,'tail')
 if not far:
- for k in range(5):q=ahead(0,.855+k*.062)[0];xs=np.linspace(-.58,.58,5);M.grid([[ahead(abs(x),.855+k*.062)[0]*np.array([0,1,1])+[x,dy,dz] for x in xs] for dy,dz in ((-.016,.0),(-.010,.016),(.010,.016),(.016,.0))],'pale',flip=True)
+ for k in range(5):q=ahead(0,.855+k*.062)[0];xs=np.linspace(-.58,.58,5);face([[ahead(abs(x),.855+k*.062)[0]*np.array([0,1,1])+[x,dy,dz] for x in xs] for dy,dz in ((-.018,-.01),(-.012,.018),(.012,.018),(.018,-.01))],'pale',('to',(0,0,1)))
  for x in (-.60,.60,0):q=ahead(abs(x),.98)[0];M.box([x,.98,q[2]+.008],(.018,.17,.012),'pale',0,0)
 for e in (1,-1):
  for x in (.77,.97):lamp(e*x,.98,.082)
@@ -356,7 +356,7 @@ if not far:
 M.box([0,.66,-.1],(W*.80,.16,4.5),'liner',0,0)
 if not far:
  for e,a,c in ((1,-3.72,3.62),(-1,-4.62,4.50)):
-  for y0,y1 in ((1.20,1.235),(1.47,1.49)):M.add([[side(z,y0,e)[0][0]+e*.004,yy,z] for z,yy in ((a,y0),(c,y0),(c,y1),(a,y1))],[[e,0,0]]*4,[(0,2,1),(0,3,2)] if e>0 else [(0,1,2),(0,2,3)],'trim') # thin lines over and under the stripe
+  for y0,y1 in ((1.20,1.235),(1.47,1.49)):face([[side(z,(y0+y1)/2,e)[0]*[1,0,1]+[e*.005,yy,0] for z in np.linspace(a,c,7)] for yy in (y0,y1)],'trim',('to',(e,0,0))) # thin lines over and under the stripe
 if near:
  M.box([0,.93,0],(W-.06,.02,4.6),'cabin',0,0);M.box([0,1.30,ZF-.50],(W-.16,.13,.18),'dash',.03,1);M.box([.35,1.12,ZF-1.15],(.40,.18,.42),'steel',.06,1) # the engine cover beside the driver
  rows=[z for z in np.arange(-4.15,3.2,.86)]
