@@ -311,7 +311,7 @@ export function createStreet({surf,near,trees}){
   // Poles and overhead lines on the land side.
   let last=null
   for(let t=a+(from?13:4);t<b-(to?10:0);t+=33+rnd()*4){
-   const [x,z]=MAIN.at(t,HALF+.62),[x2,z2]=MAIN.at(t,HALF-2.1),[x3,z3]=MAIN.at(t+1,HALF+.62),c=hex(round(t)%3?'#6d5a46':'#98917f'),d=hypot(x3-x,z3-z),ax=(x3-x)/d,az=(z3-z)/d,cx=-az,cz=ax
+   const [x,z]=MAIN.at(t,HALF+.62),[x2,z2]=MAIN.at(t,HALF-2.1),[x3,z3]=MAIN.at(t+1,HALF+.62),c=hex(round(t)%3?'#55483b':'#8a8373'),d=hypot(x3-x,z3-z),ax=(x3-x)/d,az=(z3-z)/d,cx=-az,cz=ax
    tube(B.concrete,[x,0,z],[x,9.2,z],.17,c,8,.1)
    const arms=[[8.75,.9],[8.1,.75]];for(const [y,l] of arms)tube(B.steel,[x-cx*l,y,z-cz*l],[x+cx*l,y,z+cz*l],.045,hex('#5d5a54'),4)
    tube(B.steel,[x,7.5,z],[x+(x2-x)*.55,8.25,z+(z2-z)*.55],.035,hex('#8b8f90'),5);tube(B.metal,[x+(x2-x)*.55,8.25,z+(z2-z)*.55],[x2,8.3,z2],.035,hex('#8b8f90'),5);const L=frame([x2-ax*.14,z2-az*.14],[x2+ax*.14,z2+az*.14],[-cx,-cz]);block(B.metal,L,0,.28,8.22,8.34,-.35,.4,hex('#b9bcbb'));level(B.metal,L,.03,.25,-.3,.35,8.215,-1,hex('#f4f1e2'))
