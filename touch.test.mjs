@@ -63,6 +63,10 @@ for(let i=0;i<30;i++)o.settle(1/60,true,false);assert(o.yaw<2&&o.yaw>0)
 for(let i=0;i<300;i++)o.settle(1/60,true,false);assert.equal(o.yaw,0);assert.equal(o.pitch,0)
 o.turn(1,0,0);for(let i=0;i<300;i++)o.settle(1/60,true,true);close(o.yaw,1)
 assert(o.turned());o.recentre();assert(!o.turned());for(let i=0;i<120;i++)o.settle(1/60,false,false);assert.equal(o.yaw,0)
+// Pulled in by a wall, the car stays in the picture: the downward angle to it is within half the lens of where the camera points.
+const rig0=cameraRig(rideState(),0,0);o.reset();o.turn(1.57,0,0)
+const w=place(rig0,0,0,0,0,o,2.4),down=(y,d)=>Math.atan2(w.py-y,d)
+close(w.distance,2.4);assert(down(1,2.4)-down(w.ty,Math.hypot(w.tx-w.px,w.tz-w.pz))<rig0.fov*Math.PI/360)
 // Walls.
 const house=[[-2,4],[2,4],[2,8],[-2,8]]
 close(clearance(0,0,0,1,10,[house]),4);close(clearance(0,0,0,-1,10,[house]),10);close(clearance(0,0,1,0,10,[house]),10)

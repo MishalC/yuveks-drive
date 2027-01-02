@@ -3,7 +3,7 @@
 const {sin,cos,atan2,atan,min,max,abs,hypot,exp}=Math
 export const wrap=a=>atan2(sin(a),cos(a))
 // Up and down has room to spare, never under the road and never over the top. In the cockpit the head stops before the seat.
-export const LIMITS={out:{yaw:Infinity,up:-.5,down:.9},cab:{yaw:1.9,up:-.5,down:.38}}
+export const LIMITS={out:{yaw:Infinity,up:-.5,down:.9},cab:{yaw:1.75,up:-.5,down:.38}}
 const WAIT=1.2,limit=(v,a,b)=>min(b,max(a,v))
 
 export function createOrbit(){
@@ -48,7 +48,8 @@ export function place(rig,view,x,z,follow,o,near=Infinity){
   if(o.pitch>0){const t=min(1,o.pitch/LIMITS.out.down);ahead=8*(1-t);aim=rig.aim+(.9-rig.aim)*t}
   else aim=rig.aim-o.pitch*(rig.distance+8)*.45
  }
- if(near<distance){height+=(distance-near)*.22;distance=near}
+ // Close in, climb a little and look nearer, so the car stays in the picture.
+ if(near<distance){height+=(distance-near)*.55;ahead*=(near/distance)**2;distance=near}
  return {heading,distance,px:x+distance*s,py:height,pz:z+distance*c,tx:x-ahead*s,ty:aim,tz:z-ahead*c}
 }
 

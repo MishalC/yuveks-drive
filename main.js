@@ -940,6 +940,7 @@ function lite(){
  arc(L,rad);c.clip();c.drawImage(radar,30,Y-rad,rad*2,rad*2)
  c.strokeStyle='#fff';c.lineWidth=7;c.stroke()
  c.restore()
+ if(touch){if(W<=600&&H>W){R=W-rad-20;Y=rad+86}else{R=W/2;Y=H<500?rad+10:H-rad-14}} // the pedals have the bottom right
  c.save();arc(R,rad);c.fillStyle='#0d1c2dee';c.fill()
  c.strokeStyle='#596573';c.lineWidth=7;c.lineCap='round';arc(R,rad-10,PI*.75,PI*2.25);c.stroke()
  c.strokeStyle='#ffd047';arc(R,rad-10,PI*.75,PI*(.75+1.5*abs(v)/top+.002));c.stroke()
