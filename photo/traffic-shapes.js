@@ -69,3 +69,22 @@ export function thin(a,size){
 }
 // Levels: 1 close, with clear glass, 2 beside the player, 3 down the street, 4 far away.
 export const shape=(i,level,part)=>level<3?local(i,level,part):level===3?thin(local(i,2),.065):i===TUK||i===BIKE||i===STOOD?thin(local(i,2),.16):made(i,3)
+
+// The models made in Blender by traffic-models.py, in one packed file: numbers are stored as steps from the one before, high and
+// low bytes apart. Gives [kind, level, arrays, wheels] for each; a kind that is not in the file keeps the shape made above.
+const MODELS={saloon:0,suv:1,minivan:2,van:3,bus:BUS,tuk:TUK,bike:BIKE,hatch:HATCH,lorry:LORRY,stood:STOOD,kei:KEI,micro:MICRO}
+export async function models(url){
+ const r=await fetch(url);if(!r.ok)throw Error(r.status)
+ const file=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),size=new DataView(file).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,size))),all=new Uint8Array(file,4+size),out=[]
+ for(const [name,{wheel,parts}] of Object.entries(head))for(const [level,[from,n,m]] of Object.entries(parts)){
+  let at=from
+  // One row of `k` numbers, `wide` ones in two bytes.
+  const row=(k,wide)=>{const v=new Int32Array(k),top=wide?65535:255;let s=0;for(let i=0;i<k;i++)v[i]=s=s+(wide?all[at+i]|all[at+each*k+i]<<8:all[at+i])&top;at+=k;return v};let each=0
+  const rows=(c,wide)=>{const list=[];each=c;const start=at;for(let e=0;e<c;e++)list.push(row(n,wide));at=start+n*c*(wide?2:1);return list}
+  const p=rows(3,true),q=rows(3),t=rows(4),f=rows(4),u=rows(2,true),w=rows(1);each=1;const index=Uint16Array.from(row(m,true)),signed=(v,top)=>v>top?v-2*top-2:v
+  const a={position:new Float32Array(n*3),normal:new Int16Array(n*4),tint:new Uint8Array(n*4),finish:new Uint8Array(n*4),uv:new Uint16Array(n*2),axle:new Float32Array(n),index}
+  for(let i=0;i<n;i++){for(let e=0;e<3;e++){a.position[i*3+e]=signed(p[e][i],32767)/5000;a.normal[i*4+e]=signed(q[e][i],127)*273}for(let e=0;e<4;e++){a.tint[i*4+e]=t[e][i];a.finish[i*4+e]=f[e][i]}a.uv[i*2]=u[0][i];a.uv[i*2+1]=u[1][i];a.axle[i]=signed(w[0][i],127)}
+  out.push([MODELS[name],+level,a,wheel])
+ }
+ return out
+}
