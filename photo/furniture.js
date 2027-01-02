@@ -110,7 +110,7 @@ export function createFurniture(env){
  const kinds=Object.entries(KINDS).map(([name,[reach,radius]])=>{const far=parts.FAR.indexOf(name),small=parts.SMALL.indexOf(name);return {name,reach,radius,far:far>=0&&[far,far],pick:far>=0?parts.NEAR[name]:small>=0?[small,small]:null,mesh:groups[far>=0?'poles':small>=0?'small':name]}}),byName=Object.fromEntries(kinds.map(k=>[k.name,k])),shared=[...Object.values(groups),plain]
  const towns=(atlas.starts||[]).filter(q=>TOWNS[q[0]]),sheet=createSheet(r,[...new Set(towns.map(q=>q[0]))]),CARDS=320,cards=stock(s,new T.PlaneGeometry(1,1),pictureSurface(sheet),CARDS,false)
  cards.patch=new T.InstancedBufferAttribute(new Float32Array(CARDS*4),4).setUsage(T.DynamicDrawUsage);cards.geometry.setAttribute('patch_',cards.patch)
- const rules=createRules({near,street,towns}),wireLook=wireSurface(),laid=new Map(),stops=[],stats={cells:0,slowest:0,total:0,longest:0}
+ const rules=createRules({near,street,towns,market:env.market}),wireLook=wireSurface(),laid=new Map(),stops=[],stats={cells:0,slowest:0,total:0,longest:0}
  const M=new T.Matrix4(),N=new T.Matrix4(),E=new T.Euler(),V=new T.Vector3(),box=new T.Sphere(),sight=new T.Frustum(),seen=new T.Vector3(1e9,0,0),facing=new T.Vector3(),now=new T.Vector3()
  const AHEAD=110 // names are made from this far away, well before their boards are drawn
  let again=true

@@ -2,7 +2,7 @@
 // everybody further away and once for the far ones. Each person switches on the parts they wear and has own build, age, skin, clothes and way of moving.
 import * as T from 'three'
 import {hash} from './people-places.js'
-const {sin,cos,abs,min,max,PI,floor,round,hypot,sqrt}=Math,LIMIT=32,NEAR=9,MIDDLE=24
+const {sin,cos,abs,min,max,PI,floor,round,hypot,sqrt}=Math,LIMIT=44,NEAR=9,MIDDLE=24
 const clamp=(v,a=0,b=1)=>min(b,max(a,v)),mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)}
 
 // ---- Who people are. Everything follows from one number, so the same person always looks the same.

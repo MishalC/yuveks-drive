@@ -12,11 +12,12 @@ import {carArrays} from './ny/car-models.js'
 import {createLook} from './photo/look.js'
 import {createTraffic} from './photo/traffic.js'
 import {ownVehicle} from './photo/own-cars.js'
-import {createCabin} from './photo/cabin.js'
+import {ownCabin} from './photo/own-cabin.js'
 import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
-import {createKerb} from './photo/kerb.js'
+import {createKerb,expressway} from './photo/kerb.js'
 import {TUK,BIKE} from './photo/vehicle-data.js'
+import {createMarket} from './photo/market.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
 import {createTrees,createPlants} from './photo/plants.js'
@@ -126,7 +127,7 @@ if(photo)$('#shade').style.background='linear-gradient(#0a162433,transparent 18%
 const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshLambertMaterial(o),sign=map=>photo?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshBasicMaterial({map})
 const street=photo?createStreet({surf,near}):null
 // Each part of the map has its own file. A hook that returns nothing leaves the earlier drawing in place.
-const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
+const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{market:env.market=createMarket(env),roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
 city.roads?.link(roadIndex,cells)
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
 const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster','veranda','tower','glass','weathered','glazing','kiosk','arcade','ballast'].map(async name=>{
@@ -596,7 +597,7 @@ const body={object:chassis};let cab
 function shadow(obj,w,d){let a=mesh(new T.PlaneGeometry(w,d),shadowMat,obj);a.rotation.x=-PI/2;a.position.y=.05}
 shadow(player,sel==2?1.35:3.4,sel<2?6:3.4)
 const fleet=photo&&createTraffic(surf),people=photo&&await createPeople(surf),places=photo&&createPlaces({near,starts:atlas.starts}),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
-if(photo){s.add(...people.crowds,...fleet.meshes);await ownVehicle(fleet,surf,sel,choices[sel][4],chassis,axles);const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06);body.min=b.min;body.max=b.max;cab=createCabin(fleet,sel,choices[sel][4],top);cab.object.visible=false;s.add(cab.object)}
+if(photo){s.add(...people.crowds,...fleet.meshes);await ownVehicle(fleet,surf,sel,choices[sel][4],chassis,axles);const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06);body.min=b.min;body.max=b.max;cab=await ownCabin(fleet,sel,choices[sel][4],top);cab.object.visible=false;s.add(cab.object)}
 const traffic=[],models=[]
 for(let i=0;i<5&&!photo;i++){
  let m=new T.Group()
@@ -658,7 +659,7 @@ function layout(){
  let side=(t.i%2?1:-1),q=t.w/2+1.1
  for(let n of [-1,1])if(!photo&&actors.length<28)actors.push({t,n,q})
  let off=side*(q+1.8),X=t.x+sin(t.a)*t.d*.48+cos(t.a)*off,Z=t.z+cos(t.a)*t.d*.48-sin(t.a)*off
- if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z))parked.push({X,Z,t})
+ if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z)&&!city.market?.covers(X,Z,.8))parked.push({X,Z,t})
  }
  if(photo)places.plan({x,z,yaw,roads,cells,signals,street,paint:city.roads})
 }
@@ -760,10 +761,13 @@ function queue(){
  for(let c of traffic.filter(c=>{let q=c.lead;for(let i=0;q&&q!==c&&i<traffic.length;i++)q=q.lead;return q===c}))c.lead=null
 }
 // Where a vehicle joins the traffic: on a road wide enough for it, mostly the ones ahead, clear of the others and out of sight once the drive has begun.
+const walled=car=>{const k=fleet.kind(car.slot);return k===TUK||k===BIKE} // not allowed on an expressway
+// How high the road lies under a vehicle that drives along it. Everything that moves takes its height from here.
+const roadHeight=(t,x,z)=>0
 function join(car){
  const wide=isBus(car.slot)?10:fleet.bulk(car.m).z>2.4?9:6,ahead=[x-sin(yaw)*60,z-cos(yaw)*60];let best=null,score=1/0
  for(let i=0;i<9;i++){
-  const t=pick(lanes);if(!t||t.w<wide)continue
+  const t=pick(lanes);if(!t||t.w<wide||expressway(t)&&walled(car))continue
   const f=t.d*(.1+.8*rand()),X=t.x+sin(t.a)*f,Z=t.z+cos(t.a)*f,far=hypot(X-x,Z-z),front=(x-X)*sin(camYaw)+(z-Z)*cos(camYaw)
   if(far<27||far>185||time>2&&far<110&&front>-12||traffic.some(q=>q.t&&hypot(q.m.position.x-X,q.m.position.z-Z)<13))continue
   const value=hypot(X-ahead[0],Z-ahead[1])*(t.w<9?2.4:1)+rand()*50;if(value<score){score=value;best=[t,f]}
@@ -789,18 +793,21 @@ function updateCars(dt){
  if(car.f>t.d||car.f<0){
  let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
  for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
- if(q===t||q.w<(photo?isBus(slot)?10:6:8))continue
+ if(q===t||q.w<(photo?isBus(slot)?10:6:8)||photo&&expressway(q)&&walled(car))continue
  let d=q.x===u&&q.z===w?1:q.u===u&&q.v===w&&q.one!='yes'?-1:0
  if(!d)continue
  let value=cos(q.a-t.a)*dir*d+(t.n===q.n?.3:0)
  if(value>score){score=value;next=q;car.dir=d}
  }
  if(!next){car.t=null;m.visible=false;continue}
+ if(photo){ // it waits at the corner while someone stands where it is going
+ const way=car.dir,long=fleet.bulk(m).z;if((car.hold=(car.hold||0)+dt)<9&&traffic.some(o=>o!==car&&o.t===next&&o.dir===way&&(way>0?o.f:next.d-o.f)<long+fleet.bulk(o.m).z+.8)){car.dir=dir;car.f=dir>0?t.d:0;continue}
+ car.hold=0}
  car.t=t=next;dir=car.dir;car.f=dir>0?0:t.d;car.gap={from:m.position.clone(),a:m.rotation.y}
  }
  let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&t.w>=12?2.4*car.lane:off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
- m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
+ m.position.y+=roadHeight(t,m.position.x,m.position.z);m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
  if(photo&&car.gap){ // from one road to the next it turns over a few metres instead of all at once
  const g=car.gap;if(g.from){g.x=g.from.x-m.position.x;g.z=g.from.z-m.position.z;g.a=wrap(g.a-m.rotation.y);g.from=null}
  const k=Math.exp(-dt*2.6);g.x*=k;g.z*=k;g.a*=k;m.position.x+=g.x;m.position.z+=g.z;m.rotation.y+=g.a;if(hypot(g.x,g.z)<.02&&abs(g.a)<.01)car.gap=null
@@ -1145,7 +1152,7 @@ function loop(now){
  if(gpu&&(time>=nextCull||abs(lastCullYaw-camYaw)>.08||abs(lastCullPitch-orbit.pitch)>.06||lastView!==view)){
   updateVisibility();nextCull=time+.1;lastCullYaw=camYaw;lastCullPitch=orbit.pitch;lastView=view
  }
- city.furniture?.frame(cells)
+ city.market?.frame(cells,x,z);city.furniture?.frame(cells)
  if(photo)fleet.draw(cam,traffic,rx,rz,dt)
  if(!orbit.yaw||abs(wrap(camYaw-shadowYaw))>.35)shadowYaw=camYaw
  if(photo)look.aim(x,z,shadowYaw)

@@ -29,7 +29,7 @@ function unpack(buffer){
  }
  return {head,parts:out}
 }
-const load=async name=>{const r=await fetch(`photo/own-${name}.bin`);if(!r.ok)throw Error(r.status);return unpack(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+export const load=async name=>{const r=await fetch(`photo/own-${name}.bin`);if(!r.ok)throw Error(r.status);return unpack(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 // One wheel, set down at every [x, y, z, turned] place.
 function wheels({position,normal,tint,finish,index},places){
  const n=position.length/3,k=places.length,P=new Float32Array(n*3*k),N=new Int16Array(n*4*k),t=new Uint8Array(n*4*k),f=new Uint8Array(n*4*k),axle=new Float32Array(n*k),I=new (n*k>65535?Uint32Array:Uint16Array)(index.length*k)
@@ -141,12 +141,13 @@ export async function ownVehicle(fleet,surf,sel,colour,chassis,axles){
   own.way.value.x=-Math.sin(facing);own.way.value.y=-Math.cos(facing)
  }
 }
+// Empty columns for what only the traffic's own shapes carry.
+export const fit=a=>{const m=a.position.length/3;a.uv=new Uint16Array(m*2);a.axle||=new Float32Array(m);return a}
 // The same vehicles with few triangles (about 3,000 to 4,000), for the traffic: 'tuk', 'hatch' or 'bike'. Gives {body, glass, radius, axle}
 // in the layout of vehicle-data.js, so fleet.geometry(body) with fleet.paintwork() and fleet.geometry(glass) with fleet.glazing draw it.
 export async function lowVehicle(name){
  const {head,parts}=await load(name+'-low'),w=wheels(parts.wheel,head.wheels),b=parts.body,n=b.position.length/3,k=w.position.length/3
  const join=(A,x,y)=>{const o=new A(x.length+y.length);o.set(x);o.set(y,x.length);return o}
- const fit=a=>{const m=a.position.length/3;a.uv=new Uint16Array(m*2);a.axle||=new Float32Array(m);return a}
  const body=fit({position:join(Float32Array,b.position,w.position),normal:join(Int16Array,b.normal,w.normal),tint:join(Uint8Array,b.tint,w.tint),finish:join(Uint8Array,b.finish,w.finish),axle:join(Float32Array,new Float32Array(n),w.axle),index:join(Uint16Array,b.index,w.index.map(i=>i+n))})
  // Where the number goes: the traffic reads it from a strip at the top of its sheet.
  for(let i=0;i<n;i++){const code=Math.round(b.finish[i*4+2]/17),rear=code===7;if(!rear&&code!==8)continue
