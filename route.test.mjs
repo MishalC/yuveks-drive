@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
-import {decode,graph,snap,route,turnWords} from './route.js'
+import {decode,graph,snap,route,turnWords,swing} from './route.js'
 const ranges=JSON.parse(fs.readFileSync('docs/map/ranges.json')),atlas=JSON.parse(fs.readFileSync('docs/atlas.json'))
 const files={},rows=new Map()
 for(const [n,start,len] of Object.values(ranges)){
@@ -33,12 +33,20 @@ console.log('network',file.length,'bytes, read in',Math.round(performance.now()-
 const place=name=>{const s=atlas.starts.find(q=>q[0]===name);return {x:s[1],z:s[2]}}
 for(const [name] of atlas.starts){const p=place(name),s=snap(g,p.x,p.z);assert.ok(s&&s.d<3,name+' is not on the reachable roads: '+(s&&s.d))}
 const oneWays=R=>{let m=0;for(let i=2;i<R.pts.length;i+=2){const ax=R.pts[i-2],az=R.pts[i-1],bx=R.pts[i],bz=R.pts[i+1];if((cells.get(Math.floor((ax+bx)/400)+'_'+Math.floor((az+bz)/400))||[]).some(s=>!(s.forward&&s.back)&&onSeg(s,ax,az)&&onSeg(s,bx,bz)))m+=Math.hypot(bx-ax,bz-az)}return Math.round(m)}
+// No sharp corner at a junction with another way out goes unannounced.
+function spoken(name,R){
+ for(let i=1;i<R.spans.length;i++){
+  const s=R.spans[i].from,e=g.edges[R.spans[i].edge],node=R.spans[i].forward?e.a:e.b
+  if(g.out[node].filter(q=>q[1]!==R.spans[i].edge&&q[1]!==R.spans[i-1].edge).length&&Math.abs(swing(R,s))>65)assert.ok(R.turns.some(q=>Math.abs(q.s-s)<=60),name+': no instruction for the corner at '+Math.round(s)+' m')
+ }
+}
 function run(name,from,to){
  let R;t=performance.now();for(let i=0;i<5;i++)R=route(g,from,to);const ms=(performance.now()-t)/5
  assert.ok(R,name+': no route')
  check(name,R)
  const end=R.pts.length-2
  assert.ok(Math.hypot(R.pts[0]-from.x,R.pts[1]-from.z)<30&&Math.hypot(R.pts[end]-to.x,R.pts[end+1]-to.z)<30,name+': ends in the wrong place')
+ spoken(name,R)
  const straight=Math.hypot(to.x-from.x,to.z-from.z)
  assert.ok(R.length<straight*2.2+800,name+': too long a way, '+Math.round(R.length))
  console.log(name.padEnd(30),(R.length/1000).toFixed(2),'km,',ms.toFixed(1),'ms,',R.turns.length,'turns,',oneWays(R),'m one way')
@@ -51,5 +59,5 @@ console.log(sample.turns.map(q=>Math.round(q.s)+' m '+turnWords(q)).join('\n'))
 // Random pairs, the same every run: all connected, on the road, and never against a one way road.
 let seed=7;const rand=()=>(seed=seed*16807%2147483647)/2147483647,spot=()=>{for(;;){const s=snap(g,-2000+rand()*18000,-20000+rand()*40000,300);if(s)return s}}
 let worst=0
-for(let i=0;i<150;i++){const a=spot(),b=spot();t=performance.now();const R=route(g,{x:a.x,z:a.z,yaw:rand()*6.28},b);worst=Math.max(worst,performance.now()-t);assert.ok(R,'random '+i+': no route');check('random '+i,R)}
+for(let i=0;i<150;i++){const a=spot(),b=spot();t=performance.now();const R=route(g,{x:a.x,z:a.z,yaw:rand()*6.28},b);worst=Math.max(worst,performance.now()-t);assert.ok(R,'random '+i+': no route');check('random '+i,R);spoken('random '+i,R)}
 console.log('150 random trips passed, slowest search',Math.round(worst),'ms')

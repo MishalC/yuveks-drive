@@ -340,6 +340,7 @@ export function createNav({ready,atlas}){
  // While the map is open no key reaches the game. N and Tab open it from the driving hook in main.js.
  addEventListener('keydown',e=>{
   const form=/^(SELECT|BUTTON|A)$/.test(e.target.tagName)
+  if(e.code==='KeyN'&&e.target.tagName==='SELECT')return
   if(!open){if(e.code==='KeyN'&&!game&&!e.repeat&&!$('#garage').hidden){e.preventDefault();show()}return}
   if(e.code==='Escape'||(e.code==='KeyN'||e.code==='Tab'&&!form)&&!e.repeat){e.preventDefault();close()}
   e.stopImmediatePropagation()

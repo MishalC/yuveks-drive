@@ -89,5 +89,5 @@ header h1,dialog h1,#load h1{font:38px/1 Race;letter-spacing:-.03em;transform:no
 #tripmap>a{position:absolute;right:8px;bottom:6px;color:#fff;font:12px Arial;background:#0d1c2dcc;padding:3px 7px;border-radius:5px}
 @media(max-height:500px){#tripmap section{top:8px;left:8px;width:264px;max-height:calc(100% - 16px);padding:10px 12px}#tripmap h2{font-size:20px}#tripmap button{height:34px}#tripmap #tm-close{width:34px}#tripmap label{display:flex;align-items:center;gap:8px;margin-top:6px}#tripmap label select{flex:1;min-width:0;height:34px;margin:0}#tripmap label{justify-content:space-between}.tm-tap{margin-top:7px}#tm-info{margin:7px 0;min-height:1.2em;font-size:13px}#tripmap #tm-go{height:40px;font-size:20px}}
 @media(max-width:600px){#tripmap section{top:auto;bottom:26px;left:8px;right:8px;width:auto;max-height:55%}}
-@media(max-width:600px){#turn{top:84px;left:auto;right:12px;max-width:72vw}}
+@media(max-width:600px){#map{width:168px;height:110px;border-radius:13px}#turn{top:242px;left:26px;right:auto;transform:none;max-width:calc(100vw - 52px)}}
 #tripmap[hidden],#turn[hidden]{display:none}

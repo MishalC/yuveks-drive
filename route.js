@@ -191,32 +191,45 @@ const bend=(a,b)=>atan2(sin(b-a),cos(b-a))
 // Compass bearing, clockwise from north, so a positive change is a turn to the right.
 const bearing=(a,b)=>atan2(b[0]-a[0],a[1]-b[1])
 
+// How far the route swings across a spot, judged over 40 m each side, so a turn taken round a curve or through
+// the gap of a divided road still counts.
+export function swing(R,s){
+ const at=d=>pointAt(R,max(0,min(R.length,s+d))),a=at(-40),b=at(-12),c=at(12),d=at(40)
+ return s<12||s>R.length-12?0:bend(bearing(a,b),bearing(c,d))*180/PI
+}
 function turns(g,R,joints){
- const list=[]
+ const list=[],nameAt=s=>R.spans.find(q=>q.to>s&&q.name)?.name||''
  for(const j of joints){
-  const way=g.out[j.node];if(way.length<2)continue
-  const here=pointAt(R,j.s),inward=bearing(pointAt(R,max(0,j.s-18)),here),d=bend(inward,bearing(here,pointAt(R,min(R.length,j.s+18))))*180/PI
-  const before=R.spans[j.span-1],after=R.spans[j.span]
+  const way=g.out[j.node]
+  const here=pointAt(R,j.s),inward=bearing(pointAt(R,max(0,j.s-18)),here),local=bend(inward,bearing(here,pointAt(R,min(R.length,j.s+18))))*180/PI,wide=swing(R,j.s)
+  const before=R.spans[j.span-1],after=R.spans[j.span],d=abs(wide)>abs(local)?wide:local
   // The other roads that could be taken here.
   const others=[]
   for(const [,e,forward] of way){
    if(e===after.edge||e===before.edge)continue
-   const edge=g.edges[e],p=edge.road.p,q=stretch(edge,forward?0:edge.len,forward?min(18,edge.len):max(0,edge.len-18)).at(-1)
+   const edge=g.edges[e],q=stretch(edge,forward?0:edge.len,forward?min(18,edge.len):max(0,edge.len-18)).at(-1)
    others.push(bend(inward,bearing(here,q))*180/PI)
   }
-  if(!others.length)continue
   let name='';for(let k=j.span;k<R.spans.length&&R.spans[k].from<j.s+70;k++)if(R.spans[k].name){name=R.spans[k].name;break}
-  const renamed=name!==before.name,side=d>0?'right':'left'
+  // Compared with the road name a little way back: a divided road can change name before the corner itself.
+  const renamed=!!name&&name!==nameAt(max(0,j.s-50)),side=d>0?'right':'left'
   let kind=''
-  if(abs(d)>155)kind='uturn'
-  else if(abs(d)>50&&(renamed||others.some(o=>abs(o)<35)))kind=side
-  else if(abs(d)>18&&renamed&&others.some(o=>abs(o)<45&&abs(o)<abs(d)+25&&abs(o-d)>12))kind='keep-'+side
-  else if(abs(d)<=18&&renamed&&others.some(o=>abs(o)>12&&abs(o)<35))kind='keep-'+(others.find(o=>abs(o)<35)>d?'left':'right')
+  // With nowhere else to go, only a sharp corner into another road is worth saying.
+  if(!others.length){if(renamed&&abs(d)>60)kind=side}
+  else if(abs(local)>155)kind='uturn'
+  else if(abs(d)>50&&(renamed||others.some(o=>abs(o)<35)||abs(wide)>60))kind=side
+  else if(abs(local)>18&&renamed&&others.some(o=>abs(o)<45&&abs(o)<abs(local)+25&&abs(o-local)>12))kind='keep-'+(local>0?'right':'left')
+  else if(abs(local)<=18&&renamed&&others.some(o=>abs(o)>12&&abs(o)<35))kind='keep-'+(others.find(o=>abs(o)<35)>local?'left':'right')
   if(!kind)continue
   const prior=list.at(-1)
-  // Crossing a divided road gives two turns the same way a few metres apart, which is one turn back.
-  if(prior&&j.s-prior.s<35&&prior.kind===kind&&abs(d)>60&&abs(prior.angle)>60){prior.kind='uturn';prior.name=name;prior.angle=180;continue}
-  list.push({s:j.s,kind,name,angle:d})
+  if(prior&&j.s-prior.s<60){
+   const same=prior.kind.replace('keep-','')===kind.replace('keep-','')
+   // Crossing a divided road gives two sharp turns the same way a few metres apart, which is one turn back.
+   if(same&&j.s-prior.s<35&&abs(prior.local)>60&&abs(local)>60){prior.kind='uturn';prior.name=name;continue}
+   // Otherwise the joints of one corner speak once, as the sharpest of them.
+   if(same){if(abs(d)>abs(prior.angle))Object.assign(prior,{kind,name:name||prior.name,angle:d,local});continue}
+  }
+  list.push({s:j.s,kind,name,angle:d,local})
  }
  return list
 }
