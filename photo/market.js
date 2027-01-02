@@ -9,7 +9,7 @@ const {hypot,sin,cos,abs,min,max,floor,round,atan2}=Math
 
 // A steady run of numbers from 0 to 1 that starts from one whole number.
 const roll=seed=>{let h=Math.imul(seed|0,2654435761)>>>0||1;return ()=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return h/4294967296}}
-const SLAB=['#8d8579','#7c766c','#9a8f7e','#6f6a62','#8a6a58'].map(h=>parts.ink(h)),NEAR=72
+const SLAB=['#8d8579','#7c766c','#9a8f7e','#6f6a62','#8a6a58'].map(h=>parts.ink(h)),NEAR=66,SHADE=22
 
 // The sheet of pictures is started while the player is still in the garage.
 if(typeof window!=='undefined'&&!/[?&]look=old\b/.test(location.search))parts.warm()
@@ -115,7 +115,7 @@ export function createMarket({s,surf}){
  let first=true,calls=0
  function frame(cells,x,z){
   all=cells;for(const [k,h] of laid)if(cells.get(k)!==h.cell)laid.delete(k);for(const [k,f] of fronts)if(f.cell.root.parent===null&&f.mesh&&!cells.has(k))fronts.delete(k)
-  for(const h of laid.values())for(const o of h.near){const [a,b,c]=o.userData.spot;o.visible=hypot(a-x,b-z)-c<NEAR}
+  for(const h of laid.values())for(const o of h.near){const [a,b,c]=o.userData.spot,d=hypot(a-x,b-z)-c;o.visible=d<NEAR;o.castShadow=d<SHADE}
   if(x<MARKET.x0-400||x>MARKET.x1+400||z<MARKET.z0-400||z>MARKET.z1+400)return
   // Behind the loading screen the stalls close by are laid, with the goods nearest to the car. The rest follows within the first second.
   const from=performance.now(),until=calls<90?3:.5;calls++
