@@ -35,9 +35,10 @@ export function drawSheet(){
    leaf(P,min(.97,max(.03,x-q)),max(.01,y-c),out,min(l,(.985-max(.01,y-c))/max(.3,cos(out))),wide*(.8+.4*r()),{light:(light+.2*t)*(.8+.42*r()),tip:wild(1.15),bend:(r()-.5)*.34,veins,fold:.42,shape})}}
  // Mango: long leaves. Street tree, hedge and climber: short oval ones.
  spray(SHEET.mango,58,{len:.27,wide:.058,turn:1.25,sides:1.5,light:.31,veins:16,shape:t=>pow(sin(PI*pow(t,.86)),.7)*(1-.25*t)})
- // Rain tree twig: three feathered leaves, each a fan of side feathers with small paired leaflets.
- {const P=SHEET.fine,feather=(x,y,g,l,base)=>{stalk(P,x,y,g,l,.005,.3);const lean=wild(.6);for(let j=0;j<9;j++)for(const s of [-1,1]){const t=.12+j/9*.86,X=x+sin(g)*l*t,Y=y+cos(g)*l*t;leaf(P,X,Y,g+s*(1.1-.25*t),.04+.014*t,.026+.006*t,{light:base*(.8+r()*.42),tip:[lean[0]+(r()-.5)*.6,lean[1]+(r()-.5)*.6],fold:.15,rib:.05,shape:t=>pow(sin(PI*clamp(t*.94+.03)),.55)})}}
-  stalk(P,.5,0,0,.32,.012,.28);for(const [x,y,g,l] of [[.5,.03,-.85,.44],[.5,.05,.8,.46],[.5,.14,-.36,.6],[.5,.18,.4,.58],[.5,.28,.02,.52]]){stalk(P,x,y,g,l,.009,.28);for(let i=0;i<4;i++)for(const s of [-1,1]){const t=.28+i*.22+r()*.06;feather(x+sin(g)*l*t,y+cos(g)*l*t,g+s*(.95-.14*i)+(r()-.5)*.25,.2-.018*i+r()*.05,.33+.1*t+r()*.14)}feather(x+sin(g)*l,y+cos(g)*l,g,.15,.5)}}
+ // Rain tree: many small feathers of paired leaflets, scattered so sky shows between them.
+ {const P=SHEET.fine,feather=(x,y,g,l,base)=>{stalk(P,x,y,g,l,.005,.3);const lean=wild(.6);for(let j=0;j<8;j++)for(const s of [-1,1]){const t=.1+j/8*.88,X=x+sin(g)*l*t,Y=y+cos(g)*l*t;leaf(P,X,Y,g+s*(1.15-.25*t),.034+.012*t,.019+.005*t,{light:base*(.8+r()*.42),tip:[lean[0]+(r()-.5)*.6,lean[1]+(r()-.5)*.6],fold:.15,rib:.05,shape:t=>pow(sin(PI*clamp(t*.94+.03)),.55)})}}
+  for(const g of [-.5,-.2,.08,.42])stalk(P,.5,0,g,.66,.009,.26)
+  for(let i=0;i<58;i++){const t=i/58,o=r()*6.3,k=sqrt(r())*(.37+.06*sin(o*2+1)+.05*sin(o*3+4)),x=.5+k*sin(o),y=.5+k*cos(o),g=Math.atan2(x-.5,y+.1)*1.2+(r()-.5)*2.3,l=.13+r()*.07;feather(min(.9,max(.1,x-sin(g)*l*.5)),min(.86,max(.06,y-cos(g)*l*.5)),g,l,(.3+.2*t)*(.82+.36*r()))}}
  spray(SHEET.small,46,{len:.19,wide:.096,turn:1.1,sides:2.3,light:.31,veins:12,shape:t=>pow(sin(PI*pow(t,.8)),.75)})
  // Bougainvillea: papery bracts in threes.
  {const P=SHEET.petals;for(let i=0;i<26;i++){const g=r()*6.3,k=sqrt(r())*.38,x=.5+k*sin(g),y=.5+k*cos(g),o=r()*6.3,l=.34+r()*.32;for(let j=0;j<3;j++)leaf(P,x,y,o+j*2.094+(r()-.5)*.3,.125+r()*.03,.1,{light:l*(.88+r()*.24),tip:wild(1.1),fold:.35,veins:16,rib:.1,shape:t=>pow(sin(PI*pow(t,.72)),.62)})}}
