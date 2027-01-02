@@ -59,8 +59,8 @@ function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,tr
   const [x,y,z,r,h]=l,n=few?count:max(5,round((r*r*2+r*h*4)*1.3*tufts)),turn=s()*6.3
   for(let j=0;j<n;j++){
    const v=1-2*(j+.5)/n,g=j*2.39996+turn+(s()-.5)*.5,w=sqrt(1-v*v),d=[w*cos(g),v,w*sin(g)],k=(few?.72:.84)+rough*(s()-.5)*2+(s()<.14?.16:0),c=[x+d[0]*r*k,y+d[1]*h*k,z+d[2]*r*k]
-   let first=9,second=9;L.forEach((q,e)=>{const f=inside(c,q);if(e===i||f<first){if(e!==i&&f<first)second=min(second,first);first=f}else second=min(second,f)})
-   const shade=.72+.56*s(),young=s();if(first<hole&&s()<.9||c[1]<1.2)continue
+   let first=9,second=9,other=9;L.forEach((q,e)=>{const f=inside(c,q);if(e!==i)other=min(other,f);if(e===i||f<first){if(e!==i&&f<first)second=min(second,first);first=f}else second=min(second,f)})
+   const shade=.72+.56*s(),young=s();if((few?other:first)<hole&&s()<.9||c[1]<1.2)continue
    const up=d[1]*.5+.5,rise=(c[1]-low)/(high-low),way=unit([(c[0]-C[0])/R,(c[1]-C[1])/(high-low)*1.6,(c[2]-C[2])/R]),vol=unit([d[0]*.62+way[0]*.7,d[1]*.62+way[1]*.5+.22,d[2]*.62+way[2]*.7]),open=pow((airy?.85:.55+.45*smooth(.85,1.5,second))*(.55+.45*up)*(.66+.34*rise),.85)
    const f=smooth(.62,1,young)*up*rise,col=(q,e)=>{const c=tint.map((v,i)=>v*shade*q*(1+(fresh[i]-1)*f));return e<old?[tint[1]*1.5,tint[1]*1.2,tint[2]]:c}
    const hang=d[1]<.05&&s()<skirt&&(airy?1:rise<.55),size=leaf*(.95+.35*s())
