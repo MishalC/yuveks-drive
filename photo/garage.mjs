@@ -2,7 +2,7 @@
 // usage: node photo/garage.mjs [kia alto bike tuk] [--passes=400] [--time=40] [--slices=3] [--size=2000] [--turn=<lock file>] [--chrome=<path>] [--keep=<folder>] [--more]
 // --turn: a file held while the browser is open, for a machine where several programs take turns. Each slice of --time seconds is a turn.
 // Needs Chrome with a graphics chip, and Python with Pillow and numpy to develop and pack the pictures.
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import http from 'node:http';import {spawn,spawnSync} from 'node:child_process';import {build} from 'esbuild'
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import http from 'node:http';import {spawn} from 'node:child_process';import {build} from 'esbuild'
 import {picture} from './garage-models.js'
 const ROOT=path.join(import.meta.dirname,'..'),DOCS=ROOT+'/docs/',KEYS=['kia','alto','bike','tuk'],{sin,cos,min,max,abs,PI,hypot}=Math
 const all=process.argv.slice(2),opt=Object.fromEntries(all.filter(a=>a.startsWith('--')).map(a=>{const [k,...v]=a.slice(2).split('=');return [k,v.join('=')||true]})),wanted=all.filter(a=>!a.startsWith('--')),W=+(opt.size||2000),H=Math.round(W*.58),KEEP=opt.keep||fs.mkdtempSync(path.join(os.tmpdir(),'garage-'))
@@ -53,8 +53,8 @@ function pack(g){
 
 // ---------------------------------------------------------------- the camera and the lights
 // One camera for all four, standing level, so they share one horizon and one ground. Small ones are shown a little larger: part of the picture
-// that is taken in, and how far the middle is moved to the right and ahead. The turn is from the front towards the left side.
-const TURN=46*PI/180,FAR=8.6,EYE=1.3,WIDE=.315,FRAME=[[1,0,0],[.9,0,0],[.54,.02,.05],[.79,0,.1]]
+// that is taken in, and how far the middle is moved to the right and ahead. The black car is exposed for longer. The turn is from the front towards the left side.
+const TURN=46*PI/180,FAR=8.6,EYE=1.3,WIDE=.315,EXPOSURE=[1.3,1,1,1],FRAME=[[1,0,0],[.9,0,0],[.54,.02,.05],[.79,0,.1]]
 function camera(sel){
  const s=sin(TURN),c=cos(TURN),[k,side,on]=FRAME[sel],right=[c,0,-s],eye=[s*FAR+c*side,EYE*k,c*FAR-s*side+on],wide=WIDE*k
  // --look=x,y,part: only part of the picture, larger, around x and y from -1 to 1. For checking detail.
@@ -62,8 +62,9 @@ function camera(sel){
 }
 // Tiles of the picture as [x, y, how many passes from one look to the next]: each time where the vehicle is, now and then on the road, once in the sky.
 function tiles({P},{eye,right,ahead,lens,shift}){
- const T=+(opt.tile||256),X=Math.ceil(W/T),Y=Math.ceil(H/T),on=new Uint8Array(X*Y),dot=(a,x,y,z)=>a[0]*x+a[1]*y+a[2]*z
- for(let i=0;i<P.length;i+=3){const x=P[i]-eye[0],y=P[i+1]-eye[1],z=P[i+2]-eye[2],far=dot(ahead,x,y,z),u=((dot(right,x,y,z)/far/lens[0]-shift[0])+1)/2*W,v=((y/far/lens[1]-shift[1])+1)/2*H;for(const e of [-3,3])for(const f of [-3,3]){const a=Math.floor((u+e)/T),b=Math.floor((v+f)/T);if(a>=0&&b>=0&&a<X&&b<Y)on[b*X+a]=1}}
+ const T=+(opt.tile||128),X=Math.ceil(W/T),Y=Math.ceil(H/T),on=new Uint8Array(X*Y),dot=(a,x,y,z)=>a[0]*x+a[1]*y+a[2]*z
+ for(let i=0;i<P.length;i+=9){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(let k=i;k<i+9;k+=3){const x=P[k]-eye[0],y=P[k+1]-eye[1],z=P[k+2]-eye[2],far=dot(ahead,x,y,z),u=((dot(right,x,y,z)/far/lens[0]-shift[0])+1)/2*W,v=((y/far/lens[1]-shift[1])+1)/2*H;a=min(a,u);c=max(c,u);b=min(b,v);d=max(d,v)}
+  for(let y=max(0,Math.floor((b-3)/T));y<=min(Y-1,Math.floor((d+3)/T));y++)for(let x=max(0,Math.floor((a-3)/T));x<=min(X-1,Math.floor((c+3)/T));x++)on[y*X+x]=1}
  return [...on].map((o,i)=>{const x=i%X,y=(i-x)/X;return [x,y,o?1:y*T/H*2-1+shift[1]<0?4:1e6]})
 }
 // Panels: middle, half width and half height vectors, light, softness of the edges and fall-off across. They shine to the side where u x v points.
@@ -75,7 +76,7 @@ function lights(sel){
   {at:at(-5.6,-1.2,1.7),u:k(F.map((v,i)=>v+R[i]*-.35),3),v:[0,1.5,0],glow:[3.7,4,4.5],soft:[.5,.8,-.3,0]}, // what the face reflects
   {at:at(2,7.5,3.7),u:k(R,5.2),v:[0,.7,0],glow:[8,4.6,2.7],soft:[.4,.7,0,0]}, // a rim of evening light behind, stronger on the side of the sunset
   {at:at(-1.5,-9,4.4),u:k(R,3.6),v:[0,1.8,0],glow:[5.4,5.2,5.3],soft:[.7,.7,0,0]}, // from beside the camera
-  ...[[[0,1.58,-.35],.42,.85,2.6],[[0,1.36,-.4],.36,.6,2.6],0,[[0,1.56,-.35],.4,.5,3.2]].slice(sel,sel+1).filter(Boolean).map(([p,a,b,l])=>({at:p,u:[a,0,0],v:[0,0,-b],glow:[l,l*.93,l*.84],soft:[.9,.9,0,0],down:true})) // under the roof, faint, so the seats can be made out
+  ...[[[0,1.58,-.35],.42,.85,10],[[0,1.36,-.4],.36,.6,8],0,[[0,1.56,-.35],.4,.5,7]].slice(sel,sel+1).filter(Boolean).map(([p,a,b,l])=>({at:p,u:[a,0,0],v:[0,0,-b],glow:[l,l*.93,l*.84],soft:[.9,.9,0,0],down:true})) // under the roof, so the seats can be made out
  ].map(l=>{const n=[l.u[1]*l.v[2]-l.u[2]*l.v[1],l.u[2]*l.v[0]-l.u[0]*l.v[2],l.u[0]*l.v[1]-l.u[1]*l.v[0]],to=(l.down?[0,0,0]:[0,.8,0]).map((v,i)=>v-l.at[i]);if(n[0]*to[0]+n[1]*to[1]+n[2]*to[2]<0)l.u=l.u.map(v=>-v);return l})
 }
 
@@ -84,7 +85,8 @@ const held=()=>{try{return +fs.readFileSync(opt.turn,'utf8')}catch{return 0}},al
 async function take(){if(opt.turn)for(;;){try{fs.writeFileSync(opt.turn,String(process.pid),{flag:'wx'});return}catch(e){if(e.code!=='EEXIST')throw e;const p=held();if(p&&!alive(p))fs.rmSync(opt.turn,{force:true});else await wait(700+Math.random()*500)}}}
 const page=(await build({entryPoints:[ROOT+'/photo/garage-light.js'],bundle:true,write:false,minify:true})).outputFiles[0].text
 async function expose(job,shape){
- await take();const parts=[],profile=fs.mkdtempSync(path.join(os.tmpdir(),'garage-chrome-'));let chrome
+ // The same browser folder each time, so that the prepared shader is found again.
+ await take();const parts=[],profile=path.resolve(KEEP,'chrome');let chrome
  try{return await new Promise((ok,no)=>{
   const server=http.createServer((q,s)=>{const u=q.url.slice(1);if(q.method==='POST'){const a=[];q.on('data',c=>a.push(c)).on('end',()=>{s.end();const b=Buffer.concat(a);if(u==='done'){server.close();const r=JSON.parse(b);r.error?no(Error(r.error)):ok({...r,parts})}else parts[+u.slice(4)]=new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length))});return}
    if(u==='')s.setHeader('content-type','text/html').end('<!doctype html><script src="page.js"></script>');else if(u==='page.js')s.setHeader('content-type','text/javascript').end(page);else if(u==='job.json')s.end(JSON.stringify(job));else if(u==='shape.bin')s.end(shape);else if(u==='colombo.jpg')s.end(fs.readFileSync(DOCS+u));else s.writeHead(404).end()})
@@ -92,20 +94,22 @@ async function expose(job,shape){
   setTimeout(()=>no(Error('no picture in time')),(job.time+60)*1000).unref()
  })}finally{ // Asked to close, so none of its processes stay behind.
   chrome?.removeAllListeners('exit');try{const [port,at]=fs.readFileSync(profile+'/DevToolsActivePort','utf8').split('\n'),ws=new WebSocket(`ws://127.0.0.1:${port}${at}`);await new Promise((r,n)=>{ws.onopen=r;ws.onerror=n});ws.send('{"id":1,"method":"Browser.close"}');await Promise.race([new Promise(r=>chrome.once('exit',r)),wait(4000)])}catch{}
-  if(chrome?.exitCode===null)chrome.kill();free();for(let i=0;i<5;i++){try{fs.rmSync(profile,{recursive:true,force:true});break}catch{await wait(400)}}
+  if(chrome?.exitCode===null)chrome.kill();free();await wait(300);fs.rmSync(profile+'/DevToolsActivePort',{force:true})
  }
 }
 
 // ---------------------------------------------------------------- all of it
-for(const key of wanted.length?wanted:KEYS){
+const developing=[];for(const key of wanted.length?wanted:KEYS){
  const sel=KEYS.indexOf(key),t0=performance.now(),all=gather(sel),view=camera(sel),where=tiles(all,view),shape=pack(all),counts=shape.map(a=>a.length/4),bin=Buffer.concat(shape.map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength))),file=`${KEEP}/${key}.`
  console.log(key,counts[1]/3,'triangles,',Math.round(performance.now()-t0)+' ms to prepare')
  // With --more, what earlier runs gathered of the same shape and size counts too.
  let sums,done={W,H,passes:0,slices:0};if(opt.more&&fs.existsSync(file+'json')){done=JSON.parse(fs.readFileSync(file+'json'));if(done.W!==W)throw Error('--more needs the same --size');sums=[0,1,2,3,4,5].map(k=>new Float32Array(new Uint8Array(fs.readFileSync(file+k)).buffer))}
  for(let i=0;i<+(opt.slices||1);i++){
-  const r=await expose({W,H,counts,lamps:lights(sel),view,tiles:where,plates:[plates[sel],plates[sel]],passes:+(opt.passes||1e4),time:+(opt.time||40),seed:++done.slices,tile:+(opt.tile||256),sky:+(opt.sky||1)},bin);done.passes+=r.passes
+  const r=await expose({W,H,counts,lamps:lights(sel),view,tiles:where,plates:[plates[sel],plates[sel]],passes:+(opt.passes||1e4),time:+(opt.time||40),seed:++done.slices,tile:+(opt.tile||128),sky:+(opt.sky||1)},bin);done.passes+=r.passes
   console.log(' slice',done.slices+',',r.passes,'passes in',r.seconds.toFixed(1)+' s, slowest tile',Math.round(r.slow)+' ms',r.wrong||'',i?'':r.gpu);if(!sums)sums=r.parts;else r.parts.forEach((p,k)=>{const s=sums[k];for(let j=0;j<s.length;j++)s[j]+=p[j]})
  }
- sums.forEach((s,k)=>fs.writeFileSync(file+k,Buffer.from(s.buffer)));fs.writeFileSync(file+'json',JSON.stringify(done))
- const py=spawnSync('python',[ROOT+'/photo/garage-develop.py',KEEP,key,opt.out||DOCS],{stdio:'inherit'});if(py.status)process.exit(1)
+ sums.forEach((s,k)=>fs.writeFileSync(file+k,Buffer.from(s.buffer)));fs.writeFileSync(file+'json',JSON.stringify({...done,exposure:EXPOSURE[sel]}))
+ developing.push(new Promise(r=>spawn('python',[ROOT+'/photo/garage-develop.py',KEEP,key,opt.out||DOCS],{stdio:'inherit'}).on('exit',r)))
 }
+if((await Promise.all(developing)).some(c=>c))process.exitCode=1
+fs.rmSync(path.resolve(KEEP,'chrome'),{recursive:true,force:true})

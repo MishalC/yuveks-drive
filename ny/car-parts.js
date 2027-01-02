@@ -227,6 +227,7 @@ function addMiddle(b, s, f, level) {
   // Wipers, on the windshield's foot
   const on = (x, t) => {
     const y = lerp(f.edge(c.cowl), f.roofY(c.roofFront), t);
+    while (f(abs(x), y, c.roofFront - 0.3) > -0.03) x *= 0.97; // (on a narrow car the blade would start outside it, and run back through a door)
     let a = c.roofFront - 0.3, e = c.cowl + 0.4;
     for (let i = 0; i < 22; i++) { const m = (a + e) / 2; if (f(abs(x), y, m) < 0) a = m; else e = m; }
     return [x, y + 0.008, a + 0.012];

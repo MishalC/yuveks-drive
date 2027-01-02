@@ -77,6 +77,8 @@ function car(kind){
  const {body:b,glass:g,f}=finer(mine,0,()=>modelCar(mine,0,{driver:false}),STILL)
  // Sun visors: folded up, they would stand through a roof this low.
  const LINING=stuff(0x5d5a55,.95),vz=c.roofFront-.02,vy=f.roofY(vz)-.06;drop(b,(m,x,y,z)=>same(m,LINING)&&abs(abs(x)-.37)<.201&&abs(z-vz)<.078&&abs(y-vy)<.0205)
+ // What is behind the panels stays behind them: a corner of the bulkhead would show through the wing.
+ for(let i=0;i<b.position.length/3;i++)if(b.tint[i*4+3]===0&&[[.00498,1],[.01675,.7]].some(([r,rough])=>abs(b.tint[i*4]-r)<.0006&&abs(b.finish[i*4]-rough)<.01)){const [y,z]=[b.position[i*3+1],b.position[i*3+2]];for(let n=0;n<30&&y>.5&&f(abs(b.position[i*3]),y,z)>-.02&&f(0,y,z)<-.02;n++)b.position[i*3]*=.985}
  const on=(x,y,out=0)=>{let a=s.zFront-.9,e=s.zFront+.2;for(let i=0;i<26;i++){const z=(a+e)/2;if(f(abs(x),y,z)<0)a=z;else e=z}return [x,y,a+out]}
  // Slats across the mouth, bowed with the face, and a plain round badge like the one on the tail.
  const slats=(y0,y1,wide,n,thick,back,m,edge)=>{for(let i=0;i<n;i++){const y=lerp(y0,y1,(i+.5)/n),W=wide(y);b.tube(Array.from({length:33},(_,k)=>on(lerp(-W,W,k/32),y,-back)),[.006,thick],12,m,{up:[0,1,0]});if(edge)b.tube(Array.from({length:33},(_,k)=>on(lerp(-W,W,k/32),y+thick*.55,-back+.0055)),.0016,8,edge)}}
@@ -105,6 +107,7 @@ function car(kind){
 // A deep lamp: a mirror bowl cut into facets, a bulb, and clear glass over it that goes on `g`.
 function lamp(b,g,at,r,deep,dome){
  const N=240;b.grid(Array.from({length:14},(_,i)=>{const t=i/13;return Array.from({length:N},(_,k)=>{const a=k/N*PI*2,q=(r*Math.sqrt(t)+.0004)*(1-.035*abs(sin(a*9))*t);return [at[0]+cos(a)*q,at[1]+sin(a)*q,at[2]-deep*(1-t)]})}),CUP,{closeU:true})
+ b.lathe([[r*.95,-.0015],[r*1.06,.001]],96,CHROME,{at,axis:'z'}) // the rim, over the bowl's uneven edge
  b.lathe([[0,-deep*.25],[r*.1,-deep*.3],[r*.13,-deep*.5],[r*.13,-deep*.98]],24,BULB,{at,axis:'z'});b.lathe([[r*.22,-deep*.2],[r*.2,-deep*.12],[0,-deep*.1]],32,CHROME,{at,axis:'z'})
  g.lathe(Array.from({length:10},(_,i)=>{const t=i/9;return [r*1.03*sin(t*PI/2),dome*cos(t*PI/2)]}),96,CLEAR,{at,axis:'z'})
 }
@@ -123,7 +126,9 @@ function tuk(){
  for(const e of [1,-1]){const at=where(b,(m,x)=>headlamp(m)&&x*e>0);at[2]-=.008;lamp(b,g,at,.074,.05,.02)}
  drop(b,headlamp)
  // The hood is closed where its side meets the roof, and hemmed along the front.
- pair(e=>{for(const [m,o,flip] of [[stuff(0x16171a,.78),0,e<0],[stuff(0x3c3d40,.7),.012,e>0]])b.grid(Array.from({length:9},(_,j)=>{const z=lerp(-.46,-1.23,j/8),top=1.655-.2*pow(j/8,5);return [0,.25,.5,.75,1].map(t=>[e*(lerp(.6,.648,Math.sqrt(t))-o),lerp(top,top-.16,t)-o,z])}),m,{flip})})
+ pair(e=>{for(const [m,o,flip] of [[stuff(0x16171a,.78),0,e<0],[stuff(0x1f2023,.75),.012,e>0]])b.grid(Array.from({length:9},(_,j)=>{const z=lerp(-.46,-1.23,j/8),top=1.655-.27*pow(j/8,4);return [0,.25,.5,.75,1].map(t=>[e*(lerp(.6,.648,Math.sqrt(t))-o),lerp(top,top-.16,t)-o,z])}),m,{flip})})
+ // The posts end under the hood.
+ const {position:P0,finish:F0,tint:T0}=b;for(let i=0;i<P0.length/3;i++)if(P0[i*3+1]>1.6&&abs(F0[i*4]-.07)<.01&&T0[i*4]<.003&&abs(P0[i*3])>.5)P0[i*3+1]-=P0[i*3+2]<0?.04:.014
  // Wiper.
  const P=(x,y,o)=>{const t=(y-.97)/.66;return [x,y,lerp(.905,.64,t)-.03*pow(x/.52,2)+.02+o]};b.tube([P(.16,.985,.02),P(.02,1.12,.026),P(-.08,1.215,.02)],.005,12,PLASTIC);b.tube([P(.1,1.06,.006),P(-.08,1.215,.006),P(-.25,1.365,.006)],[.003,.009],8,RUBBER);b.lathe([[0,.03],[.016,.028],[.018,0]],32,PLASTIC,{at:P(.16,.98,-.008),axis:'z'})
  const w=steelie(.205,{rim:.115,width:.1});return [{data:pack([[b],[w,{y:.205,z:.98,wheel:1}],[w,{turned:true,y:.205,z:.98,wheel:1}],[w,{x:.56,y:.205,z:-.98,wheel:-1}],[w,{turned:true,x:-.56,y:.205,z:-.98,wheel:-1}]])},{data:pack([[g]]),glass:true}]
@@ -145,6 +150,8 @@ function bike(){
  b.tube(smooth([[-.2,1.05,.385],[-.13,1.04,.5],[-.09,.93,.545],[-.108,.7,.56],[-.112,.5,.59],[-.08,.41,.59]],8),.0042,12,RUBBER)
  b.tube(smooth([[.2,1.05,.385],[.12,1.045,.51],[.03,.96,.56],[-.05,.86,.5],[-.09,.76,.34]],8),.0038,12,RUBBER);b.tube(smooth([[-.18,1.055,.38],[-.07,1.05,.5],[.04,.95,.55],[.08,.84,.45]],8),.0038,12,RUBBER)
  b.box([-.2,1.06,.39],[.024,.014,.018],PLASTIC,.006,4);b.box([.2,1.06,.39],[.024,.014,.018],PLASTIC,.006,4);b.lathe([[.016,-.014],[.0175,0],[.0175,.03],[0,.032]],32,PLASTIC,{at:[.2,1.085,.4],axis:'y'})
+ // What the rear springs hang from.
+ pair(e=>{b.box([e*.112,.768,-.418],[.017,.021,.021],PLASTIC,.008,5);b.tube([[e*.05,.79,-.41],[e*.134,.768,-.418]],.011,12,CHROME)})
  // Chain on its two wheels under a guard, and the covers on the engine with their bolts.
  pair(e=>b.tube([[-.0475,.385+e*.034,-.12],[-.0475,.3+.0795*e+(e>0?.004:0),-.66]],[.0035,.0055],8,GUN));b.tube(smooth([[-.066,.43,-.2],[-.066,.44,-.45],[-.066,.41,-.62],[-.066,.37,-.72]],8),[.003,.016],16,BLACK)
  b.lathe([[.0,-.137],[.05,-.136],[.062,-.131],[.07,-.118],[.072,-.1]],96,CAST,{at:[0,.4,.02],flip:true});b.lathe([[.0,-.142],[.022,-.141],[.026,-.135]],64,CHROME,{at:[0,.4,.02],flip:true});for(let i=0;i<7;i++){const a=i/7*PI*2;b.lathe([[0,-.1375],[.0045,-.137],[.005,-.128]],16,CHROME,{at:[0,.4+sin(a)*.057,.02+cos(a)*.057],flip:true})}

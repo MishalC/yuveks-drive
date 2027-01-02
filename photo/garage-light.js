@@ -93,7 +93,7 @@ void main(){
  vec2 j=vec2(rnd(),rnd());j=mix(sqrt(2.*j)-1.,1.-sqrt(2.-2.*j),step(.5,j))*.82;
  vec2 s=(gl_FragCoord.xy+j)/size*2.-1.;vec3 o=eye,d=normalize(ahead+right*((s.x+shift.x)*lens.x)+up*((s.y+shift.y)*lens.y));
  vec3 power=vec3(1.),sum=vec3(0.);bool counted=false,straight=true,wet=false;float solid=0.,alpha=0.,share=1.;outBody=outGround=outWet=vec4(0.);
- for(int step_=0;step_<12;step_++){
+ for(int step_=0;step_<10;step_++){
   Hit h;bool met=nearest(o,d,1e3,h);float ground=d.y<0.?-o.y/d.y:1e9;
   bool floor_=ground>0.&&ground<h.t&&ground<60.;if(floor_){met=true;h.t=ground;}
   if(!straight&&!counted)sum+=power*panels(o,d,met?h.t:1e3);
@@ -154,7 +154,7 @@ void main(){
    d=bounce(N);if(dot(d,G)<=0.)break;counted=true;
   }
   o=p+G*2e-4;
-  float big=max(power.r,max(power.g,power.b));if(big<.003)break;if(step_>3){float live=min(.95,big);if(rnd()>live)break;power/=live;}
+  float big=max(power.r,max(power.g,power.b));if(big<.003)break;if(step_>2){float live=min(.95,big*1.5);if(rnd()>live)break;power/=live;}
  }
  sum=min(sum,vec3(24.));if(any(isnan(sum)))sum=vec3(0.);
  if(wet)outWet=vec4(sum,0.);else outBody=vec4(sum,solid);outWet.w=1.; // how often this point was looked at
@@ -176,14 +176,15 @@ async function main(){
  // Two sums, filled in turn: what differs between them is noise, and can be taken out later.
  const two=[0,1].map(()=>new T.WebGLRenderTarget(W,H,{count:3,type:T.FloatType,format:T.RGBAFormat,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})),quad=new FullScreenQuad(m)
  r.autoClear=false;r.setClearColor(0,0);for(const t of two){t.scissorTest=false;r.setRenderTarget(t);r.clear();t.scissorTest=true}
- // Small tiles, each waited for, so the screen of whoever uses this machine keeps moving.
- const done=()=>new Promise(go=>{const s=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();const look=()=>{const k=gl.clientWaitSync(s,0,0);k===gl.TIMEOUT_EXPIRED?setTimeout(look,1):(gl.deleteSync(s),go())};look()})
- const begun=performance.now();let n=0,slow=0
+ // Small tiles, never more than three asked for at once, so the screen of whoever uses this machine keeps moving.
+ const line=new MessageChannel(),next=()=>new Promise(go=>{line.port1.onmessage=go;line.port2.postMessage(0)}),asked=[],room=async most=>{while(asked.length>most){const k=gl.clientWaitSync(asked[0],0,0);if(k===gl.TIMEOUT_EXPIRED)await next();else gl.deleteSync(asked.shift())}}
+ let n=0,slow=0;const begun=performance.now()
  while(n<job.passes&&performance.now()-begun<job.time*1000){
   m.uniforms.pass_.value=n;const t=two[n%2],turn=n>>1
-  for(const [x,y,every] of job.tiles)if(turn%every===0){const a=performance.now();t.scissor.set(x*job.tile,y*job.tile,job.tile,job.tile);r.setRenderTarget(t);quad.render(r);await done();slow=Math.max(slow,performance.now()-a)}
+  for(const [x,y,every] of job.tiles)if(turn%every===0){const a=performance.now();t.scissor.set(x*job.tile,y*job.tile,job.tile,job.tile);r.setRenderTarget(t);quad.render(r);asked.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0));gl.flush();await room(2);slow=Math.max(slow,performance.now()-a)}
   n++
  }
+ await room(0)
  const wrong=gl.getError(),part=new Float32Array(W*H*4);for(const h of [0,1]){r.setRenderTarget(two[h]);for(let i=0;i<3;i++){gl.readBuffer(gl.COLOR_ATTACHMENT0+i);gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,part);await post('part'+(h*3+i),part)}}
  await post('done',JSON.stringify({passes:n,seconds:(performance.now()-begun)/1000,slow,wrong,gpu:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL||gl.RENDERER)}))
 }

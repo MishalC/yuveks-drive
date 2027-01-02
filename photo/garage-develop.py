@@ -28,7 +28,7 @@ body,ground,wet=np.concatenate([m[...,:3],alpha[...,:1]],-1),np.stack([alpha[...
 solid=np.clip(body[...,3],1e-5,1);light=body[...,:3]/solid[...,None]
 def film(c):
     # A film-like curve: near straight in the middle, soft shoulder for the lamps and highlights.
-    c=np.maximum(c,0)
+    c=np.maximum(c,0)*i.get('exposure',1)
     lum=(c*[.2126,.7152,.0722]).sum(-1,keepdims=True)
     f=lambda x:x*(2.51*x+.03)/(x*(2.43*x+.59)+.14)
     a=f(c*.62);b=c*(f(lum*.62)/np.maximum(lum,1e-6));m=np.clip(a*.65+np.minimum(b,1)*.35,0,1)
@@ -46,8 +46,10 @@ im=Image.fromarray((np.clip(np.dstack([straight,alpha]),0,1)*255+.5).astype(np.u
 im.save(f'{keep}/{key}.png');print(' ',key,im.size,'filled',im.getbbox())
 if out!='none':
     # The large picture, and a small one for the button: closer in, without the empty road around it.
-    def small(im,w):return Image.fromarray(np.asarray(im)).convert('RGBa').resize((w,round(w*im.height/im.width)),Image.LANCZOS).convert('RGBA')
+    def small(a,w):return Image.fromarray(a).convert('RGBa').resize((w,round(w*a.shape[0]/a.shape[1])),Image.LANCZOS).convert('RGBA')
     im.save(f'{out}/{key}Front.webp',quality=86,alpha_quality=88,method=6)
     a=np.asarray(im)[...,3]*(solid>.5);ys,xs=np.where(a>128);w=xs.max()-xs.min();h=ys.max()-ys.min();half=max(w/2*1.03,h/2*1.03*1.6);cx,bottom=(xs.max()+xs.min())/2,ys.max()+h*.05
-    button=Image.new('RGBA',(round(half*2),round(half*2/1.6)));button.paste(im,(round(half-cx),round(button.height-bottom)));small(button,440).save(f'{out}/{key}Small.webp',quality=84,alpha_quality=86,method=6)
+    size=(round(half*2),round(half*2/1.6));at=(round(half-cx),round(size[1]-bottom));button=Image.new('RGBA',size);button.paste(im,at);car=Image.new('L',size);car.paste(Image.fromarray((np.clip(solid,0,1)*255).astype(np.uint8)),at)
+    u=np.linspace(-1,1,size[0])[None];v=np.linspace(0,1,size[1])[:,None];edge=np.clip((1-np.abs(u))/.25,0,1)*np.clip((1-v)/.12,0,1);b=np.array(button);k=np.asarray(car)/255;b[...,3]=b[...,3]*(k+(1-k)*edge)
+    small(b,440).save(f'{out}/{key}Small.webp',quality=84,alpha_quality=86,method=6)
     import os;print('  ',*(f'{f} {os.path.getsize(f"{out}/{f}")//1024} KB' for f in (key+'Front.webp',key+'Small.webp')))
