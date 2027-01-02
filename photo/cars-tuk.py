@@ -1,6 +1,6 @@
 # The three-wheeler: 2.6 m long, 1.3 m wide, a painted steel tub and nose with a black canvas hood. Run through cars-blender.py.
 WR=.205;WZ=.98;WX=.56
-stuff('canvas','17181a',.68,code='cloth');stuff('hem','0b0b0c',.5);stuff('amberlens','7a3204',.05,code='lens',alpha=.5);stuff('steelrim','8f9396',.34,.85);stuff('mat','1a1a1b',.8,code='grain');stuff('grey','3c3e41',.5,.6);stuff('vinyl','3b1412',.45,code='cloth')
+stuff('canvas','17181a',.68,code='cloth');stuff('hem','0b0b0c',.5);stuff('mat','1a1a1b',.8,code='grain');stuff('grey','3c3e41',.5,.6);stuff('vinyl','3b1412',.45,code='cloth')
 M=Model()
 def quads(rows,mirror=True,cap=None,crease={}):
  # A cage from rows of points, the first column on the middle line, mirrored to the other side.

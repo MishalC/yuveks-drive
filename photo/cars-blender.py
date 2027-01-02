@@ -16,8 +16,9 @@ stuff('skid','55585b',.46,.55,code='grain');stuff('tyre','212121',.88,code='tyre
 stuff('tail','7a0407',.16,code='tail');stuff('brake','700406',.2,code='brake');stuff('redback','3a0204',.3,code='prism');stuff('reverse','b9bdc0',.2,code='reverse');stuff('amber','a04a10',.2,code='turn');stuff('bowl','b9bcc0',.16,1);stuff('head','dfe6ec',.12,code='head');stuff('run','e8edf1',.2,code='run');stuff('reflect','5e0406',.12,code='glint')
 stuff('plateR','ffffff',.42,code='plateR');stuff('plateF','ffffff',.42,code='plateF')
 stuff('cabin','18181a',.8);stuff('roofcloth','6b6760',.9,code='cloth');stuff('seat','202124',.75,code='cloth');stuff('dash','111214',.6);stuff('skin','6e4730',.52);stuff('trousers','2a2d35',.85,code='cloth');stuff('shoe','17130f',.5);stuff('scarf','1a1b1d',.85,code='cloth');stuff('visor','0a0d10',.05);stuff('shirt','8b97a3',.88,code='cloth');stuff('hair','0c0a09',.8);stuff('mirror','9aa4ae',.04,1)
+stuff('steelrim','8f9396',.34,.85);stuff('cover','a3a7aa',.36,.55)
 # glass: colour it gives off, and how much it hides
-stuff('clear','04070a',.03,alpha=.42);stuff('dark','030405',.03,alpha=.8);stuff('redlens','5a0206',.04,code='lens',alpha=.42);stuff('whitelens','11161a',.04,code='lens',alpha=.14)
+stuff('clear','04070a',.03,alpha=.42);stuff('dark','030405',.03,alpha=.8);stuff('redlens','5a0206',.04,code='lens',alpha=.42);stuff('amberlens','7a3204',.05,code='lens',alpha=.5);stuff('whitelens','11161a',.04,code='lens',alpha=.14)
 t0=time.time();say=lambda *a:print(round(time.time()-t0,1),*a)
 exec(open(os.path.join(HERE,'cars-parts.py'),encoding='utf8').read())
 exec(open(os.path.join(HERE,'cars-'+WHAT+'.py'),encoding='utf8').read())

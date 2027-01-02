@@ -4,7 +4,7 @@
 import * as T from 'three'
 import {sunDirection,SUN as LIGHT} from './look.js'
 
-const FILES=['suv',,,'tuk'],PLATES=['CBL-4271','CAH-0924','BFK-3196','ABJ-0427']
+const FILES=['suv','hatch',,'tuk'],PLATES=['CBL-4271','CAH-0924','BFK-3196','ABJ-0427']
 
 // Same plate as the traffic's, drawn larger because the camera is always close to it. White in front, yellow behind.
 function plates(text){

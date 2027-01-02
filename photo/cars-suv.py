@@ -296,7 +296,7 @@ for e in (1,-1):
 # ------------------------------------------------------------ inside
 for P,h in (((0,.52,-.3),(.84,.02,1.9)),):M.box(P,h,'cabin',.005,1)
 for e in (1,-1):
- for w in (WZ,-WZ):M.box((e*.72,.62,w),(.15,.24,.47),'cabin',0,0)
+ M.box((e*.72,.62,-WZ),(.15,.24,.47),'cabin',0,0)
 M.grid([[np.array([x,y,z]) for x in (-.68,0,.68)] for y,z in ((.9,-2.14),(1.19,-2.12))],'cabin',flip=False)
 for low,high,mat in ((1.16,9,'roofcloth'),(.5,1.16,'cabin')):
  ins=S3.part('solid');h_=S3.P[ins].mean(1)[:,1];ins=ins[(h_>low)&(h_<=high)];V=np.unique(ins);r_=np.zeros(len(S3.P),int);r_[V]=np.arange(len(V));P,q=S.near(S3.P[V]);M.add(P-q*(.035 if low>1 else .075),-q,r_[ins][:,::-1],mat)
