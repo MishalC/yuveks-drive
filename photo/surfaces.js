@@ -21,7 +21,7 @@ export async function createSurfaces(r){
  const [map,stones,zone,soil,wear,water,render,renderN,grassN,grassC,...pairs]=await Promise.all([fetch('photo/land.json').then(r=>r.json()),fetch('photo/boulders.bin').then(r=>r.arrayBuffer()),load('photo/land.webp'),load('photo/soil.jpg'),load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/plaster.webp'),load('photo/plaster-n.jpg'),load('photo/grass-n.jpg'),load('grass_path_2.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),flat.has(n)?null:load('photo/'+n+'-n.jpg')])])
  const maps=Object.fromEntries(names.map((n,i)=>[n,[pairs[i*2],pairs[i*2+1]]]))
  maps.grass=[grassC,grassN];maps.plaster=[render,renderN]
- for(const [n,k] of [['boulders',2],['track',2],['cooler',2],['gravel',4],['plaster',4],['stained',4]])for(const t of maps[n])if(t)t.anisotropy=Math.min(k,sharp); // enough for how they are seen, and much cheaper
+ for(const [n,k] of [['boulders',2],['track',2],['cooler',2],['gravel',4],['plaster',4],['stained',4]])for(const t of maps[n])if(t){t.anisotropy=Math.min(k,sharp);r.initTexture(t)} // sharp enough for how they are seen. Sent to the chip now, not when a track first comes into view
 maps.water=[null,water];maps.land=[soil,grassN]
  zone.wrapS=zone.wrapT=T.ClampToEdgeWrapping;zone.flipY=false;zone.generateMipmaps=false;zone.minFilter=T.LinearFilter;zone.anisotropy=1;zone.needsUpdate=true
  const spot={value:null},goods={value:null} // goods: the picture of shop stock, drawn in facade.js
