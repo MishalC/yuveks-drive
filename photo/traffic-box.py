@@ -78,7 +78,8 @@ def across(y0,y1,out,mat,w,end='nose',bulge=.03,n=6):
 def lamp(x,y,r,end='nose',mat='head'):
  # A round lamp: a bright rim, a bowl, and glass over it.
  P,N=(ahead if end=='nose' else back)(x,y);d=1 if end=='nose' else -1;c=P+np.array([0,0,d*.012])
- if near:M.lathe([(r+.014,-.03),(r+.014,.010),(r+.002,.016),(r,.004)],c,'z','chrome',14,flip=d>0);M.lathe([(r,.002),(r*.6,.012),(.001,.016)],c,'z',mat,12,flip=d>0)
+ turn=lambda prof,n:[[c+[math.cos(a)*q,math.sin(a)*q,d*l] for a in np.arange(n)/n*2*pi] for q,l in prof]
+ if near:face(turn([(r+.014,-.03),(r+.014,.010),(r+.002,.016),(r,.004)],14),'chrome',('to',(0,0,d)),closeU=True);face(turn([(r,.002),(r*.6,.012),(.001,.016)],12),mat,('to',(0,0,d)),closeU=True)
  else:M.box(c,(r,r,.012),mat,0,0)
 def block(hip,cloth,tall=.50,lean=-.04,skinny=1): # the upper half of someone seated, seen through a window
  h=np.asarray(hip,float);n=h+[0,tall,lean];M.tube([h,(h+n)/2+[0,.02,0],n],[(.17*skinny,.12),(.19*skinny,.13),(.15*skinny,.09)],cloth,6);M.tube([n+[0,0,.01],n+[0,.10,.02],n+[0,.20,.02],n+[0,.27,.01]],[.05,.078,.085,.05],'skin',6);M.tube([n+[0,.13,-.018],n+[0,.21,-.014],n+[0,.285,.0]],[.078,.090,.05],'hair',6)
