@@ -1227,7 +1227,7 @@ function loop(now){
  // Traffic waits behind the camera. Anything that still ends up between it and the player starts again elsewhere.
  // A camera the player has turned only leaves them out of this picture, so nothing vanishes for good as it swings round.
  const hidden=[]
- for(let c of traffic)if(c.m.visible&&between(c.m,isBus(c.slot),shot.distance,.3,camYaw)){c.m.visible=false;if(away)hidden.push(c.m);else c.t=null}
+ for(let c of traffic)if(c.m.visible&&between(c.m,isBus(c.slot),shot.distance,.3,camYaw)){c.m.visible=false;if(photo||away)hidden.push(c.m);else c.t=null} // in the photo look it is out of the way for this picture only, never gone
  for(let m of parkedModels)if(m.visible&&between(m,false,shot.distance,.3,camYaw))m.visible=false
  cam.lookAt(shot.tx,shot.ty,shot.tz)
  cam.rotateZ(suspension.bank*(view===2?.22:.05)*cos(orbit.yaw))
