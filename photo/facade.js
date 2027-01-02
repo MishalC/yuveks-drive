@@ -8,6 +8,9 @@ import {sunDirection} from './look.js'
 export const dice=(i,j,s)=>{let n=(Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(s,2246822519))|0;n=Math.imul(n^(n>>>13),1274126177);return (n^(n>>>16))>>>0}
 export const SIGN_COLS=4,SIGN_ROWS=12
 
+// What each sign board sells, in the order of SIGNS: 0 groceries, 1 clothes, 2 plastic and hardware, 3 bags, shoes and cartons, 4 shut, 5 behind glass.
+export const STOCK='1520'+'0353'+'3031'+'3523'+'2000'+'5331'+'3223'+'5550'+'0020'+'1030'+'4325'+'5310'
+const stockBits=Array.from({length:6},(_,i)=>[...STOCK.slice(i*8,i*8+8)].reduce((v,c,k)=>v+(+c)*16**k,0)+'u').join()
 const common=`
 uniform sampler2D pCol,pNor,pWear,pSign,pGoods,pStain;
 vec3 gN,glow;float rough,metal,lit,open_,mirror;
@@ -21,6 +24,7 @@ vec4 goods(float tile,vec2 q,vec2 gx,vec2 gy){const vec2 k=vec2(.5,.25);q=clamp(
 
 const wallHead=`
 varying vec4 vSpan,vGrid,vOpen,vLook,vTint,vTrim;varying vec3 vN,vP,vE,vAir;uniform vec3 toSun;
+const uint stock_[6]=uint[6](${stockBits});
 uniform sampler2D pClay,pClayN,pTin,pTinN,pRoll,pRollN;
 #define EDGE(v) clamp((v)/px.x+.5,0.,1.)
 #define EDGY(v) clamp((v)/px.y+.5,0.,1.)
@@ -40,9 +44,9 @@ vec3 room(vec2 q,vec2 s,vec3 d,float h,float px){
 // The inside of a shop: two layers of stock near the street, then shelves in the dark. Returns the lit stock in front with its cover,
 // and adds what shines out of the dark to glow.
 vec4 shop(vec2 g,vec2 s,vec3 d,vec4 h,float z1,vec2 gx,vec2 gy,float away){
- float set=floor(h.x*3.999),flip=step(.5,h.w);vec2 a=(g+d.xy*(z1/d.z))/s,b=(g+d.xy*((z1+1.15)/d.z))/s;vec4 f=vec4(0.),f2=f;vec2 k=gx/s,l=gy/s;
+ float set=floor(h.x*4.),flip=step(.5,h.w);vec2 a=(g+d.xy*(z1/d.z))/s,b=(g+d.xy*((z1+1.15)/d.z))/s;vec4 f=vec4(0.),f2=f;vec2 k=gx/s,l=gy/s;
  if(a.x>0.&&a.x<1.&&a.y>0.&&a.y<1.)f=goods(set,vec2(mix(a.x,1.-a.x,flip),a.y),k,l);
- if(f.a<.98&&b.x>.04&&b.x<.96&&b.y>0.&&b.y<1.){f2=goods(mod(set+1.+floor(h.z*3.),4.),vec2(mix(1.-b.x,b.x,flip),b.y),k*1.2,l*1.2);f2.rgb*=.3*(.5+.5*b.y)*smoothstep(1.05,.75,b.y);}
+ if(f.a<.98&&b.x>.04&&b.x<.96&&b.y>0.&&b.y<1.){f2=goods(mod(set+1.+floor(h.z*3.),4.),vec2(mix(1.-b.x,b.x,flip),b.y),k*1.2,l*1.2);f2.rgb*=.2*(.45+.55*b.y)*smoothstep(1.05,.75,b.y);}
  vec3 P=vec3(g,0.),lo=vec3(-.12,-.12,0.),hi=vec3(s.x+.12,s.y+.3,3.2+h.z*2.8),W=(mix(lo,hi,step(0.,d))-P)/d;float t=min(W.x,min(W.y,W.z));vec3 A=P+d*t;
  float deep=A.z/hi.z,light=.17*exp(-deep*3.4)+.012+.02*h.y*smoothstep(.2,.8,deep);vec3 back;
  if(t==W.y)back=d.y<0.?vec3(.15,.12,.09)*light:mix(vec3(.2)*light*.6,vec3(.75,.78,.7),step(.94,fract(A.z*.37+h.z))*step(.35,fract(A.x*.5+h.x))*step(.45,h.z));
@@ -56,8 +60,8 @@ vec3 patchwork(float h){return h<.18?vec3(.66,.43,.1):h<.32?vec3(.06,.13,.33):h<
 const wallBody=`
  float kind=floor(vGrid.z+.5),seed=floor(vLook.x+.5),age=vLook.z/255.,away=length(vE);int marks=int(vLook.y+.5);
  vec3 N=normalize(vN),e=vE/away,U=abs(N.y)>.98?vec3(1.,0.,0.):normalize(vec3(N.z,0.,-N.x)),V=cross(N,U);
- bool wall=kind<15.5;vec2 at=wall?vec2(vSpan.x,vP.y):vSpan.xy,gx=dFdx(at),gy=dFdy(at),px=abs(gx)+abs(gy)+1e-4,mm=at+seed*vec2(3.71,1.93);
- vec3 tc=texture2D(pCol,mm/2.7).rgb,mould=texture2D(pStain,mm.yx*vec2(1.,-1.)/3.3).rgb*vec3(4.02,4.39,5.32);vec4 pk=texture2D(pNor,mm/2.7);float blot=texture2D(pWear,mm*.043+.3).g,run=texture2D(pWear,vec2(mm.x*.23,mm.y*.031)).b,fine=texture2D(pWear,mm*.21).g;
+ bool wall=kind<15.5;vec2 at=wall||abs(kind-21.5)<.6?vec2(vSpan.x,vP.y):vSpan.xy,gx=dFdx(at),gy=dFdy(at),px=abs(gx)+abs(gy)+1e-4,mm=at+seed*vec2(3.71,1.93);
+ vec3 tc=texture2D(pCol,mm/2.7).rgb,mould=texture2D(pStain,mm.yx*vec2(1.,-1.)/3.3).rgb*vec3(4.02,4.39,5.32);vec4 pk=texture2D(pNor,mm/2.7);float blot=texture2D(pWear,mm*.043+.3).g,run=texture2D(pWear,vec2(mm.x*.23,mm.y*(wall?.031:.09))).b,fine=texture2D(pWear,mm*.21).g;
  vec3 grain=pow(tc*vec3(2.4,2.67,2.79),vec3(1.35)),c=vTint.rgb,S=vec3(dot(toSun,U),dot(toSun,V),dot(toSun,N));vec2 tilt=(pk.xy*2.-1.)*.75;
  rough=.94;metal=0.;mirror=1.;lit=1.;open_=1.;glow=vec3(0.);vec3 bn=N;
  if(wall){
@@ -67,9 +71,9 @@ const wallBody=`
   bool low=j<.5&&ground>.5;
   if(low&&ground!=3.)k=max(1.,floor(L/(ground==6.?3.6:4.6)+.5));
   float w=L/k,i=clamp(floor(u/w),0.,k-1.);vec2 p=vec2(u-(i+.5)*w,y-y0);vec4 h=dice(i,j,seed),h2=h.wzyx;
-  float tile=0.,band=0.;
+  float tile=0.,band=0.,sells=0.;
   if(low){
-   if(ground==1.){type=h.y<.34?10.:h.y<.6?8.:12.;a=w*.5-.19;d=.12;D=2.85;r=type==10.?.16:type==8.?.3:.02;band=1.;tile=floor(h.x*255.+.5);}
+   if(ground==1.){type=h.y<.34?10.:h.y<.6?8.:12.;a=w*.5-.19;d=.12;D=2.85;r=type==10.?.16:type==8.?.3:.02;band=1.;tile=floor(h.x*255.+.5);int t=int(mod(tile,48.));sells=float((stock_[t>>3]>>uint((t&7)*4))&15u);if(sells==4.)type=10.;else if(sells>4.&&type==12.)type=8.;sells=min(sells,3.);r=type==10.?.16:type==8.?.3:.02;}
    else if(ground==2.){type=8.;a=w*.5-.3;d=.1;D=3.;r=.25;cols=3.;if(h.x<.3){d=.9;type=1.;}}
    else if(ground==3.){if(i==floor(mod(seed,k)+.01)){type=9.;a=min(.55,w*.4);d=.02;D=2.15;r=.14;}}
    else if(ground==4.){type=11.;a=w*.5-.2;d=0.;D=2.6;r=5.;}
@@ -93,9 +97,9 @@ const wallBody=`
    c=mix(c,vTrim.rgb,m);}
   vec3 bare=vec3(.3,.29,.265)*(.75+.5*blot);
   float fall=exp(-.3*max(top-y,0.)),low_=exp(-.75*max(y,0.)),foot=low_*low_*low_*low_,sheltered=step(.1,over),stain=smoothstep(.47,.74,run+.24*fall*fall*(1.-sheltered))*(.12+.66*fall*(1.-.75*sheltered));
-  if(type<.5)stain=max(stain,smoothstep(.5,.78,run*.72+blot*.38)*.42);stain=max(stain,smoothstep(.42,.74,blot+.34*low_*low_)*low_*.7)*(.35+1.1*age);
+  if(kind==0.&&!low)stain=max(stain,smoothstep(.4,.7,run*.72+blot*.3+.12*fall)*.8);stain=max(stain,smoothstep(.42,.74,blot+.34*low_*low_)*low_*.7)*(.35+1.1*age);
   if(type>.5&&type<3.5&&d>.5){float b=max(d-p.y,0.);stain=max(stain,step(p.y,d)*exp(-b*1.6)*smoothstep(.16,.0,abs(abs(p.x)-a))*smoothstep(.3,.6,run+.15)*(.25+.5*age));}
-  vec3 flake=mix(c,bare*1.5,smoothstep(.62,.7,fine*.55+blot*.45+.12*low_)*age*.9);
+  vec3 flake=mix(c,bare*1.5,smoothstep(.66,.7,fine*.5+blot*.45+.13*low_+(tc.g-.375)*.9)*age*.8);
   bool clad=plan==6.&&y>G-.1&&type<.5;
   if(clad){ // flat metal panels with open joints
    vec2 o=abs(fract(vec2(u/1.22,(y-G)/2.44*2.)+.5)-.5)*vec2(1.22,1.22);float joint=max(stroke(o.x,.012,px.x),stroke(o.y,.012,px.y));c*=(.86+.2*blot)*(.95+.1*dice(floor(u/1.22+.5),floor((y-G)/1.22+.5),seed).y)*(1.-.72*joint);c=mix(c,c*.6,clamp(stain*.5,0.,.6));rough=.36;tilt=(dice(floor(u/1.22+.5),floor((y-G)/1.22+.5),seed).zw-.5)*.02;mirror=1.3;
@@ -103,6 +107,8 @@ const wallBody=`
    c=flake*grain*(.76+.3*blot);float wet=clamp(stain*1.35+.1*age,0.,1.);
    // Black and green growth from the mould photo where the wall stays wet. Where it is thickest the old plaster shows through.
    c*=mix(vec3(1.),clamp(mould,0.,1.3)*vec3(.66,.66,.58),wet);c=mix(c,mould*vec3(.17,.165,.135),smoothstep(.5,1.,wet)*.55);c=mix(c,vec3(.2,.125,.075),.55*foot*smoothstep(.3,.7,fine+.2));}
+  // A side with no windows still shows its floors: the edge of each slab, and where one day's plaster met the next.
+  if(kind==0.&&!low&&!clad){c*=1.-.3*stroke(abs(p.y-.04),.02,px.y)*step(.5,j);c*=1.-.1*step(.5,fract(floor((y-G*.3)/1.5)*.5+floor(u/5.3)*.5));}
   vec3 skin=c;
   // Ledges: the slab over the opening throws shade and keeps light off the wall under it.
   float ys=D+.1,hs=a+.22,dp=(marks&32)!=0?.55:.0;
@@ -129,11 +135,11 @@ const wallBody=`
      col_=hue*mix(k,vec3(dot(k,vec3(.333))),.4)*(.66+.55*blot);col_=mix(col_,vec3(.16,.085,.045),smoothstep(.5,.75,run)*.5*(1.-g.y/size.y*.6));col_*=mix(1.,.6,EDGY(g.y-size.y+.26))*(.55+.45*smoothstep(0.,.35,g.y));
      col_=mix(col_,vec3(.1),max(EDGE(.05-min(g.x,size.x-g.x)),stroke(abs(g.y-.05),.05,px.y))*.7);tilt=(k2.xy*2.-1.)*1.1;rough=.5+.3*k2.z;metal=.15;
     }else if(type==12.){
-     vec4 f=shop(g,size,dd,h,.18,gx,gy,away);col_=f.rgb*(.55+.45*smoothstep(size.y,size.y*.55,g.y));rough=.85;tilt*=.2;if(f.a>.5){z=.2;q+=dd.xy*(.18/dd.z);}
+     vec4 f=shop(g,size,dd,vec4((sells+.5)/4.,h.yzw),.18,gx,gy,away);col_=f.rgb*(.55+.45*smoothstep(size.y,size.y*.55,g.y));rough=.85;tilt*=.2;if(f.a>.5){z=.2;q+=dd.xy*(.18/dd.z);}
     }else if(type==8.){
      // Shop window: posters stuck on the glass, goods close behind it, a dark room past them.
      float C=max(1.,floor(size.x/1.5+.5)),W=size.x/C,i2=floor(g.x/W),bx=abs(fract(g.x/W+.5)-.5)*W;vec4 t2=dice(i2,3.,seed+i);vec2 k=vec2(W-.26,.45+.6*t2.z),o=(vec2(g.x-i2*W-.13,g.y-.65-t2.y*.7))/k;
-     vec4 f=shop(g,size,dd,h,.4,gx,gy,away);glow+=f.rgb*.11;col_=vec3(.015);rough=.05;mirror=3.2;tilt=(t2.xy-.5)*.035+(vec2(fine,blot)-.5)*.015;
+     vec4 f=shop(g,size,dd,vec4((sells+.5)/4.,h.yzw),.4,gx,gy,away);glow+=f.rgb*.11;col_=vec3(.015);rough=.05;mirror=3.2;tilt=(t2.xy-.5)*.035+(vec2(fine,blot)-.5)*.015;
      if(t2.x<.42&&o.x>0.&&o.x<1.&&o.y>0.&&o.y<1.){col_=signAt(floor(t2.w*47.9),o,gx/k,gy/k)*.75;glow=vec3(0.);rough=.25;mirror=1.4;}
      float bar=max(stroke(bx,.03,px.x),max(stroke(abs(g.y-size.y*.8),.03,px.y),stroke(min(g.y,size.y-g.y),.05,px.y)));col_=mix(col_,frameHue(h.z<.5?2.:3.)*.8,bar);glow*=1.-bar;rough=mix(rough,.5,bar);mirror=mix(mirror,1.,bar);
     }else if(type==11.){
@@ -197,7 +203,7 @@ const wallBody=`
   float t=at.y,sharp=smoothstep(.09,.025,max(px.x,px.y));
   if(kind==16.){ // clay tiles, from the photo, gone dark and green with the rains
    vec2 m=(at+seed*.37)/4.3,g1=gx/4.3,g2=gy/4.3;vec3 k=textureGrad(pClay,m,g1,g2).rgb*vec3(3.15,11.8,43.);vec4 k2=textureGrad(pClayN,m,g1,g2);
-   float old=clamp(smoothstep(.38,.72,run*.55+blot*.5)*(.35+.9*age)+.15,0.,.92);c*=mix(vec3(dot(k,vec3(.5,.35,.15))),k,.3)*(.7+.5*blot);c=mix(c,c*min(mould,1.3)*vec3(.4,.43,.4)+vec3(.006,.008,.004),old);
+   float old=clamp(smoothstep(.3,.66,run*.4+blot*.4+fine*.25)*(.45+.75*age)+.1+.35*age,0.,.94);c*=mix(vec3(dot(k,vec3(.5,.35,.15))),k,.3)*(.62+.5*blot);c=mix(c,(c*vec3(.34,.42,.5)+vec3(.012,.012,.009))*min(mould,1.3),old);
    tilt=(k2.xy*2.-1.)*1.2;rough=.92;if(vSpan.w-t<.16)c=vTint.rgb*.7*(.6+.5*fine);
   }else if(kind==17.){ // painted or bare corrugated iron
    vec2 m=(at+seed*.21)/1.7,g1=gx/1.7,g2=gy/1.7;vec3 k=textureGrad(pTin,m,g1,g2).rgb*5.2;vec4 k2=textureGrad(pTinN,m,g1,g2);
@@ -208,7 +214,7 @@ const wallBody=`
   }else if(kind==19.){c*=min(mould,1.3)*(.55+.6*blot)*(1.-.35*smoothstep(.5,.75,fine));} // roof deck
   else if(kind==20.){c*=grain*(.8+.35*blot);c*=mix(vec3(1.),min(mould,1.15)*.8,smoothstep(.35,.7,run)*(.3+.7*age));open_=N.y<-.5?.42:.9;} // soffit, fascia, slab
   else if(kind==21.){ // boundary walls: 0 plaster, 1 cement blocks, 2 dressed stone, 3 iron sheets, 4 plaster in two paints, 5 bare brick
-   float y=vP.y,top=vSpan.w,wx=vSpan.x,x=abs(fract(wx/vSpan.z+.5)-.5)*vSpan.z,wet=max(smoothstep(.36,.7,run+.34*exp(-(top-y)*2.6)),smoothstep(.36,.68,blot+.45*exp(-y*2.2)))*(.35+.65*age);int sort=marks&7;
+   float y=vP.y,top=vSpan.w,wx=vSpan.x,x=abs(fract(wx/vSpan.z+.5)-.5)*vSpan.z,wet=max(smoothstep(.4,.72,run*.8+.1*fine+.36*exp(-(top-y)*3.2)),smoothstep(.38,.7,blot+.42*exp(-y*2.6)))*(.3+.6*age);int sort=marks&7;
    if(sort==3){ // a row of odd sheets
     float i=floor(wx/.78);vec4 h=dice(i,1.,seed);float e=fract(wx/.78)*.78;vec2 m=vec2(wx+h.y*3.,y+h.z*3.)/1.5;vec3 k=textureGrad(pTin,m,gx/1.5,gy/1.5).rgb*5.2;c=mix(c,h.x<.3?vec3(.1,.17,.27):h.x<.45?vec3(.3,.11,.07):h.x<.6?vec3(.4,.39,.36):c,.75)*k*(.6+.6*h.w);
     c=mix(c,vec3(.2,.085,.04)*min(k,1.2),smoothstep(.5,.72,run*.55+fine*.45)*(.35+.65*h.z));c*=1.-.7*stroke(min(e,.78-e),.012,px.x);tilt=(textureGrad(pTinN,m,gx/1.5,gy/1.5).xy*2.-1.)*1.1;rough=.7;c*=.55+.45*smoothstep(0.,.5,y);
@@ -356,10 +362,12 @@ function goodsSheet(){
  const W=768,H=384,M=W/4.4,c=document.createElement('canvas');c.width=W*2;c.height=H*4;const g=c.getContext('2d');let seed=4211;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[Math.floor(rnd()*a.length)],R=(a,b)=>a+rnd()*(b-a),tone=()=>shadeOf(pick(BOLD),R(.6,1.15))
  const fill=(k,f)=>{g.fillStyle=k;g.beginPath();f();g.fill()},rect=(k,x,y,w,h)=>{g.fillStyle=k;g.fillRect(x,y,w,h)}
  const round=(x,y,w,h)=>{const q=g.createLinearGradient(x,0,x+w,0);q.addColorStop(0,'#00000066');q.addColorStop(.3,'#ffffff30');q.addColorStop(.55,'#00000000');q.addColorStop(1,'#00000088');rect(q,x,y,w,h)}
- const carton=(x,y,w,h,k=tone())=>{rect(k,x,y,w,h);rect('#ffffff1c',x,y,w,h*.12);rect('#00000044',x,y+h*.9,w,h*.1);rect('#00000030',x+w*.9,y,w*.1,h);const u=R(.2,.5)*w,v=R(.25,.45)*h;rect(rnd()<.5?'#f1ede0cc':shadeOf(pick(BOLD),1.1),x+R(.08,.3)*w,y+R(.15,.35)*h,u,v)}
+ const PACK=['#a58a62','#b39a70','#8f744e','#d9d5c8','#cfcabc','#e4e1d8','#7d6748']
+ // Packets and boxes: half of them plain card or white, all with a label, a picture and lines of print.
+ const carton=(x,y,w,h,k=rnd()<.55?shadeOf(pick(PACK),R(.75,1.05)):tone())=>{rect(k,x,y,w,h);const a=x+w*R(.06,.16),u=w*R(.5,.8),b=y+h*R(.1,.25),v=h*R(.3,.55),l=rnd()<.5?'#efebdd':shadeOf(pick(BOLD),R(.8,1.25));rect(l,a,b,u,v);fill(shadeOf(pick(BOLD),R(.7,1.3)),()=>g.ellipse(a+u*R(.2,.8),b+v*.5,u*.2,v*.36,0,0,7));for(let i=0;i<3;i++)rect(i?'#00000066':'#000000aa',a+u*.08,b+v*(.16+i*.26),u*R(.25,.7),Math.max(1,v*.09));rect('#ffffff22',x,y,w,Math.max(1,h*.06));rect('#00000055',x,y+h*.93,w,h*.07);rect('#00000040',x+w*.93,y,w*.07,h);rect('#00000016',x,y+h*.5,w,h*.5)}
  const bottle=(x,y,w,h,k=tone())=>{rect(k,x,y-h*.72,w,h*.72);rect(k,x+w*.3,y-h,w*.4,h*.3);rect(shadeOf(pick(BOLD),1),x,y-h*.5,w,h*.26);round(x,y-h,w,h)}
  const tub=(x,y,w,h,k=tone(),n=1)=>{for(let i=0;i<n;i++){const Y=y-i*h*.24;fill(k,()=>{g.moveTo(x,Y-h);g.lineTo(x+w,Y-h);g.lineTo(x+w*.86,Y);g.lineTo(x+w*.14,Y)});round(x+w*.07,Y-h,w*.86,h);fill(shadeOf('#000000',1.05),()=>g.ellipse(x+w/2,Y-h,w*.5,h*.09,0,0,7));g.strokeStyle='#ffffff55';g.lineWidth=1.5;g.beginPath();g.ellipse(x+w/2,Y-h,w*.5,h*.09,0,0,7);g.stroke()}}
- const strip=(x,y,l)=>{const w=R(9,16),h=R(10,17),k=tone(),k2=tone();rect('#1a1a1a',x+w/2,0,1,y+l);for(let v=y;v<y+l;v+=h+1){rect(k,x,v,w,h);rect(k2,x,v+h*.35,w,h*.3);rect('#ffffff40',x,v,w*.25,h)}}
+ const strip=(x,y,l)=>{const w=R(7,24),h=w*R(.7,1.7),k=tone(),k2=tone();rect('#1a1a1a',x+w/2,0,1,y+l);for(let v=y;v<y+l;v+=h+1){rect(k,x,v,w,h);rect(k2,x,v+h*.35,w,h*.3);rect('#ffffff40',x,v,w*.25,h)}}
  const shirt=(x,y,k=tone(),s=R(.8,1.1))=>{const w=62*s,h=R(74,112)*s;rect('#888',x+w/2-1,0,1.5,y+6);fill(k,()=>{g.moveTo(x+w*.34,y);g.lineTo(x+w*.66,y);g.lineTo(x+w,y+h*.2);g.lineTo(x+w*.88,y+h*.42);g.lineTo(x+w*.78,y+h*.32);g.lineTo(x+w*.8,y+h);g.lineTo(x+w*.2,y+h);g.lineTo(x+w*.22,y+h*.32);g.lineTo(x+w*.12,y+h*.42);g.lineTo(x,y+h*.2)});for(let i=0;i<5;i++)rect(i&1?'#00000030':'#ffffff18',x+w*(.24+i*.11),y+h*.3,w*.05,h*.7);if(rnd()<.5)for(let i=0;i<4;i++)rect(shadeOf(pick(BOLD),1),x+w*.21,y+h*(.4+i*.13),w*.58,h*.035)}
  const cloth=(x,y,w,l,k=tone())=>{rect(k,x,y,w,l);for(let u=0;u<w;u+=R(4,9))rect(rnd()<.5?'#00000038':'#ffffff22',x+u,y,R(2,4),l);rect(shadeOf(pick(BOLD),1.1),x,y+l*.84,w,l*.07);rect('#d8b65a99',x,y+l*.92,w,l*.03)}
  const sack=(x,y,w,h,k=pick(['#b9a987','#cfc6b0','#a8926a','#d8d4c8']))=>{fill(k,()=>{g.moveTo(x+w*.1,y);g.quadraticCurveTo(x-w*.06,y-h*.5,x+w*.2,y-h*.84);g.lineTo(x+w*.8,y-h*.84);g.quadraticCurveTo(x+w*1.06,y-h*.5,x+w*.9,y)});fill('#3a2b1a',()=>g.ellipse(x+w/2,y-h*.84,w*.32,h*.1,0,0,7));fill(pick(['#8a5a2c','#b98a3c','#5d7a34','#a23c24','#d6c9a0']),()=>g.ellipse(x+w/2,y-h*.87,w*.28,h*.09,0,0,7));round(x,y-h*.8,w,h*.8)}
@@ -370,7 +378,7 @@ function goodsSheet(){
  const tile=(n,f)=>{g.save();g.beginPath();g.rect(n%2*W,Math.floor(n/2)*H,W,H);g.clip();g.translate(n%2*W,Math.floor(n/2)*H);f();g.restore()}
  const stacks=(a,b)=>[[0,R(.14,.26)*W,a],[W*(1-R(.14,.26)),W*.26,b]]
  tile(0,()=>{ // groceries: strings of packets, sacks of rice and spice, cartons
-  for(let x=6;x<W;x+=R(13,26))if(rnd()<.84)strip(x,R(0,18),R(50,150)*(Math.abs(x/W-.5)>.28?1.5:.75));for(const [x,w,t] of stacks(R(130,200),R(150,230)))pile(x,w,t,(u,y,k,h)=>rnd()<.35?sack(u,y,k,h*1.1):carton(u,y-h,k,h));for(let x=W*.24;x<W*.42;x+=52)sack(x,H,50,R(60,84))})
+  for(let x=6;x<W;x+=R(12,46)){const q=rnd(),edge=Math.abs(x/W-.5)>.27;if(q<.6)strip(x,R(0,46),R(20,130)*(edge?1.6:.8));else if(q<.74)bag(x,R(6,70),R(20,40),R(28,56));else if(q<.82)ball(x+12,R(20,80),R(8,18))}for(const [x,w,t] of stacks(R(130,200),R(150,230)))pile(x,w,t,(u,y,k,h)=>rnd()<.35?sack(u,y,k,h*1.1):carton(u,y-h,k,h));for(let x=W*.24;x<W*.42;x+=52)sack(x,H,50,R(60,84))})
  tile(1,()=>{ // clothes
   for(let x=4;x<W;x+=R(30,54)){const edge=Math.abs(x/W-.5)>.24;rnd()<(edge?.55:.2)?cloth(x,R(0,8),R(28,46),edge?R(170,330):R(70,110)):shirt(x,R(6,20))}for(const [x,w,t] of stacks(220,250))pile(x,w,t,(u,y,k,h)=>{for(let v=y;v>y-h;v-=8)rect(tone(),u,v-7,k,6.4)})})
  tile(2,()=>{ // plastic ware and brooms
