@@ -69,7 +69,7 @@ async function start(){
 const context=$('#view').getContext('webgl2',{antialias:!wantPhoto,...wantPhoto&&{alpha:false,depth:false},powerPreference:'high-performance'}),gpu=!!context
 if(gpu&&onDirect3D(context))ringBuffers(context)
 const r=gpu?new T.WebGLRenderer({context,canvas:$('#view'),antialias:!wantPhoto,powerPreference:'high-performance'}):{shadowMap:{},setPixelRatio(){},setSize(w,h){$('#view').width=w*ratio;$('#view').height=h*ratio;$('#view').style.width=w+'px';$('#view').style.height=h+'px'},render:lite},s=new T.Scene(),photo=gpu&&wantPhoto&&!!context.getExtension('EXT_color_buffer_float'),cam=new T.PerspectiveCamera(59,1,photo?.25:.14,3500)
-const initialRatio=gpu?min(devicePixelRatio,1.35):.75
+const initialRatio=gpu?min(devicePixelRatio,wantPhoto?2:1.35):.75 // the photo look may use every pixel of an iPad or a MacBook; photo/pace.js lowers that where it has to
 let ratio=initialRatio
 function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(ratio);r.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
@@ -140,6 +140,9 @@ if(!photo){
 }
 r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,near:1,far:170});sun.shadow.normalBias=.035;sun.shadow.bias=-.00025
 const trees=photo&&createTrees(),[look,surf]=photo?await Promise.all([createLook({r,s,cam,sun}),createSurfaces(r)]):[]
+// Screens with two pixels a point start at three quarters of them and rise to all when the device keeps up.
+const sharpness=ratio>1.5?.75:1,softest=ratio>1.5?.6:.64
+if(photo)look.setScale(sharpness,softest)
 if(photo)$('#shade').style.background='linear-gradient(#0a162433,transparent 18%)'
 // Matt and sign surfaces. The photo look lights both from the sky, the earlier look keeps its simpler shading.
 const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshLambertMaterial(o),sign=map=>photo?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshBasicMaterial({map})
@@ -1022,7 +1025,7 @@ const samples=new Float32Array(240)
 let sampleCount=0,renderCalls=0,triangles=0
 function frameStats(){
  const ordered=samples.slice(0,Math.min(sampleCount,samples.length)).sort()
- return 'P95 '+Math.round(ordered[Math.max(0,Math.ceil(ordered.length*.95)-1)]||0)+' ms · '+(gpu?renderCalls+' draws · '+Math.round(triangles/1000)+'k triangles':'Canvas')
+ return 'P95 '+Math.round(ordered[Math.max(0,Math.ceil(ordered.length*.95)-1)]||0)+' ms · '+(gpu?renderCalls+' draws · '+Math.round(triangles/1000)+'k triangles':'Canvas')+(photo?'  ·  sharpness '+Math.round(look.scale*100)+'% of '+$('#view').width+' x '+$('#view').height:'')
 }
 let last=performance.now(),lastUI=-1,frames=0,check=0
 const radar=gpu?$('#map'):document.createElement('canvas')
@@ -1150,7 +1153,7 @@ function restoreQuality(){
 }
 quality.onclick=()=>{
  fixed=!fixed;quality.textContent=fixed?'Graphics · Full':'Graphics · Auto'
- restoreQuality();ratio=initialRatio;resize();look?.setScale(1);sampleCount=0
+ restoreQuality();ratio=initialRatio;resize();look?.setScale(fixed?1:sharpness,softest);sampleCount=0
 }
 function loop(now){
  let before=performance.now()
