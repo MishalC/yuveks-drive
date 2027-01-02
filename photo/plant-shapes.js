@@ -55,7 +55,7 @@ function tree(level,{seed,R,H,base,low=-.3,clumps,size,cards,leaf,piece,tint,fre
  }
  if(level<2)S.forEach(({c,k},i)=>{if(level&&i%2)return;let best=1e9,b;for(const q of bones){const d=hypot(c[0]-q[0],(c[1]-q[1])*(q[1]>c[1]?2:1),c[2]-q[2])+(q[4]||0)*size*.5;if(d<best){best=d;b=q}}b[4]=(b[4]||0)+1;
   const h=mix(b,c,.5);h[1]+=best*(umbrella?-.06:.1);const w=min(b[3]*.7,.018+best*.022);m.limb([[b[0],b[1],b[2],w],[h[0],h[1],h[2],w*.75],[c[0],c[1],c[2],w*.35]],level?3:4,BARK[bark],{ao:.45,sway:.3})})
- const count=[cards,max(2,round(cards*.27)),2][level],grow=[1,1.75,2.7][level]
+ const count=[cards,max(2,round(cards*.27)),2][level],grow=[1,1.75,2.7][level],leaves=[]
  for(const {c,k,shade,young} of S){
   const way=unit([c[0]/R,(c[1]-mid)/H*.8+.1,c[2]/R])
   for(let j=0;j<count;j++){
@@ -63,9 +63,11 @@ function tree(level,{seed,R,H,base,low=-.3,clumps,size,cards,leaf,piece,tint,fre
    const o=add(c,[d[0]*k,d[1]*k*flat,d[2]*k],(level===2?.1:.15)+(level?.2:.5)*m.r()),e=hypot(o[0]/R,(o[1]-mid)/H,o[2]/R),up=d[1]*.5+.5
    const ao=(.26+.74*smooth(.3,1.02,e))*(.52+.48*up)*(umbrella?.62+.38*smooth(-.3,.5,(o[1]-c[1])/k+.3):1),vol=unit(add(add(tinted(d,.7),way,.75),[0,.28,0])),face=unit(add(add(m.out(),d,.55),[0,1,0],.75))
    const wild=.84+.32*m.r(),f=smooth(.55,1,young)*up,col=tint.map((v,q)=>v*shade*wild*(1+(fresh[q]-1)*f));if(m.r()<old)col.splice(0,3,tint[1]*1.45,tint[1]*1.3,tint[2])
-   const len=leaf*grow*(.78+.44*m.r());m.card(o,add(add(d,m.out(),.55),[0,-1,0],droop),face,len,len*(.85+.3*m.r()),also&&m.r()<share?also:piece,col,{ao,vol,soft:level?.75:.58,droop:level?0:.08})
+   const len=leaf*grow*(.78+.44*m.r());leaves.push([e,o,add(add(d,m.out(),.55),[0,-1,0],droop),face,len,len*(.85+.3*m.r()),also&&m.r()<share?also:piece,col,{ao,vol,soft:level?.75:.58,droop:level?0:.08}])
   }
  }
+ // Outer leaves first, so the ones hidden behind them are skipped.
+ leaves.sort((a,b)=>b[0]-a[0]);for(const [,...q] of leaves)m.card(...q)
  return m.geometry()
 }
 

@@ -76,7 +76,7 @@ const ROOM={mango:[2.2,2.9],almond:[2.2,3],rain:[2.6,6],coconut:[1.8,1.2],areca:
 
 export function createPlants({s,cam,surf,street,near,shore}){
  const shapes=createShapes(),levels=drawSheet(),leaves=new T.DataTexture(levels[0].data,SIZE,SIZE)
- leaves.mipmaps=levels;leaves.generateMipmaps=false;leaves.minFilter=T.LinearMipmapLinearFilter;leaves.magFilter=T.LinearFilter;leaves.anisotropy=2;leaves.needsUpdate=true
+ leaves.mipmaps=levels;leaves.generateMipmaps=false;leaves.minFilter=T.LinearMipmapLinearFilter;leaves.magFilter=T.LinearFilter;leaves.needsUpdate=true
  // Borrow the bark pictures and the sky light already in use.
  const borrowed={uniforms:{},vertexShader:'',fragmentShader:''};surf.bark.onBeforeCompile(borrowed);const {pCol:barkC,pNor:barkN}=borrowed.uniforms
  const glow=T.ShaderChunk.envmap_physical_pars_fragment.match(/vec3 skyGlow\(vec3 n\)\{.*?\}/s)?.[0]||'vec3 skyGlow(vec3 n){return mix(vec3(.35,.3,.22),vec3(1.1,1.2,1.4),n.y*.5+.5);}'
