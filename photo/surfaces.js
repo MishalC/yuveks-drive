@@ -64,7 +64,8 @@ export async function createSurfaces(r){
   }
   diffuseColor.rgb=c;`,{attributes:'attribute vec2 lane;varying vec2 vRoad;',pass:'vRoad=lane;',extra:'uniform float crossings[4];',normal:''})
 
- const paver=make('brick',paving('vM','.3','(vM.y-.16)'),{normal:''})
+ // vM.y is metres from the kerb on the finished block. The sea front lays the same blocks by map position, with no kerb, so no dirt from one.
+ const paver=make('brick',paving('vM','.3','(abs(vM.y-4.)<5.?vM.y-.16:9.)'),{normal:''})
 
  // Tint comes from the vertex colour. The height of the roof edge tells the rain where to run from.
  const plaster=make('painted',`
