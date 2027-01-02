@@ -180,12 +180,14 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
    vec3 X=a*t0.x+b*t1.x,Y=a*t0.y+b*t1.y;float lx=dot(X,X),ly=dot(Y,Y);if(lx>0.&&ly>0.&&vTile.x<.99)normal=normalize(normal*sqrt(max(.05,1.-dot(d,d)))+X*(d.x*inversesqrt(lx))+Y*(d.y*inversesqrt(ly)));}`)
  }
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
- depth.onBeforeCompile=sh=>{sh.vertexShader=shared+sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position,bent=vec3(0.,1.,0.);pose(transformed,bent);')}
+ depth.onBeforeCompile=sh=>{sh.vertexShader=shared+sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position,bent=vec3(0.,1.,0.);pose(transformed,bent);transformed/=1.6;')} // shadow people are kept 1.6 times larger, so that look.js clears the shadow of a raised umbrella too
  const sight=new T.Frustum(),clip=new T.Matrix4(),ball=new T.Sphere(new T.Vector3(),1.3)
- const NAMES=['bonesA','bonesB','bonesC','look','tones']
+ const NAMES=['bonesA','bonesB','bonesC','look','tones'],ROW=36
  const group=(detail,who,shade)=>{
-  const g=new T.BufferGeometry().copy(forms[detail][who]),lists=NAMES.map(name=>{const a=new T.InstancedBufferAttribute(new Float32Array(LIMIT*4),4);a.setUsage(T.DynamicDrawUsage);g.setAttribute(name,a);return a})
-  const crowd=new T.InstancedMesh(g,material,LIMIT);crowd.customDepthMaterial=depth;crowd.frustumCulled=false;crowd.castShadow=!!shade;crowd.name=(shade?'people shadow ':'people ')+['far','middle','near'][detail];crowd.receiveShadow=!shade;if(shade)crowd.layers.set(1);crowd.count=0;return {crowd,lists}
+  // Every group shares the points of its level. All that changes from frame to frame sits in one list, so each group sends one small update.
+  const form=forms[detail][who],g=new T.BufferGeometry(),list=new T.InstancedInterleavedBuffer(new Float32Array(LIMIT*ROW),ROW);list.setUsage(T.DynamicDrawUsage);for(const name in form.attributes)g.setAttribute(name,form.attributes[name]);g.setIndex(form.index)
+  g.setAttribute('instanceMatrix',new T.InterleavedBufferAttribute(list,16,0));NAMES.forEach((name,i)=>g.setAttribute(name,new T.InterleavedBufferAttribute(list,4,16+i*4)))
+  const crowd=new T.InstancedMesh(g,material,LIMIT);crowd.customDepthMaterial=depth;crowd.frustumCulled=false;crowd.castShadow=!!shade;crowd.name=(shade?'people shadow ':'people ')+['far','middle','near'][detail];crowd.receiveShadow=!shade;if(shade)crowd.layers.set(1);crowd.count=0;return {crowd,list}
  }
  const both=(detail,shade)=>[group(detail,0,shade),group(detail,1,shade)],groups=[both(0),both(1),both(2)],shades=[both(0,true),both(1,true)],all=[...groups,...shades].flat(),at=new T.Object3D()
  const pair=(a,b)=>clampTurn(a)*4096+clampTurn(b),clampTurn=a=>min(4095,max(0,round((a+PI)*4096/(2*PI))))
@@ -201,15 +203,15 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
    const seen=sight.intersectsSphere(ball),shaded=far<60;if(!seen&&!shaded)return
    const a=pose(p,p.look);const who=p.look.man?0:1;if(seen)put(groups[far<NEAR?2:far<MIDDLE?1:0][who],p,a);if(shaded)put(shades[far<14?1:0][who],p,a)
   },
-  end(){for(const {crowd,lists} of all){crowd.instanceMatrix.needsUpdate=true;for(const a of lists)a.needsUpdate=true}}
+  end(){for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)list.needsUpdate=true}
  }
- function put({crowd,lists:[A,B,C,L,K]},p,a){
-  const n=crowd.count;if(n>=LIMIT)return;const q=p.look,i=n*4
-  at.position.set(p.x+a.slide*q.tall*cos(p.a),p.y+a.drop*q.tall,p.z-a.slide*q.tall*sin(p.a));at.rotation.set(0,p.a,0);at.scale.setScalar(q.tall);at.updateMatrix();crowd.setMatrixAt(n,at.matrix)
-  A.array[i]=pair(a.hl,a.kl);A.array[i+1]=pair(a.hr,a.kr);A.array[i+2]=pair(a.fl-a.hl-a.kl,a.fr-a.hr-a.kr);A.array[i+3]=pair(a.turn,a.nod)
-  B.array[i]=pair(a.al,a.ol);B.array[i+1]=pair(a.el,a.il);B.array[i+2]=pair(a.ar,a.or);B.array[i+3]=pair(a.er,a.ir)
-  C.array[i]=pair(a.lean,a.tilt);C.array[i+1]=pair(a.twist,a.waist);C.array[i+2]=pair(q.build,q.narrow);C.array[i+3]=q.low
-  L.array[i]=q.face+16*round(q.grey*15)+256*(q.cloth+8*q.cloth2+64*q.neck);L.array[i+1]=q.seed;L.array[i+2]=q.head;L.array[i+3]=q.high|a.more;K.array.set(q.tones,i);crowd.count=n+1
+ function put({crowd,list:{array:v}},p,a){
+  const n=crowd.count;if(n>=LIMIT)return;const q=p.look,i=n*ROW+16
+  at.position.set(p.x+a.slide*q.tall*cos(p.a),p.y+a.drop*q.tall,p.z-a.slide*q.tall*sin(p.a));at.rotation.set(0,p.a,0);at.scale.setScalar(q.tall*(crowd.castShadow?1.6:1));at.updateMatrix();crowd.setMatrixAt(n,at.matrix);at.matrix.toArray(v,n*ROW) // look.js reads the first to find moving shadows
+  v[i]=pair(a.hl,a.kl);v[i+1]=pair(a.hr,a.kr);v[i+2]=pair(a.fl-a.hl-a.kl,a.fr-a.hr-a.kr);v[i+3]=pair(a.turn,a.nod)
+  v[i+4]=pair(a.al,a.ol);v[i+5]=pair(a.el,a.il);v[i+6]=pair(a.ar,a.or);v[i+7]=pair(a.er,a.ir)
+  v[i+8]=pair(a.lean,a.tilt);v[i+9]=pair(a.twist,a.waist);v[i+10]=pair(q.build,q.narrow);v[i+11]=q.low
+  v[i+12]=q.face+16*round(q.grey*15)+256*(q.cloth+8*q.cloth2+64*q.neck);v[i+13]=q.seed;v[i+14]=q.head;v[i+15]=q.high|a.more;v.set(q.tones,i+16);crowd.count=n+1
  }
 }
 const NOT_MEN=['topWoman','kameez','sleeveWoman','saree','pallu','skirt','hairTied','bun','plait','twoPlaits','hijab','umbrella','hairLong'].map(n=>WEARS[n]),NOT_WOMEN=['shirtMan','shirtTucked','sleeveShort','shorts','hairShort','cap','belt'].map(n=>WEARS[n])
