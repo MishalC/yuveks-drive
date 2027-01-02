@@ -238,8 +238,8 @@ export function createGround(env){
    for(let i=0;i<=K;i++){
     const t=q.d*i/K,x=q.x+sin(q.a)*t,z=q.z+cos(q.a)*t,k=near(x,z);let post=null
     if(k.R&&k.best>3.55&&k.best<8.6&&/Marine Drive/.test(k.R.n||'')){
-     const l=hypot(k.X-x,k.Z-z),o=k.best-min(3.1,max(2.1,k.best-2.05)),X=x+(k.X-x)/l*o,Z=z+(k.Z-z)/l*o
-     if(near(X,Z).best>1.95&&!others.some(r=>r!==q&&off(r,X,Z)<o-.05))post=[X,Z]}
+     const l=hypot(k.X-x,k.Z-z),want=min(3.1,max(2.1,k.best-2.05)),o=k.best-want,X=x+(k.X-x)/l*o,Z=z+(k.Z-z)/l*o
+     if(abs(near(X,Z).best-want)<.3&&!others.some(r=>r!==q&&off(r,X,Z)<o-.05))post=[X,Z]}
     // Somebody has always taken a bay out to get to the sea.
     if(post&&last&&noise(round(post[0]),round(post[1]))>.035){const [X,Z]=last,d=hypot(post[0]-X,post[1]-Z);if(d>1.2&&d<3.8){const n=noise(X,Z),m=noise(Z,X);lay(heap,'bay',X,-.08-.09*n,Z,d/BAY,.92+.16*m,1,-Math.atan2(post[1]-Z,post[0]-X),(n-.5)*(m>.86?.36:.09),(m-.5)*.045,[0xffffff,0xd9d4ce,0xb9b2ac,0xf2e2d0][floor(m*4)])}}
     last=post

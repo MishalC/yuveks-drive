@@ -9,23 +9,26 @@ const KINDS={
  grand:[STONE,46,PLASTER,30,BARS,24],leafy:[PLASTER,66,TWO,10,BARS,18,STONE,6],town:[PLASTER,44,TWO,16,BARS,22,BLOCK,10,SHEETS,8],
  yard:[SHEETS,46,BLOCK,28,PLASTER,20,BRICK,6],home:[PLASTER,50,TWO,13,BLOCK,15,BARS,10,SHEETS,6,BRICK,6]}
 
-export function createFences({near,occupied,street,verge,inPark,large,paints,tools}){
+export function createFences({near,occupied,street,rails,verge,inPark,large,paints,tools}){
  const claims=new Map(),key=(i,j)=>i*100003+j,{rnd,pick,odds}=tools
+ // No wall stands on a railway track.
+ const tracked=(list,x,z)=>list.some(t=>{const f=min(t.d,max(0,(x-t.x)*sin(t.a)+(z-t.z)*Math.cos(t.a)));return hypot(x-t.x-sin(t.a)*f,z-t.z-Math.cos(t.a)*f)<2.1})
  // One run of wall along the road in front of one side of a building.
  function run(h,f,X,Z,cell,kind,look){
   const big=h.size>500,R=f.R,o=R.w/2+verge(R.w)+.1+(kind===STONE?.5:0),mx=(f.A[0]+f.B[0])/2,mz=(f.A[1]+f.B[1])/2,dx=(R.u-R.x)/R.d,dz=(R.v-R.z)/R.d,flip=dx*f.ux+dz*f.uz<0?-1:1,ux=dx*flip,uz=dz*flip
   for(let t=3;t<f.gap-2;t+=4)if(occupied(mx+f.nx*t,mz+f.nz*t,h))return // another building stands between this one and the road
   const half=min(46,f.L/2+(big?7+rnd()*9:2.5+rnd()*3.5)),N=ceil(half*2/2),at=f.gap>4.4?floor(N*(.25+rnd()*.5)):-9,wide=2,line=[],{tall,tint,cope,metal,age}=look
   const reach=half+f.gap+4,close=[];for(const list of [cell.parks,large])for(const g of list)if(mx>g.x0-reach&&mx<g.x1+reach&&mz>g.z0-reach&&mz<g.z1+reach)close.push(g)
+  const lines=(rails?.()||[]).filter(t=>abs((t.x+t.u)/2-mx)<reach+45&&abs((t.z+t.v)/2-mz)<reach+45)
   for(let i=0;i<=N;i++){
    const t=-half+i*half*2/N,x=mx+ux*t,z=mz+uz*t;let p=null;const s=((x-R.x)*(R.u-R.x)+(z-R.z)*(R.v-R.z))/(R.d*R.d),k=s>=0&&s<=1?{R,X:R.x+s*(R.u-R.x),Z:R.z+s*(R.v-R.z)}:near(x+f.nx*(f.gap-3),z+f.nz*(f.gap-3)) // on the road's own straight piece no search is needed
    if(k.R&&abs(sin(k.R.a-R.a))<.5){const a=x-k.X,b=z-k.Z,d=hypot(a,b)||1,q=[k.X+a/d*o,k.Z+b/d*o],id=key(round(q[0]/1.7),round(q[1]/1.7)),own=claims.get(id);let n
-    if((own===undefined||own===h)&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&!(abs(t)>f.L/2+1&&occupied(q[0]-f.nx*7,q[1]-f.nz*7,h))&&(n=near(q[0],q[1])).best>=verge(n.R?.w??R.w)-.25&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,[close]))){claims.set(id,h);cell.claims.push(id);p=q}}
+    if((own===undefined||own===h)&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&!(abs(t)>f.L/2+1&&occupied(q[0]-f.nx*7,q[1]-f.nz*7,h))&&(n=near(q[0],q[1])).best>=verge(n.R?.w??R.w)-.25&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,[close]))&&!(lines.length&&tracked(lines,q[0],q[1]))){claims.set(id,h);cell.claims.push(id);p=q}}
    line.push(p)
   }
   // Where the wall ends it turns in towards the house, so it never stands about like a screen.
   const turn=min(f.gap-1.2,big?16:7),ends=turn>1.6&&kind!==BARS?[line.findIndex(Boolean),N-[...line].reverse().findIndex(Boolean)]:[];if(ends[0]>=0&&ends[1]-ends[0]>1)for(const i of ends){
-   const a=line[i],q=[a[0]-f.nx*turn,a[1]-f.nz*turn],m=[(a[0]+q[0])/2,(a[1]+q[1])/2];if(occupied(q[0],q[1],null)||occupied(m[0],m[1],null)||near(m[0],m[1]).best<1.5||near(q[0],q[1]).best<1.5)continue
+   const a=line[i],q=[a[0]-f.nx*turn,a[1]-f.nz*turn],m=[(a[0]+q[0])/2,(a[1]+q[1])/2];if(occupied(q[0],q[1],null)||occupied(m[0],m[1],null)||near(m[0],m[1]).best<1.5||near(q[0],q[1]).best<1.5||lines.length&&[0,.2,.4,.6,.8,1].some(t=>tracked(lines,a[0]+(q[0]-a[0])*t,a[1]+(q[1]-a[1])*t)))continue
    panel(SKIN.fence,tint,h.S,age,kind,m[0]-X,m[1]-Z,f.nx,f.nz,turn,kind===SHEETS?.04:.16,tall);if(kind!==SHEETS)crate(SKIN.plain,cope,h.S,age,m[0]-X,m[1]-Z,f.nx,f.nz,turn,.26,tall,tall+.075)
   }
   for(let i=0;i<N;){

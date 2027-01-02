@@ -33,7 +33,7 @@ function zone(x,z,shore){
  return 'suburb'
 }
 
-export function createBuildings({s,cam,surf,street,near,shore,market}){
+export function createBuildings({s,cam,surf,street,near,shore,market,rails}){
  const {wall,hush,fit,shade,uniforms}=createFacades(surf);market?.stock(uniforms.pGoods.value)
  createLandmarks({s},wall,hush)
  const homes=new Map(),buckets=new Map(),large=[],queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
@@ -273,7 +273,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   const m=verge(f.R.w)-.25,out=p=>{const g=f.gap*.5,k=near(p[0]+f.nx*g,p[1]+f.nz*g);return max(0,min(10,(k.R?k.best+g:f.gap)-m))},a=out(f.A),b=out(f.B);if(a+b<.5)return
   paved(h,[f.A[0]+f.nx*a,f.A[1]+f.nz*a],[f.B[0]+f.nx*b,f.B[1]+f.nz*b],f.B,f.A,X,Z)
  }
- const fences=createFences({near,occupied,street,verge,inPark,large,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
+ const fences=createFences({near,occupied,street,rails,verge,inPark,large,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
   const v=draw(h,31),w=draw(h,32),base=kind===2?'white':choose({cream:28,white:24,yellow:9,green:9,brick:9,grey:7,peach:6,bare:8},v);return {tint:kind===2?one(list('cbc7bb bfbbad d2cec3'),w):kind===3?one(PAINT.tin,w):draw(h,33)<.3&&!h.side?h.tint:one(TONE[base],w),cope:one(TONE[base==='bare'||draw(h,34)<.4?'bare':one(MATE[base]||['white'],w)],v)}}}})
 
  // ---- Parts that stand proud of the walls. Written once per building when the car first comes near it.
