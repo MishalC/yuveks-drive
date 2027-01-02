@@ -15,7 +15,7 @@ export async function unzip(response){return new Response(response.body.pipeThro
 export async function unpack(raw,pause=async()=>{}){
  const size=new DataView(raw).getUint32(0,true),info=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,size))),all=new Uint8Array(raw,4+size);let at=0
  const wide=(n,add=true)=>{const o=new Uint16Array(n);for(let i=0,v=0;i<n;i++){const x=all[at+i]|all[at+n+i]<<8;v=add?v+x&65535:x;o[i]=v}at+=2*n;return o},signed=a=>new Int16Array(a.buffer)
- const count=info.points.reduce((a,p)=>a+p[0],0),long=info.points.reduce((a,p)=>a+p[1],0),col=[];for(let k=0;k<13;k++){col.push(wide(count));if(k%4===3)await pause()}
+ const count=info.points.reduce((a,p)=>a+p[0],0),long=info.points.reduce((a,p)=>a+p[1],0),col=[];for(let k=0;k<13;k++){col.push(wide(count));await pause()}
  const strips=wide(long,false),names=[...info.heads.map(([n])=>['head',n]),...info.bodies.map(([n])=>['body',n]),...info.things.map(n=>['thing',n])],levels=info.points.length/names.length,parts=[];await pause()
  let total=0;for(const [,s] of info.points)total+=ceil(s/START)*START
  const rows=ceil(total/LINE),data=new Uint32Array(LINE*2*rows*4),B=new Uint32Array(8);let p=0,s=0,to=0
@@ -27,7 +27,7 @@ export async function unpack(raw,pause=async()=>{}){
     const v=top+1-strips[s+i],q=p+v;if(v>top)top=v
     const o=(to+i)*8,u=k=>col[k][q];data[o]=u(0)|u(1)<<16;data[o+1]=u(2)|u(12)<<16;data[o+2]=u(3)|u(4)<<16;data[o+3]=u(5);data[o+4]=u(8)|u(9)<<16;data[o+5]=u(10)|u(11)<<16;data[o+6]=u(6)|u(7)<<16
    }
-   level[type+' '+name]=[to/START,len];p+=n;s+=len;to+=ceil(len/START)*START
+   level[type+' '+name]=[to/START,len];p+=n;s+=len;to+=ceil(len/START)*START;if(k%6===5)await pause()
   }
   await pause()
  }
@@ -79,16 +79,17 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
  if(kind>5.5)return mix(c,pale,far*.8*step(.5,fract(q.y/.085)));
  return c;}
 `
-const empty=()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Uint16Array(9),3));g.setIndex([0,1,2]);return g}
+const empty=()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Uint16Array(12),4));g.setIndex([0,1,2]);return g}
 // The same order of points serves every person: a strip for the head, one for the body, one for what they carry.
 function order(sizes){
- const P=[],I=[];sizes.forEach((n,s)=>{const o=P.length/3;for(let i=0;i<n;i++)P.push(i,s,0);for(let i=0;i<n-2;i++)I.push(o+i+(i&1),o+i+1-(i&1),o+i+2)})
- const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(Uint16Array.from(P),3));g.setIndex(new T.BufferAttribute(Uint16Array.from(I),1));return g
+ const P=[],I=[];sizes.forEach((n,s)=>{const o=P.length/4;for(let i=0;i<n;i++)P.push(i,s,0,0);for(let i=0;i<n-2;i++)I.push(o+i+(i&1),o+i+1-(i&1),o+i+2)})
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(Uint16Array.from(P),4));g.setIndex(new T.BufferAttribute(Uint16Array.from(I),1));return g
 }
 const byte=v=>Math.min(255,max(0,round(v*255)))
 
 export function createCrowd({wear}){
- const own={points:{value:null},poses:{value:null},pInk:{value:null},pLie:{value:null},pWear:{value:wear}},material=new T.MeshStandardMaterial({roughness:.85,side:T.DoubleSide}),depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+ const blank=(data,format,type,more={})=>Object.assign(new T.DataTexture(data,1,1,format,type),{needsUpdate:true,...more}),none=()=>blank(new Uint8Array(4),T.RGBAFormat,T.UnsignedByteType)
+ const own={points:{value:blank(new Uint32Array(4),T.RGBAIntegerFormat,T.UnsignedIntType,{internalFormat:'RGBA32UI'})},poses:{value:none()},pInk:{value:none()},pLie:{value:none()},pWear:{value:wear}},material=new T.MeshStandardMaterial({roughness:.85,side:T.DoubleSide}),depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
  material.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,own)
   sh.vertexShader=pull+`varying vec2 vPic,vCloth;varying vec3 vRest;flat varying vec3 vSkin,vUpper,vLower,vExtra;flat varying vec4 vMore;flat varying vec2 vHow;flat varying float vTint;
@@ -102,8 +103,8 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
    if(vTint<.5||vTint>4.5){
     float hair=vTint>4.5?0.:1.-lie.b,bare=0.;vec3 q=vRest;
     if(bald>.5)bare=smoothstep(1.738,1.772,q.y+.02*smoothstep(-.02,.07,q.z)+.006*(k.g-1.));if(shaved>.5)bare=max(bare,(1.-smoothstep(1.604,1.616,q.y+.25*max(0.,abs(q.x)-.024)))*smoothstep(1.55,1.56,q.y)*smoothstep(.02,.05,q.z));
-    k=mix(k,vec3(.86)+.1*k,bare*hair);hair*=1.-bare;
-    c=k*mix(vSkin,mix(vec3(.0135,.0115,.0105),vec3(.3,.29,.275),grey*(.75+.25*k.g)),hair);rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.38,1.1,hair);}
+    k=mix(k,vec3(.86)+.1*k,bare*hair);hair*=1.-bare;k=mix(k,min(mix(vec3(dot(k,vec3(.25,.65,.1))),k,.6),vec3(1.16)),1.-hair);
+    c=mix(k*mix(vSkin,vec3(.0135,.0115,.0105),hair),min(k,vec3(1.3))*vec3(.27,.26,.245),grey*smoothstep(.55,.92,hair));rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.6,1.1,hair);}
    else if(vTint<1.5)c=k*print(vUpper,top,vCloth,seed);
    else if(vTint<2.5){c=print(vLower,wrap,vCloth,seed);if(hem>.5){float far=clamp(1.-fwidth(vCloth.y)*40.,0.,1.),band=1.-smoothstep(.045,.05,vCloth.y),fine=.55+.45*step(.45,fract(vCloth.x*38.))*step(.5,fract(vCloth.y*60.));band*=mix(.75,fine,far);c=mix(c,seed<.4?vLower*.35:seed<.75?vUpper*.8:vec3(.36,.25,.09),band*.8);}c*=k;}
    else if(vTint<3.5)c=k*vExtra;
@@ -115,24 +116,41 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
   .replace('#include <normal_fragment_maps>',`{vec3 p0=dFdx(-vViewPosition),p1=dFdy(-vViewPosition);vec2 t0=dFdx(vPic),t1=dFdy(vPic);vec3 a=cross(p1,normal),b=cross(normal,p0);vec2 d=lie.rg*2.-1.;
    vec3 X=a*t0.x+b*t1.x,Y=a*t0.y+b*t1.y;float lx=dot(X,X),ly=dot(Y,Y);if(lx>0.&&ly>0.)normal=normalize(normal*sqrt(max(.05,1.-dot(d,d)))+X*(d.x*inversesqrt(lx))+Y*(d.y*inversesqrt(ly)));}`)
  }
- depth.onBeforeCompile=sh=>{Object.assign(sh.uniforms,own);sh.vertexShader=pull+sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed,bent;dress(transformed,bent);transformed/=1.6;')} // see people.js about 1.6
+ depth.onBeforeCompile=sh=>{Object.assign(sh.uniforms,own);sh.vertexShader=pull+sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed,bent;dress(transformed,bent);transformed=(transformed-bent*.011)/1.6;')} // a little inside the body, so that it throws no patch of shade on its own clothes; see people.js about 1.6
  const group=(detail,shade)=>{
   const g=empty(),list=new T.InstancedInterleavedBuffer(new Float32Array(LIMIT*ROW),ROW);list.setUsage(T.DynamicDrawUsage)
   const fit=from=>{for(const k of ['position'])g.setAttribute(k,from.attributes[k]);g.setIndex(from.index)}
   g.setAttribute('instanceMatrix',new T.InterleavedBufferAttribute(list,16,0));['what','how','tones','more'].forEach((n,i)=>g.setAttribute(n,new T.InterleavedBufferAttribute(list,4,16+i*4)))
   const crowd=new T.InstancedMesh(g,material,LIMIT);crowd.customDepthMaterial=depth;crowd.frustumCulled=false;crowd.castShadow=!!shade;crowd.receiveShadow=!shade;crowd.name=(shade?'people shadow ':'people ')+['near','middle','far'][detail];if(shade)crowd.layers.set(1);crowd.count=0;return {crowd,list,fit}
  }
- const views=[0,1,2].map(d=>group(d)),shades=[1,2].map(d=>group(d,true)),all=[...views,...shades];let made=null,ready=false,warm=3, // the first frames see every group, empty, so that the programs are ready
+ const views=[0,1,2].map(d=>group(d)),shades=[1,2].map(d=>group(d,true)),all=[...views,...shades];let made=null,ready=false,warm=2, // in the first frames every group draws one person without a size, so that the programs are built behind the loading screen
   asked=false,tasks=[]
- const texture=(img,color)=>{const t=new T.Texture(img);t.flipY=false;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=4;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.needsUpdate=true;return t}
+ // A large picture goes to the graphics chip in squares, one a frame, and is softened for the distance after the last one.
+ // Room for both is set aside in the very first frame, behind the loading screen.
+ const TILE=512,SIZE=[2048,2560],room=color=>{const t=new T.DataTexture(null,...SIZE,T.RGBAFormat,T.UnsignedByteType);t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=4;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.source.dataReady=false;t.needsUpdate=true;return t},sheets=[room(true),room()]
+ // Straight into the texture: three.js's own copy asks the graphics chip for its settings first, which makes the game wait 10 ms each time.
+ function write(g,t,x,y,w,h,data,last){
+  const gl=g.getContext();g.state.activeTexture(gl.TEXTURE0);g.state.bindTexture(gl.TEXTURE_2D,g.properties.get(t).__webglTexture)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.texSubImage2D(gl.TEXTURE_2D,0,x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);if(last)gl.generateMipmap(gl.TEXTURE_2D);g.state.unbindTexture()
+ }
+ function prepare(g){for(const t of sheets){g.initTexture(t);write(g,t,0,0,1,1,new Uint8Array(4),true)}}
+ const picture=async(name,t)=>{
+  const r=await get(name),whole=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'}),{width:w,height:h}=whole,jobs=[];if(w!==SIZE[0]||h!==SIZE[1])throw Error(name+' has another size')
+  // As plain numbers, read from a small canvas: handing over the image itself would make the game wait for the graphics chip every time.
+  const c=document.createElement('canvas');c.width=c.height=TILE;const pen=c.getContext('2d',{willReadFrequently:true,colorSpace:'srgb'})
+  for(let y=0;y<h;y+=TILE)for(let x=0;x<w;x+=TILE){
+   pen.drawImage(whole,-x,-y);const data=new Uint8Array(pen.getImageData(0,0,TILE,TILE).data.buffer),last=x+TILE>=w&&y+TILE>=h;jobs.push(g=>write(g,t,x,y,TILE,TILE,data,last));await new Promise(r=>setTimeout(r,8))
+  }
+  whole.close();return [t,jobs]
+ }
+ const get=async n=>{const r=await fetch('photo/'+n);if(!r.ok)throw Error(n+' '+r.status);return r}
  async function load(){
-  const pause=()=>new Promise(r=>setTimeout(r,4)),get=async n=>{const r=await fetch('photo/'+n);if(!r.ok)throw Error(n+' '+r.status);return r},image=async n=>createImageBitmap(await (await get(n)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'})
-  const [raw,ink,lie]=await Promise.all([get('crowd.bin').then(unzip),image('crowd.webp'),image('crowd-n.jpg')]);made=await unpack(raw,pause)
-  const {points:p,poses:q}=made,half=new Uint16Array(q.data.length);for(let i=0;i<half.length;i++)half[i]=T.DataUtils.toHalfFloat(q.data[i])
+  const pause=()=>new Promise(r=>setTimeout(r,4)),[raw,[ink,inks],[lie,lies]]=await Promise.all([get('crowd.bin').then(unzip),picture('crowd.webp',sheets[0]),picture('crowd-n.jpg',sheets[1])]);made=await unpack(raw,pause)
+  const {points:p,poses:q}=made,half=new Uint16Array(q.data.length);for(let i=0;i<half.length;i++){half[i]=T.DataUtils.toHalfFloat(q.data[i]);if(i%90000===89999)await pause()}
   const pts=new T.DataTexture(p.data,p.width,p.height,T.RGBAIntegerFormat,T.UnsignedIntType);pts.internalFormat='RGBA32UI';pts.minFilter=pts.magFilter=T.NearestFilter;pts.unpackAlignment=4;pts.needsUpdate=true
   const mv=new T.DataTexture(half,q.width,q.height,T.RGBAFormat,T.HalfFloatType);mv.minFilter=mv.magFilter=T.LinearFilter;mv.needsUpdate=true
-  const forms=made.sizes.map(order);own.points.value=pts;own.poses.value=mv;own.pInk.value=texture(ink,true);own.pLie.value=texture(lie);views.forEach((g,i)=>g.fit(forms[i]));shades.forEach((g,i)=>g.fit(forms[i+1]))
-  tasks=[pts,mv,own.pInk.value,own.pLie.value] // handed to the graphics chip one a frame, so that nothing stutters
+  const forms=[];for(const z of made.sizes){await pause();forms.push(order(z))}
+  tasks=[g=>g.initTexture(pts),g=>g.initTexture(mv),...inks,...lies,()=>{own.points.value=pts;own.poses.value=mv;own.pInk.value=ink;own.pLie.value=lie;views.forEach((g,i)=>g.fit(forms[i]));shades.forEach((g,i)=>g.fit(forms[i+1]))}]
  }
  const at=new T.Object3D()
  function put({crowd,list:{array:v}},p,who,level,fade){
@@ -143,11 +161,11 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
   v[i+12]=c.code;v[i+13]=c.seed;v[i+14]=c.face;v[i+15]=c.belly;crowd.count=n+1
  }
  return {
-  crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),get ready(){return ready},get made(){return made},at,
+  prepare,crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),get ready(){return ready},get made(){return made},at,
   // Called every frame: starts loading once the game runs, then hands over the pictures one at a time.
   tend(renderer){
    if(!asked){asked=true;setTimeout(()=>load().catch(e=>{console.warn('people',e);tasks=[]}),1200)}
-   if(!ready&&tasks.length&&renderer){renderer.initTexture(tasks.shift());if(!tasks.length)ready=true}
+   if(!ready&&tasks.length&&renderer){tasks.shift()(renderer);if(!tasks.length)ready=true}
   },
   begin(){for(const g of all)g.crowd.count=0},
   add(p,far,seen,shaded,asked){
@@ -155,6 +173,6 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
    const c=p.cast;if(seen){const level=far<NEAR?0:far<MIDDLE?1:2,edge=level<2?(far-([NEAR,MIDDLE][level]-BAND))/BAND:0;if(edge>0){put(views[level],p,c,level,1-edge||1e-3);put(views[level+1],p,c,level+1,-edge)}else put(views[level],p,c,level,0)}
    if(shaded)put(shades[far<11?0:1],p,c,far<11?1:2,0)
   },
-  end(){if(warm)warm--;for(const {crowd,list} of all)if((crowd.visible=crowd.count>0||warm>0)&&crowd.count)send(list,crowd.count)}
+  end(){if(warm){warm--;for(const {crowd} of all){crowd.count=1;crowd.visible=true}return}for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)send(list,crowd.count)}
  }
 }

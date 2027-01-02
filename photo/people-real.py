@@ -102,6 +102,13 @@ def blur(a,r):
  for ax in (0,1):b=np.pad(a,[(h,h) if i==ax else (0,0) for i in (0,1)],'edge');a=sum(w*np.take(b,np.arange(a.shape[ax])+i,ax) for i,w in enumerate(k))
  return a
 rng=np.random.default_rng(5)
+def spread(img,known,times=14): # carries the edge of a piece outwards, so that nothing else shines through at its seams
+ img,known=img.copy(),known.copy()
+ for _ in range(times):
+  total=np.zeros_like(img);n_=np.zeros(known.shape,np.float32)
+  for dy,dx in ((0,1),(0,-1),(1,0),(-1,0)):q=np.roll(known,(dy,dx),(0,1));total+=np.roll(img,(dy,dx),(0,1))*q[...,None];n_+=q
+  new=~known&(n_>0);img[new]=total[new]/n_[new][:,None];known|=new
+ return img,known
 # Skin keeps its marks, hair its strands. Hair is found by how dark it is, or by where it must be, and is told apart in the third channel.
 def lay_head(a,tile,hats=(),line=None,low=.34,beard=True,donor=None,jaw=True,patch=(.05,.07,.24,.26)):
  n=sheet.n;name=a.r['pictures']+'_head';c=linear(picture(name+'_color.tga',n));d=picture(name+'_normal.tga',n)[...,:2];isl=a.split(1);eyes=[i for i,f in enumerate(isl) if len(f)==126]
@@ -115,7 +122,7 @@ def lay_head(a,tile,hats=(),line=None,low=.34,beard=True,donor=None,jaw=True,pat
  if line:
   noise=blur(rng.normal(size=(n,n)),2.);noise/=noise.std();at=np.interp(away,*zip(*line))+eye+noise*.0022;cover=step(-.005,.007,near[...,1]-at)*yes;x0,y0,w,h=[int(v*n) for v in patch];yy,xx=np.mgrid[0:n,0:n];tri=lambda v,k:np.abs((v%(2*k))-k).clip(0,k-1);strands=(lum if donor is None else donor)[y0+tri(yy,h),x0+tri(xx,w)];lum=lum*(1-cover)+strands*cover;hair=np.maximum(hair,cover)
  hm=max(float(np.median(lum[(hair>.8)&own])) if ((hair>.8)&own).any() else .1,.02);ratio=c/np.maximum(mean,1e-3);chroma=np.clip(ratio/np.maximum((ratio@GREY)[...,None],1e-3),.65,1.5);skin=np.clip(lum,0,1.45)[...,None]*(.35+.65*chroma);k=hair[...,None];full=(1-k)+k*hm;v=np.clip(np.where(k>.98,np.clip(lum/hm,.25,2.4)[...,None],skin/full),0,2.4)*.4;y,x=sheet.area(tile);ink=np.full((n,n,3),.4,np.float32);lie=np.zeros((n,n,3),np.float32)+[.5,.5,1]
- ink[wide]=v[wide];lie[wide,:2]=d[wide];lie[wide,2]=1-hair[wide]
+ core=own&~(np.roll(~own,1,0)|np.roll(~own,-1,0)|np.roll(~own,1,1)|np.roll(~own,-1,1));both,known=spread(np.concatenate([v,d,1-hair[...,None]],2).astype(np.float32),core);ink[known]=both[known][:,:3];lie[known]=both[known][:,3:]
  whole=own.copy()
  for w_ in (rest,hats,eyes):
   if len(w_):whole|=shape_of(a,1,w_,n,0)[0]
@@ -227,7 +234,7 @@ def man_office():
 def tee(body):m=BOY.take(0,[2,3,4,5,16],TILE['cm012'],UPPER);return m if body is BOY else refit(m,BOY,body)
 def chest_skin(body):m=BOY.take(1,[0],faces['boy']['tile'],SKIN);m=cut(m,1.235-m.P[:,1]);m.P=m.P-m.N*.002;return refit(m,BOY,body)
 def under(top): # the skin that shows inside a neckline, kept just below the cloth
- m=chest_skin(WOMAN);m=cut(m,.175-np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));f_,b_,_=closest(m.P,top.P,top.tri);on=mixed(top.P,top.tri,f_,b_);n_=unit(mixed(top.N,top.tri,f_,b_));h_=((m.P-on)*n_).sum(1);m.P=m.P-n_*(np.where(h_>-.005,h_+.005,0)*step(.06,.03,np.linalg.norm(m.P-on,axis=1)))[:,None];return m
+ m=chest_skin(WOMAN);m=cut(m,.175-np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));f_,b_,_=closest(m.P,top.P,top.tri);on=mixed(top.P,top.tri,f_,b_);n_=unit(mixed(top.N,top.tri,f_,b_));h_=((m.P-on)*n_).sum(1);near_=step(.09,.05,np.linalg.norm(m.P-on,axis=1))*step(.085,.115,np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));m.P=m.P-n_*((h_+.005)*near_)[:,None];return m
 def man_tee():return Mesh.join([tee(MAN),chest_skin(MAN),long_legs(WORK,[5,7],'m110',.865),bare_arms(MAN),bare_feet(MAN)])
 def man_sarong():
  form=WORK.take(0,[2,5,7],TILE['m110'],UPPER);cloth=tube('sarong',MAN,form.P[form.P[:,1]<1.1],sarong_folds,.9,.07,*RINGS['man'],REST['man'],LOWER,48,18,.012);return Mesh.join([*shirt_top(thigh=.08),cloth,bare_arms(MAN),bare_feet(MAN,.2)])
