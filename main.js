@@ -20,6 +20,7 @@ import {TUK,BIKE} from './photo/vehicle-data.js'
 import {heightOn,nearAt,floorOf,roofOf,margin,skirt,foot,grade,apart} from './photo/levels.js'
 import {createMarket} from './photo/market.js'
 import {createBarriers,SIZES} from './photo/barriers.js'
+import {sight,extent,manners} from './photo/manners.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
 import {createTrees,createPlants} from './photo/plants.js'
@@ -808,8 +809,41 @@ function join(car){
  }
  if(best){car.t=best[0];car.f=best[1];car.dir=car.t.one=='yes'?1:pick([1,-1]);car.lane=rand()<.45?-1:1;const k=fleet.kind(car.slot);car.sway=k===BIKE?(rand()<.5?.95:-.9):(rand()-.5)*(k===TUK?.8:isBus(car.slot)?.1:.4);car.pace=k===BIKE?1.15:.85+rand()*.25;car.gap=null}
 }
+// The road a vehicle takes at the end of this one, and which way along it.
+function onward(car,t,dir,least){
+ const u=dir>0?t.u:t.x,w=dir>0?t.v:t.z;let next=null,score=-2,way=dir
+ for(const {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
+  if(q===t||(q.W||q.w)<least||photo&&expressway(q)&&walled(car))continue
+  const d=q.x===u&&q.z===w?1:q.u===u&&q.v===w&&q.one!='yes'?-1:0;if(!d)continue
+  const value=cos(q.a-t.a)*dir*d+(t.n===q.n?.3:0);if(value>score){score=value;next=q;way=d}
+ }
+ return next&&{t:next,dir:way}
+}
+// A bus prefers wide roads. Where there is none it takes a narrower one, and does not vanish in front of the player.
+const choose=(car,t,dir)=>{const wide=isBus(car.slot)?10:6;return onward(car,t,dir,wide)||onward(car,t,dir,isBus(car.slot)?6.4:4.5)}
+const lane=(car,t,dir)=>(t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&(t.w>=12||t.back&&t.w>=7)?min(2.4,t.w/4)*car.lane-(t.w>=10&&expressway(t)):dir*min(2.4,t.w/4))+(dir||1)*car.sway*(t.w<10?.45:1)
+let stood=0 // seconds the player has not moved
+// How fast a vehicle goes on with the player about, 0 to 1. It may steer round the player: car.dodge, in metres to its own side.
+function yieldTo(car,dt){
+ const {m,t,dir}=car,far=hypot(m.position.x-x,m.position.z-z)
+ if(far>75||!m.visible){if(car.dodge){car.dodge*=Math.exp(-dt);car.slant=0}car.side=null;return 1}
+ if(car.way?.[0].t!==t||car.way[0].dir!==dir){car.way=[{t,dir,from:0}];for(let q={t,dir},d=t.d;d<t.d+80&&car.way.length<30&&(q=choose(car,q.t,q.dir));d+=q.t.d)car.way.push({...q,from:d})}
+ const at=sight(car.way,x,z),T=at.t,bulk=fleet.bulk(m),s=dir>0?car.f:t.d-car.f,own=q=>lane(car,q.t,q.dir)*q.dir
+ if(at.over>6||abs(at.q)>T.w/2+3||abs(roadHeight(T,x,z)-y)>1.5){car.side=null;car.dodge=(car.dodge||0)*Math.exp(-dt*1.5);return 1}
+ const you=extent(at,...SIZES[sel],yaw+PI,v),seen=(X,Z,half,long,a,speed)=>extent(sight(car.way,X,Z),half,long,a,speed)
+ const around=()=>{const others=[]
+ for(const o of traffic)if(o!==car&&o.t&&o.m.visible&&hypot(o.m.position.x-x,o.m.position.z-z)<60&&abs(o.m.position.y-y)<2){
+  const b=fleet.bulk(o.m),e=seen(o.m.position.x,o.m.position.z,b.x,b.z,o.m.rotation.y,o.vel||0);e.aim=e.q+(e.same>0?1:-1)*((o.aim||0)-(o.dodge||0));if(e.over<4&&abs(e.q)<T.w/2+2)others.push(e)}
+ for(const o of parkedModels){if(o.near>45)break;const b=fleet.bulk(o),e=seen(o.position.x,o.position.z,b.x,b.z,o.rotation.y,0);e.aim=e.q;if(e.over<4)others.push(e)}
+ const lines=[];for(const l of barriers.list){const e=sight(car.way,(l.x+l.u)/2,(l.z+l.v)/2);if(abs(e.s-at.s)<14&&abs(e.q)<T.w/2-.6)lines.push(e.q)}
+ // Nobody pushes past at a red light, or past others who already wait in front of the player.
+ const lit=signals.some(l=>phase(T.a)!==2&&l.list.includes(T)&&(at.dir>0?l.X===T.u&&l.Z===T.v:l.X===T.x&&l.Z===T.z)&&T.d-(at.s-at.from)<26)
+ const queue=you.same>.5&&(lit||others.some(o=>o.same>.5&&o.along<3&&abs(o.q-at.q)<1.5&&o.s>at.s&&o.s-at.s<you.long+o.long+7))
+ return {others,lines,queue}}
+ return manners(car,{s,lane:own(at),half:bulk.x,long:bulk.z,speed:(car.rate||8)*(car.pace||1)},you,around,{width:T.w,still:stood,room:sel==2?1.25:1.72},dt)
+}
 function updateCars(dt){
- if(photo)queue(dt)
+ if(photo){stood=abs(v)<.8?stood+dt:0;queue(dt)}
  for(let car of traffic){
  let {m,slot}=car
  if(!car.t||hypot(m.position.x-x,m.position.z-z)>220){
@@ -823,17 +857,16 @@ function updateCars(dt){
  let {t,dir}=car
  let red=signals.some(l=>l.list.includes(t)&&(dir>0?l.X===t.u&&l.Z===t.v:l.X===t.x&&l.Z===t.z)&&phase(t.a)!==2&&(dir>0?t.d-car.f:car.f)<min(t.d*.65,isBus(slot)?16:11))
  let past=(m.position.x-x)*sin(t.a)*dir+(m.position.z-z)*cos(t.a)*dir>0
- if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6))){
+ const go=photo?yieldTo(car,dt):1;car.vel=0
+ if(!red&&!car.lead&&(photo||!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6))){
  let pace=photo&&expressway(t)?isBus(slot)?14:17:(t.W||t.w)<8?6:isBus(slot)?7:10;if(photo)pace=car.rate=(car.rate??pace)+(pace-(car.rate??pace))*min(1,dt*1.5)
- car.f+=dir*dt*pace*(car.pace||1)}
+ car.vel=pace*(car.pace||1)*go;car.f+=dir*dt*car.vel}
  if(car.f>t.d||car.f<0){
- let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
- for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
- if(q===t||(q.W||q.w)<(photo?isBus(slot)?10:6:8)||photo&&expressway(q)&&walled(car))continue
- let d=q.x===u&&q.z===w?1:q.u===u&&q.v===w&&q.one!='yes'?-1:0
- if(!d)continue
- let value=cos(q.a-t.a)*dir*d+(t.n===q.n?.3:0)
- if(value>score){score=value;next=q;car.dir=d}
+ const way=photo?choose(car,t,dir):onward(car,t,dir,8);let next=way?.t
+ if(next)car.dir=way.dir
+ if(!next&&photo&&m.visible&&hypot(m.position.x-x,m.position.z-z)<120){ // the end of the road: it turns round, or waits there while the player can see it
+  car.f=dir>0?t.d:0;if(t.one!='yes'){car.dir=-dir;car.dodge=car.aim=0;car.gap={from:m.position.clone(),a:m.rotation.y}}else continue
+  next=t
  }
  if(!next){car.t=null;m.visible=false;continue}
  if(photo){ // it waits at the corner while someone stands where it is going
@@ -843,9 +876,10 @@ function updateCars(dt){
  const on=photo&&(t.h0!==undefined||next.h0!==undefined),extra=on?min(next.d*.5,dir>0?car.f-t.d:-car.f):0
  car.t=t=next;dir=car.dir;car.f=dir>0?extra:t.d-extra;const k=on&&!car.gap?.from?dt*(car.rate||0)*(car.pace||1):0;car.gap={from:m.position.clone(),a:m.rotation.y};car.gap.from.x+=sin(m.rotation.y)*k;car.gap.from.z+=cos(m.rotation.y)*k
  }
- let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&(t.w>=12||t.back&&t.w>=7)?min(2.4,t.w/4)*car.lane-(t.w>=10&&expressway(t)):off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
+ let off=photo?lane(car,t,dir)+dir*(car.dodge||0):dir*min(2.4,t.w/4)
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
  m.position.y+=roadHeight(t,m.position.x,m.position.z);m.pitch=t.h0===undefined?0:Math.atan((t.h1-t.h0)/t.d)*dir;m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
+ if(photo&&car.slant)m.rotation.y+=Math.atan(car.slant)
  if(photo&&car.gap){ // from one road to the next it turns over a few metres instead of all at once
  const g=car.gap;if(g.from){g.x=g.from.x-m.position.x;g.z=g.from.z-m.position.z;g.a=wrap(g.a-m.rotation.y);g.from=null}
  const k=Math.exp(-dt*2.6);g.x*=k;g.z*=k;g.a*=k;m.position.x+=g.x;m.position.z+=g.z;m.rotation.y+=g.a;if(hypot(g.x,g.z)<.02&&abs(g.a)<.01)car.gap=null
@@ -1199,7 +1233,7 @@ function loop(now){
  // Traffic waits behind the camera. Anything that still ends up between it and the player starts again elsewhere.
  // A camera the player has turned only leaves them out of this picture, so nothing vanishes for good as it swings round.
  const hidden=[]
- for(let c of traffic)if(c.m.visible&&between(c.m,isBus(c.slot),shot.distance,.3,camYaw)){c.m.visible=false;if(away)hidden.push(c.m);else c.t=null}
+ for(let c of traffic)if(c.m.visible&&between(c.m,isBus(c.slot),shot.distance,.3,camYaw)){c.m.visible=false;if(photo||away)hidden.push(c.m);else c.t=null} // in the photo look it is out of the way for this picture only, never gone
  for(let m of parkedModels)if(m.visible&&between(m,false,shot.distance,.3,camYaw))m.visible=false
  cam.lookAt(shot.tx,shot.ty,shot.tz)
  cam.rotateZ(suspension.bank*(view===2?.22:.05)*cos(orbit.yaw))
