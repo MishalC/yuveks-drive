@@ -16,7 +16,7 @@ const TONE=Object.fromEntries(Object.entries({white:'d6d4cb cfccc1 dad8d0 c9c7bf
 const MATE={white:['blue','red','slate','brick','green','grey','yellow','brown'],cream:['brown','brick','green','red','white','peach'],yellow:['white','brown','red','blue'],peach:['white','brown','brick'],brick:['cream','white'],pink:['white','brown'],sky:['white','blue','slate'],blue:['white','sky','yellow','grey'],mint:['white','green','cream'],green:['white','cream','yellow'],grey:['white','red','slate','yellow'],sand:['white','brown','brick','grey'],bare:['white','grey'],slate:['red','white','yellow','grey'],red:['slate','white','grey']}
 const SOUK=new Set([BOX.sign,BOX.awning,BOX.tin,BOX.blade])
 const COAT={souk:{cream:15,white:12,yellow:12,blue:10,sky:13,pink:9,brick:7,mint:8,red:6,slate:4,peach:7,green:7,grey:6},shop:{white:18,cream:18,yellow:12,blue:12,sky:8,green:6,brick:6,grey:7,mint:5,pink:4,peach:6,slate:4},house:{white:28,cream:26,yellow:9,peach:8,sky:6,mint:7,pink:5,grey:4,green:2,brick:4},flats:{white:32,cream:24,peach:8,sky:8,grey:9,yellow:7,mint:5,pink:5},
- // Along the sea salt and sun leave pale, dusty walls, with a strong one only now and then.
+ // Within sight of the sea salt and sun leave pale, dusty walls, with a strong one only now and then.
  shore:{white:27,cream:18,sand:24,grey:14,bare:7,peach:3,yellow:2,sky:3,mint:3,blue:2,brick:2},
  public:{cream:24,white:20,yellow:16,sky:10,blue:10,green:8,mint:8,brick:4},office:{white:34,grey:20,cream:12,slate:12,blue:12,brick:8},clad:{blue:26,slate:26,red:18,white:16,grey:14}}
 // The second paint: 0 none, 1 pillars, 2 floor bands, 3 panels under windows, 4 a frame, 5 the whole ground floor, 7 pierced blocks.
@@ -151,16 +151,16 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   else if(kind==='public'){tint=pick(PAINT.pale);upper=odds(WALL.corridor,.68,WALL.window,.32);ground=GROUND.same;G=F=3.3;bay=3.3;a=upper===WALL.corridor?bay/2-.16:.95;d=.95;D=upper===WALL.corridor?2.85:2.3;deep=upper===WALL.corridor?2:.2;roof=odds('fibre',.45,'clay',.3,'tin',.25);h.cool=.06;h.trim=pick(PAINT.trim)}
   else if(kind==='shed'){tint=pick(rnd()<.5?PAINT.pale:PAINT.bare);G=F=h.measured>4&&h.measured<13?h.measured:h.short>16?6:4.6;ground=GROUND.shutters;upper=WALL.none;roof=odds('tin',.7,'fibre',.3);h.cool=0}
   // Paint. Chosen from the building's own number, so a change here never moves a wall or a window.
-  const coat=draw(h,11),glassy=upper===WALL.curtain,big=(kind==='shop'||kind==='office'&&!glassy)&&main&&h.size>150&&floors>1&&floors<6&&draw(h,12)<(h.size>330?.6:.34);let plan=0
+  const seaside=Z==='coast'&&h.x-shore(h.z)<320,coat=draw(h,11),glassy=upper===WALL.curtain,big=(kind==='shop'||kind==='office'&&!glassy)&&main&&h.size>150&&floors>1&&floors<6&&draw(h,12)<(h.size>330?.6:.34);let plan=0
   if(kind!=='colonial'&&kind!=='shed'&&!glassy){
-   const table=COAT[big?'clad':Z==='coast'?'shore':Z==='pettah'&&kind==='shop'?'souk':kind==='hut'?'house':kind],base=choose(Z==='garden'&&!big?{white:50,cream:34,yellow:8,peach:5,mint:3}:table,coat);tint=one(TONE[base],draw(h,13));const mate=one(MATE[base],draw(h,14))
+   const table=COAT[big?'clad':seaside?'shore':Z==='pettah'&&kind==='shop'?'souk':kind==='hut'?'house':kind],base=choose(Z==='garden'&&!big?{white:50,cream:34,yellow:8,peach:5,mint:3}:table,coat);tint=one(TONE[base],draw(h,13));const mate=one(MATE[base],draw(h,14))
    plan=big?6:kind==='hut'?0:+choose(PLAN[kind]||PLAN.house,draw(h,15));if(Z==='garden'&&plan>3)plan=0;if(plan===7&&floors<2)plan=4
    h.trim=plan||draw(h,16)<.34?one(TONE[mate],draw(h,17)):one(TONE[draw(h,18)<.7?'white':'cream'],draw(h,17));if(kind==='house'||kind==='hut'||kind==='public')if(!plan&&draw(h,19)<.3){marks|=MARK.dado;h.trim=one(TONE[mate],draw(h,17))}
    if(big){upper=WALL.none;roof='flat';marks&=~(MARK.patch|MARK.ledge|MARK.surround)}
    if(plan===7)h.trim=one(TONE[draw(h,22)<.7?'white':'cream'],draw(h,17));if(kind==='hut'&&draw(h,20)<.3)tint=one(TONE.bare,coat);side=draw(h,21)<(kind==='shop'?Z==='pettah'?.1:.3:kind==='house'?.1:.05)?one(TONE.bare,coat):draw(h,21)<.5&&kind==='shop'?one(TONE.white,coat):null
   }else if(kind==='shed')tint=one(TONE[choose({bare:40,cream:16,white:16,green:8,sky:10,grey:10},coat)],draw(h,13))
   // Sea air takes the strength out of every paint, and most out of the strongest.
-  if(Z==='coast'&&!glassy){tint=salted(tint,.42);h.trim=salted(h.trim,.34);if(side)side=salted(side,.3)}
+  if(seaside&&!glassy){tint=salted(tint,.42);h.trim=salted(h.trim,.34);if(side)side=salted(side,.3)}
   h.plan=plan;h.big=big
   if(h.short>19&&(roof==='clay'||roof==='fibre'&&kind!=='public'))roof='flat'
   if(roof!=='flat'&&h.P.length>4&&h.fill<.55)roof='flat'

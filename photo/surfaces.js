@@ -20,7 +20,9 @@ export async function createSurfaces(r){
  const names=['concrete','bark','asphalt','brick','laterite','stained','clay','tin','roller','boulders','gravel','track','cooler']
  const [map,stones,zone,soil,wear,water,render,renderN,grassN,grassC,...pairs]=await Promise.all([fetch('photo/land.json').then(r=>r.json()),fetch('photo/boulders.bin').then(r=>r.arrayBuffer()),load('photo/land.webp'),load('photo/soil.jpg'),load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/plaster.webp'),load('photo/plaster-n.jpg'),load('photo/grass-n.jpg'),load('grass_path_2.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),flat.has(n)?null:load('photo/'+n+'-n.jpg')])])
  const maps=Object.fromEntries(names.map((n,i)=>[n,[pairs[i*2],pairs[i*2+1]]]))
- maps.grass=[grassC,grassN];maps.plaster=[render,renderN];maps.water=[null,water];maps.land=[soil,grassN]
+ maps.grass=[grassC,grassN];maps.plaster=[render,renderN]
+ for(const [n,k] of [['boulders',2],['track',2],['cooler',2],['gravel',4],['plaster',4],['stained',4]])for(const t of maps[n])if(t)t.anisotropy=Math.min(k,sharp); // enough for how they are seen, and much cheaper
+maps.water=[null,water];maps.land=[soil,grassN]
  zone.wrapS=zone.wrapT=T.ClampToEdgeWrapping;zone.flipY=false;zone.generateMipmaps=false;zone.minFilter=T.LinearFilter;zone.anisotropy=1;zone.needsUpdate=true
  const spot={value:null},goods={value:null} // goods: the picture of shop stock, drawn in facade.js
  const clock={value:0},crossings={value:[-99,-99,-99,-99]}
@@ -147,7 +149,7 @@ export async function createSurfaces(r){
  // The railway bed: dark track stone, sleepers pressed into it, rust that has run off the rails, and weeds along the sides.
  // uv holds metres across and along the track.
  const gravel=make('gravel',`
-  vec2 m=vW.xz;vec3 wide_=texture2D(pWear,m*.09).rgb,near_=texture2D(pWear,m.yx*.31).rgb,tc=mix(texture2D(pCol,m/1.7).rgb,texture2D(pCol,mat2(.8,.6,-.6,.8)*m/2.3).rgb,smoothstep(.44,.56,wide_.g));float blot=wide_.g,side=abs(vM.x),lum=dot(tc,vec3(.33))/.066;
+  vec2 m=vW.xz;vec3 wide_=texture2D(pWear,m*.09).rgb,near_=texture2D(pWear,m.yx*.31).rgb,tc=textureGrad(pCol,(wide_.g<.5?m:mat2(.8,.6,-.6,.8)*m*.74)/1.7,dFdx(m)*.4,dFdy(m)*.4).rgb;float blot=wide_.g,side=abs(vM.x),lum=dot(tc,vec3(.33))/.066;
   if(side>2.5+.22*lum+1.3*(near_.g-.3))discard;
   tilt=(texture2D(pNor,m/1.7).xy*2.-1.)*1.25;rough=.95;vec3 c=tc*(.62+.8*blot);
   // Dust and soil fill the stone towards the sides, and grass takes hold there and between the two tracks.

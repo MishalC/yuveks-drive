@@ -62,7 +62,7 @@ function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,tr
    let first=9,second=9,other=9;L.forEach((q,e)=>{const f=inside(c,q);if(e!==i)other=min(other,f);if(e===i||f<first){if(e!==i&&f<first)second=min(second,first);first=f}else second=min(second,f)})
    const shade=.72+.56*s(),young=s();if((few?other:first)<hole&&s()<.9||c[1]<1.2)continue
    const up=d[1]*.5+.5,rise=(c[1]-low)/(high-low),way=unit([(c[0]-C[0])/R,(c[1]-C[1])/(high-low)*1.6,(c[2]-C[2])/R]),vol=unit([d[0]*.62+way[0]*.7,d[1]*.62+way[1]*.5+.22,d[2]*.62+way[2]*.7]),open=pow((airy?.85:.55+.45*smooth(.85,1.5,second))*(.55+.45*up)*(.66+.34*rise),.85)
-   const f=smooth(.62,1,young)*up*rise,col=(q,e)=>{const c=tint.map((v,i)=>v*shade*q*(1+(fresh[i]-1)*f));const dry=smooth(.45,1,(young*7.13)%1)*.4;return e<old?[tint[1]*1.5,tint[1]*1.2,tint[2]]:mix(c,[c[1]*1.02,c[1]*1.04,c[1]*.36],dry)}
+   const f=smooth(.62,1,young)*up*rise,col=(q,e)=>{const c=tint.map((v,i)=>v*shade*q*(1+(fresh[i]-1)*f));const dry=smooth(.5,1,(young*7.13)%1)*.24;return e<old?[tint[1]*1.5,tint[1]*1.2,tint[2]]:mix(c,[c[1]*1.02,c[1]*1.04,c[1]*.36],dry)}
    const hang=d[1]<.05&&s()<skirt&&(airy?1:rise<.55),size=leaf*(.95+.35*s())
    if(few){leaves.push([hypot(...d)*k+.3*v,()=>m.puff(c,min(3.8,max(r,h)*(1.05+.35*s())),vol,mass,col(1,1),{ao:open,sway:.3})]);continue}
    if(level){

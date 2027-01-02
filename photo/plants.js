@@ -56,7 +56,7 @@ void main(){
   // Inside a crown leaves are darker and bluer. Bright leaves are the yellow ones.
   c*=crown>.5?mix(vec3(.88,1.,.94),vec3(1.14,1.03,1.15),clamp(t.r*1.1+ao*.35-.15,0.,1.))*(t.r*t.r*4.+.08):mix(vec3(.9,.97,1.),vec3(1.12,1.04,.86),t.r)*(t.r*t.r*2.6+.35);
   // Road dust and sun take the strong green out.
-  c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.03,1.03,.72),.3);
+  c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(.98,1.04,.74),.24);
  }else{
   vec2 k=textureGrad(barkN,vAt,gx,gy).xy*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.9);c*=textureGrad(barkC,vAt,gx,gy).rgb/vec3(.354,.299,.24);
  }
