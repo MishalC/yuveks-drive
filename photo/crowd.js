@@ -103,7 +103,7 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
     float hair=vTint>4.5?0.:1.-lie.b,bare=0.;vec3 q=vRest;
     if(bald>.5)bare=smoothstep(1.738,1.772,q.y+.02*smoothstep(-.02,.07,q.z)+.006*(k.g-1.));if(shaved>.5)bare=max(bare,(1.-smoothstep(1.604,1.616,q.y+.25*max(0.,abs(q.x)-.024)))*smoothstep(1.55,1.56,q.y)*smoothstep(.02,.05,q.z));
     k=mix(k,vec3(.86)+.1*k,bare*hair);hair*=1.-bare;
-    c=k*mix(vSkin,mix(vec3(.0135,.0115,.0105),vec3(.3,.29,.275),grey*(.75+.25*k.g)),hair);rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.5,1.1,hair);}
+    c=k*mix(vSkin,mix(vec3(.0135,.0115,.0105),vec3(.3,.29,.275),grey*(.75+.25*k.g)),hair);rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.38,1.1,hair);}
    else if(vTint<1.5)c=k*print(vUpper,top,vCloth,seed);
    else if(vTint<2.5){c=print(vLower,wrap,vCloth,seed);if(hem>.5){float far=clamp(1.-fwidth(vCloth.y)*40.,0.,1.),band=1.-smoothstep(.045,.05,vCloth.y),fine=.55+.45*step(.45,fract(vCloth.x*38.))*step(.5,fract(vCloth.y*60.));band*=mix(.75,fine,far);c=mix(c,seed<.4?vLower*.35:seed<.75?vUpper*.8:vec3(.36,.25,.09),band*.8);}c*=k;}
    else if(vTint<3.5)c=k*vExtra;

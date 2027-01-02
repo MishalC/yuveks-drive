@@ -211,7 +211,7 @@ def saree(kandy=False):
  body=Mesh.join(over);body.N=smooth_normals(body.P,body.tri)
  path=[[-.17,1.0,-.04],[-.15,1.04,.09],[-.04,1.12,.14],[.03,1.23,.15],[.078,1.35,.08],[.1,1.475,-.03],[.105,1.42,-.12],[.1,1.27,-.15],[.1,1.08,-.14],[.09,.9,-.17],[.08,.72,-.2],[.075,.6,-.2]]
  side=[[-.15,-1,0],[-.3,-.95,0],[-.5,-.85,0],[-.72,-.7,0],[-.9,-.35,-.1],[-1,0,0],[-1,.05,0],[-1,0,0],[-1,0,0],[-1,0,0],[-1,0,0],[-1,0,0]];width=[.16,.26,.27,.21,.14,.1,.11,.13,.15,.17,.18,.19] if kandy else [.24,.4,.54,.48,.26,.12,.14,.22,.3,.34,.36,.37]
- fall=no_sleeve(laid('fall',path,side,width,body,.011,LOWER,folds=ribs(5)));return Mesh.join([blouse,skirt,fall,*extra,woman_arms(),bare_feet(WOMAN)])
+ fall=no_sleeve(laid('fall',path,side,width,body,.011,LOWER,folds=ribs(5)));return Mesh.join([blouse,under(blouse),skirt,fall,*extra,woman_arms(),bare_feet(WOMAN)])
 
 # ---- everybody else
 SHOES=lambda body,tint=RAW:ground(WORK.take(0,[8,9,11,12],TILE['m110'],tint) if body is MAN else refit(WORK.take(0,[8,9,11,12],TILE['m110'],tint),MAN,body,.97),body)
@@ -226,6 +226,8 @@ def man_office():
  return Mesh.join([WORK.take(0,[2,3,4,6],T,UPPER),long_legs(KURTA,[7,8],'m204',1.02),top,WORK.take(0,[0,1],T,SKIN),SHOES(MAN)])
 def tee(body):m=BOY.take(0,[2,3,4,5,16],TILE['cm012'],UPPER);return m if body is BOY else refit(m,BOY,body)
 def chest_skin(body):m=BOY.take(1,[0],faces['boy']['tile'],SKIN);m=cut(m,1.235-m.P[:,1]);m.P=m.P-m.N*.002;return refit(m,BOY,body)
+def under(top): # the skin that shows inside a neckline, kept just below the cloth
+ m=chest_skin(WOMAN);m=cut(m,.175-np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));f_,b_,_=closest(m.P,top.P,top.tri);on=mixed(top.P,top.tri,f_,b_);n_=unit(mixed(top.N,top.tri,f_,b_));h_=((m.P-on)*n_).sum(1);m.P=m.P-n_*(np.where(h_>-.005,h_+.005,0)*step(.06,.03,np.linalg.norm(m.P-on,axis=1)))[:,None];return m
 def man_tee():return Mesh.join([tee(MAN),chest_skin(MAN),long_legs(WORK,[5,7],'m110',.865),bare_arms(MAN),bare_feet(MAN)])
 def man_sarong():
  form=WORK.take(0,[2,5,7],TILE['m110'],UPPER);cloth=tube('sarong',MAN,form.P[form.P[:,1]<1.1],sarong_folds,.9,.07,*RINGS['man'],REST['man'],LOWER,48,18,.012);return Mesh.join([*shirt_top(thigh=.08),cloth,bare_arms(MAN),bare_feet(MAN,.2)])
@@ -244,14 +246,14 @@ def woman_top():return blouse_(PILOT.take(0,[0],TILE['f169'],UPPER),.5,.12)
 def woman_arms():return PILOT.take(0,[5,6,1,2],TILE['f169'],SKIN)
 def woman_skirt():
  form=PILOT.take(0,[0,3,4],TILE['f169'],UPPER);rest=[belt(legs(WOMAN.head,WOMAN,1.)[0],RINGS['woman'][0])[0],REST['woman'][1]];skirt=tube('skirt',WOMAN,form.P[form.P[:,1]<1.1],skirt_folds,.97,.33,1.34,1.9,rest,LOWER,48,12,.01)
- top=hang(woman_top(),1.13,.935,Shape([(1.13,.148,.116,0),(1.0,.182,.142,-.015),(.91,.2,.16,-.02)]),3,cloth=plain_cloth(),thigh=.05);return Mesh.join([top,skirt,woman_arms(),bare_feet(WOMAN,.44)])
+ top=hang(woman_top(),1.13,.935,Shape([(1.13,.148,.116,0),(1.0,.182,.142,-.015),(.91,.2,.16,-.02)]),3,cloth=plain_cloth(),thigh=.05);return Mesh.join([top,under(top),skirt,woman_arms(),bare_feet(WOMAN,.44)])
 def woman_trousers():
- top=hang(woman_top(),1.13,.84,Shape([(1.13,.148,.116,0),(1.0,.182,.145,-.015),(.82,.205,.168,-.025)]),6,cloth=plain_cloth());T=TILE['f169'];return Mesh.join([top,long_legs(PILOT,[3,4],'f169',.9),woman_arms(),bare_feet(WOMAN)])
+ top=hang(woman_top(),1.13,.84,Shape([(1.13,.148,.116,0),(1.0,.182,.145,-.015),(.82,.205,.168,-.025)]),6,cloth=plain_cloth());T=TILE['f169'];return Mesh.join([top,under(top),long_legs(PILOT,[3,4],'f169',.9),woman_arms(),bare_feet(WOMAN)])
 def woman_kameez():
  T=TILE['f202'];torso=hang(woman_top(),1.13,.46,KAMEEZ.take(0,[2,5,10,11],T,UPPER),9,cloth=plain_cloth());low=torso.P[:,1]<.92;torso.W[low]=ring_weights(torso.P[low],WOMAN,REST['woman'],.92);over=torso.copy();over.N=smooth_normals(over.P,over.tri)
  path=[[-.085,.95,-.17],[-.09,1.15,-.15],[-.1,1.38,-.12],[-.11,1.47,-.04],[-.085,1.4,.06],[-.045,1.325,.115],[0,1.30,.13],[.045,1.325,.115],[.085,1.4,.06],[.11,1.47,-.04],[.1,1.38,-.12],[.09,1.15,-.15],[.085,.95,-.17]]
  side=[[1,0,0],[1,0,0],[1,0,0],[.9,.1,.3],[.6,.65,.3],[.35,.9,0],[0,1,0],[-.35,.9,0],[-.6,.65,.3],[-.9,.1,.3],[-1,0,0],[-1,0,0],[-1,0,0]];scarf=no_sleeve(laid('fall',path,side,[.14,.13,.11,.09,.09,.11,.13,.11,.09,.09,.11,.13,.14],over,.012,EXTRA,6,40,folds=ribs(4),picture=False))
- return Mesh.join([torso,scarf,long_legs(KAMEEZ,[3,4],'f202',.56),woman_arms(),bare_feet(WOMAN)])
+ return Mesh.join([torso,under(torso),scarf,long_legs(KAMEEZ,[3,4],'f202',.56),woman_arms(),bare_feet(WOMAN)])
 def woman_scarf():T=TILE['f202'];return Mesh.join([KAMEEZ.take(0,[2,5,6,7,10,11],T,UPPER),long_legs(KAMEEZ,[3,4],'f202',.5),KAMEEZ.take(0,[0,1],T,SKIN),KAMEEZ.take(0,[8,9,12,13],T,RAW)])
 def woman_dress():
  T=TILE['f202'];up=KAMEEZ.take(0,[2,5,6,7],T,UPPER);up=cut(up,np.where(np.abs(up.P[:,0])>.3,1,up.P[:,1]-.86));form=KAMEEZ.take(0,[2,5,10,11],T,UPPER);plain=lambda a,y:.010*soft(a,y,8,3,1)*step(.9,.45,y)+.003*soft(a+y,y,15,8,2)
@@ -340,18 +342,23 @@ WALKS=[('walk','m_walk_neutral_01',24,1,None),('walk2','m_walk_neutral_02',24,1,
 TAKES={'man':(MAN,MAN,WALKS+[('idle','m_idle_neutral_01',58,0,None),('idle2','m_idle_neutral_02',70,0,None),('look','m_idle_look_around_01',34,0,None),('phone','m_idle_neutral_01',40,0,'phone'),('talk','m_idle_neutral_02',70,0,'talk'),('sit','m_idle_neutral_01',30,0,'sit')]),
  'woman':(WOMAN,WOMAN,[('walk','f_walk_neutral_01',24,1,None),('slow','f_walk_stroll_01',24,1,None),('short','f_walk_stroll_01',24,.8,None),('shade','f_walk_stroll_01',24,.9,'umbrella'),('idle','f_idle_neutral_01',70,0,None),('idle2','f_idle_neutral_02',56,0,None),('hold','f_hold_bag_idle_01',90,0,None),('wait','f_idle_neutral_01',50,0,'umbrella'),('phone','f_idle_neutral_02',40,0,'phone'),('talk','f_idle_neutral_02',70,0,'talk'),('sit','f_idle_neutral_01',30,0,'sit')]),
  'child':(CHILD,MAN,[('walk','m_walk_neutral_01',24,1,None),('walk2','m_walk_neutral_02',24,1,None),('idle','m_idle_neutral_01',58,0,None),('look','m_idle_look_around_01',34,0,None),('talk','m_idle_neutral_02',70,0,'talk')])}
+SOLES={}
 def movement(body,source,ring,file,n,small,pose):
  mv=moves[file];st=turns_of(moves['f_idle_neutral_01' if source is WOMAN else 'm_idle_neutral_01'],source,None)[0][0]
  if small:T,hip,far=steps(mv,source,body,n,small,st)
  else:T,H=turns_of(mv,source,None);k=body.head[0,1]/source.head[0,1];T,hip=resample(T,H[:,0]*k,np.linspace(0,1,len(T)),n);far=0
  if pose:HOLD[pose](T,body)
- J=plant(T,hip,body) if pose=='sit' else chain(T,hip,body);q,_=rings_for(J,body,*RINGS['man' if ring!='woman' else 'woman'],True);return T,hip,q,far,(len(mv['turns'])-1)/mv['fps']
+ J=plant(T,hip,body) if pose=='sit' else chain(T,hip,body)
+ if small: # the real soles decide how high a walker is: where a heel or a toe would dip, the whole body rises a little
+  sole=SOLES.setdefault(ring,bare_feet(body,.05));dip=np.array([min(0,posed(sole,T[f],J[f],body)[0][:,1].min()) for f in range(n)]);hip[:n,1]-=np.minimum(dip,(np.roll(dip,1)+2*dip+np.roll(dip,-1))/4);hip[n]=hip[0];J=chain(T,hip,body)
+ q,_=rings_for(J,body,*RINGS['man' if ring!='woman' else 'woman'],True);return T,hip,q,far,(len(mv['turns'])-1)/mv['fps']
 if '--view' in sys.argv:
  VIEW=sys.argv[-1];exec(open(TEMP+'/view-now.py').read())
 
 if '--view' not in sys.argv:
  kinds=[(heads,(1500,300,72),lambda v:v[0]),(bodies,(2700,700,200),lambda v:v[0]),(things,(420,130,40),lambda v:v)];names=[n for k,_,_ in kinds for n in k];meshes=[g(k[n]) for k,_,g in kinds for n in k];counts=[c for k,c,_ in kinds for n in k]
- light=lighten(meshes,counts,blender,TEMP,pickle);flat_=[l for levels in zip(*light) for l in levels];data,info=streams(flat_);takes=[];cols=[]
+ # Further off, heads end at the neck: the skin below it is hidden, and would be pulled into long dark slivers.
+ low=[cut(m,m.P[:,1]-{'man':1.47,'woman':1.425,'child':1.17}[next(k for k,t in TAKES.items() if t[0] is b)]) for m,b in heads.values()];k=len(heads);made=lighten(meshes+low,[c[:1] if i<k else c for i,c in enumerate(counts)]+[(300,96)]*k,blender,TEMP,pickle);light=[made[i]+made[len(meshes)+i] for i in range(k)]+made[k:len(meshes)];flat_=[l for levels in zip(*light) for l in levels];data,info=streams(flat_);takes=[];cols=[]
  for c,(body,source,list_) in TAKES.items():
   for name,file,n,small,pose in list_:
    T,hip,q_,far,sec=movement(body,source,c,file,n,small,pose);takes.append([c,name,n,round(far,4),round(sec,3)]);q=quat(T)

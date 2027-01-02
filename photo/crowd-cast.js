@@ -1,8 +1,8 @@
 // Who the people are and what they wear. Everything follows from one number, so the same person always looks the same.
 const {min,max,floor,round}=Math
 // Skin as seen in Colombo: most people medium brown, some lighter, some darker. Nothing lighter than the first is ever used (people.test.mjs checks it).
-export const SKIN=['#b18667','#a97e60','#a27658','#9b7053','#956a4e','#8f6549','#885f44','#80583e','#765037','#694630']
-const HOW_MANY=[2,4,7,9,10,9,7,5,3,1]
+export const SKIN=['#a67a5c','#a07456','#9a6f52','#946a4d','#8e6549','#886044','#815a3f','#795239','#6e4a33','#62412d']
+const HOW_MANY=[3,5,8,10,10,9,7,5,3,1]
 const LIGHT=['#dcd9d1','#d3d7da','#b3c0cb','#9fafc0','#c3ccd1','#cbc2af','#b3bca9','#bda9a2','#d6cfbd','#a8b8b5'],DEEP=['#5f7488','#45566b','#744a49','#556a58','#877b6b','#6a6f78','#7d6a52','#4f4a56'],TEE=['#3b4757','#6e4240','#2c2e33','#bfbab0','#566d61','#94794a','#7f868b','#4d6372','#80584a','#5d6150']
 const TROUSER=['#26282c','#33373d','#1f2023','#4b4e52','#3d3a36','#2c333d','#5d5b56','#46423a','#6b6a66','#34302d'],JEAN=['#4a5462','#5b6570','#3c444f','#6a737c'],WRAP=['#5b3238','#3a5453','#6b5038','#45415c','#46594a','#686d70','#6a4a3e','#8d8a82']
 const SAREE=['#80505a','#55736f','#9a7656','#665e7b','#667a62','#8f6675','#5a6c84','#a0905f','#8d9194','#77596a','#b1a08f','#a27c80','#6f7f92','#8a6a52'],KANDYAN=['#d4cbb9','#c9b9a6','#a9b6b4','#c7a9a5','#b8b49c','#a3a9bb'],KURTA=['#945a67','#527a7f','#a98458','#6b6184','#647f66','#a87562','#57708a','#8a6a7f','#b9b09f','#75525a'],BLOUSE=['#d3cdc2','#b7a7a0','#a9b3b6','#8f6a72','#6c7f86','#b9a987','#857a92','#7c8a74'],PALE=['#ddd9cf','#cfcabd','#d8d3c9'],SCARF=['#2a2b30','#4d535c','#6f5a60','#b9b1a2','#4a5a5f','#77706c','#8d7c76','#303a44'],ROBE=['#1e1f23','#26272b','#2f2d33','#3a3f49','#514a4f'],BROLLY=['#212328','#212328','#26282d','#3c4a63','#6e4a54','#56695f','#7d6a80','#8f7a5a'],BAG=['#2b2a2b','#3c3029','#5a4434','#4a3a3c','#39424d'],SHOP=['#cfccc5','#c4a3a6','#3a3a3e','#a9b7ab','#b9bfc8','#c9b98f']
@@ -39,6 +39,6 @@ export function cast(p,asked,made){
  if(p.mode==='talk'&&!c.thing&&(p.turn===0||r()<.4))stand='talk'
  c.walk=walk??(CLOTHED.has(body)||body==='dress'?'short':pick(who==='man'?age>.75?['slow']:['walk','walk2','slow']:who==='child'?['walk','walk2']:['walk','slow']));c.rest=stand??pick(man?['idle','idle2','look']:who==='child'?['idle','look']:['idle','idle2'])
  c.tones=[shade(),upper,lower,extra].map(hex);c.code=round(grey*15)+16*top+128*wrap+1024*hem+2048*bald+4096*shaved
- const go=made?.takes[c.who][c.walk];if(go&&(p.mode==='walk'||p.mode==='cross'))p.speed=go.far*c.tall/go.sec*(.95+.13*hard) // at their own natural pace
+ const go=made?.takes[c.who][c.walk];if(go&&(p.mode==='walk'||p.mode==='cross'))p.speed=go.far*c.tall/go.sec*({short:1.32,shade:1.22,slow:1.18}[c.walk]??1)*(.95+.13*hard) // at their own natural pace, with quicker steps where they are short
  return c
 }
