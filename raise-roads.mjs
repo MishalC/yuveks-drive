@@ -56,10 +56,15 @@ const settle=(t,o)=>{if(t.fast||o.fast&&!o.main||o.pillars||t.L!==o.L||t.bridge|
 {const meet=(s,o)=>{const c=s.ux*o.uz-s.uz*o.ux;if(abs(c)<.02)return false;const px=o.a.x-s.a.x,pz=o.a.z-s.a.z,t=(px*o.uz-pz*o.ux)/c,q=(px*s.uz-pz*s.ux)/c;return t>-1e-6&&t<s.d+1e-6&&q>-1e-6&&q<o.d+1e-6&&s.a!==o.a&&s.a!==o.b&&s.b!==o.a&&s.b!==o.b}
  for(const s of S)if(s.tagged)for(const o of near(s))if(!o.rail&&o.id!==s.id&&!o.tagged&&meet(s,o))settle(s,o)}
 
+// A road that ends within half a metre of another one meets it there, as roadnet.mjs has it: the point got lost when the map was drawn. Both lie at one height.
+const ties=[],welds=[],welded=new Set();for(const n of N){if(n.arms.length!==1)continue;const s=n.arms[0];for(const o of ways(n.x-1,n.z-1,n.x+1,n.z+1)){if(o.rail||o===s||o.a===n||o.b===n||off(o,n.x,n.z)>.55||o.id===s.id&&abs(o.i-s.i)<4||[s,o].every(q=>q.bridge||q.fast||q.L>0)&&!(s.L===o.L&&[s,o].every(q=>q.fast&&!q.main&&!q.bridge)))continue
+ const t=s.a===n?0:s.d,q=along(o,n.x,n.z);welds.push([n,o,q,s]);welded.add(s.id+'/'+o.id).add(o.id+'/'+s.id);ties.push({s,o,t,q,weld:1},{s:o,o:s,t:q,q:t,weld:1})}}
+
 // ---- Where roads cross without a shared point, and which one is on top
 const crossings=[]
 for(const s of S){if(!(s.bridge||s.fast||s.L>0))continue
  for(const o of near(s)){if(o===s||o.id===s.id&&abs(o.i-s.i)<2)continue;if(!o.rail&&(o.bridge||o.fast||o.L>0)&&(o.id<s.id||o.id===s.id&&o.i<s.i))continue
+  if(welded.has(s.id+'/'+o.id)&&welds.some(([n,a,,b])=>(a.id===o.id&&b.id===s.id||a.id===s.id&&b.id===o.id)&&off(s,n.x,n.z)<20&&off(o,n.x,n.z)<20))continue
   const px=o.a.x-s.a.x,pz=o.a.z-s.a.z,c=s.ux*o.uz-s.uz*o.ux;if(abs(c)<.02)continue;const t=(px*o.uz-pz*o.ux)/c,q=(px*s.uz-pz*s.ux)/c;if(t<-1e-6||t>s.d+1e-6||q<-1e-6||q>o.d+1e-6)continue
   if([s.a,s.b].some(n=>n===o.a||n===o.b))continue
   if(abs(c)<.25&&s.fast&&o.fast&&s.L===o.L&&s.bridge===o.bridge)continue // two roads that merge
@@ -67,7 +72,7 @@ for(const s of S){if(!(s.bridge||s.fast||s.L>0))continue
   const e=min(70,(low.w/2+top.w/2*abs(s.ux*o.ux+s.uz*o.uz))/abs(c)+1);crossings.push({top,low,at,lo,e,rank:rank(top)})}}
 const plain=s=>!s.bridge&&!s.fast&&s.L<=0
 // Some roads on the ground cross another one, or a railway, without a point in common. Those places count as junctions too.
-const joints=new Set(),join=(s,o,t,q)=>{joints.add(t<s.d/2?s.a:s.b);if(!o.rail)joints.add(q<o.d/2?o.a:o.b)}
+const joints=new Set(welds.filter(([,o,,s])=>plain(o)||plain(s)).flatMap(([n,o,q])=>[n,q<o.d/2?o.a:o.b])),join=(s,o,t,q)=>{joints.add(t<s.d/2?s.a:s.b);if(!o.rail)joints.add(q<o.d/2?o.a:o.b)}
 for(const s of S){if(!plain(s))continue;for(const o of near(s)){if(o===s||o.id===s.id&&abs(o.i-s.i)<2||!o.rail&&(!plain(o)||o.a.id<s.a.id))continue
  const px=o.a.x-s.a.x,pz=o.a.z-s.a.z,c=s.ux*o.uz-s.uz*o.ux;if(abs(c)<.1)continue;const t=(px*o.uz-pz*o.ux)/c,q=(px*s.uz-pz*s.ux)/c;if(t<0||t>s.d||q<0||q>o.d||s.a===o.a||s.a===o.b||s.b===o.a||s.b===o.b)continue;join(s,o,t,q)}}
 // A junction with a road that stays on the ground.
@@ -83,7 +88,7 @@ function run(s,n){
 
 // Where the map gives no bridge and a link road reaches the ground close by, it crosses on the level.
 // The same where two links cross, unless the upper one passes over another road close by as well.
-const ties=[];let level=0;for(let i=crossings.length;i--;){const {top,low,at,lo}=crossings[i];if(top.fast&&low.fast&&!top.main&&!low.main&&!top.bridge&&!low.bridge&&top.L===low.L&&!crossings.some(c=>c.top.id===top.id&&c.low.id!==low.id&&hypot(c.top.a.x-top.a.x,c.top.a.z-top.a.z)<80)){ties.push({s:top,o:low,t:at,q:lo});crossings.splice(i,1);continue}if(top.fast&&!top.main&&!low.rail&&plain(low)&&!top.bridge&&top.L===low.L&&min(run(top,top.a).d,run(top,top.b).d)<90){join(top,low,crossings[i].at,crossings[i].lo);crossings.splice(i,1);level++}}
+let level=0;for(let i=crossings.length;i--;){const {top,low,at,lo}=crossings[i];if(top.fast&&low.fast&&!top.main&&!low.main&&!top.bridge&&!low.bridge&&top.L===low.L&&!crossings.some(c=>c.top.id===top.id&&c.low.id!==low.id&&hypot(c.top.a.x-top.a.x,c.top.a.z-top.a.z)<80)){ties.push({s:top,o:low,t:at,q:lo});crossings.splice(i,1);continue}if(top.fast&&!top.main&&!low.rail&&plain(low)&&!top.bridge&&top.L===low.L&&min(run(top,top.a).d,run(top,top.b).d)<90){join(top,low,crossings[i].at,crossings[i].lo);crossings.splice(i,1);level++}}
 
 // An expressway that runs along on top of a smaller road goes up on pillars for that stretch.
 let beside=0;for(const s of S){if(!s.main||s.pillars||s.bridge)continue;for(const o of near(s,10)){if(o.rail||!plain(o)||abs(s.ux*o.ux+s.uz*o.uz)<.9)continue;const x=(s.a.x+s.b.x)/2,z=(s.a.z+s.b.z)/2;if(off(o,x,z)>(s.w+o.w)/2-1.3)continue;if(min(run(s,s.a).d,run(s,s.b).d)<170)continue;crossings.push({top:s,low:o,at:s.d/2,lo:along(o,x,z),e:s.d/2+3,rank:3});beside++;break}}
@@ -137,7 +142,7 @@ function plan(c){
 }
 // No slope a car cannot climb, whatever the map says: the lower end comes up. Roads that stay low below another one are left alone as long as they can be.
 // A road that meets one road level and passes below another close by may be steeper.
-function ease(fast,road){const sharp=new Set(ties.map(q=>q.o.id).filter(id=>crossings.some(c=>c.low.id===id)));const q=new Heap(),done=new Set();for(const n of N)if(n.h>.3)q.push([-n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n)||-h<n.h-1e-6)continue;done.add(n);for(const s of n.arms){const o=other(s,n),need=-h-s.d*(s.fast?fast:sharp.has(s.id)?road*1.3:road);if(!done.has(o)&&need>o.h+.001){o.h=need;q.push([-need,o])}}}}
+function ease(fast,road){const sharp=new Set(ties.filter(q=>!q.weld).map(q=>q.o.id).filter(id=>crossings.some(c=>c.low.id===id)));const q=new Heap(),done=new Set();for(const n of N)if(n.h>.3)q.push([-n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n)||-h<n.h-1e-6)continue;done.add(n);for(const s of n.arms){const o=other(s,n),need=-h-s.d*(s.fast?fast:sharp.has(s.id)?road*1.3:road);if(!done.has(o)&&need>o.h+.001){o.h=need;q.push([-need,o])}}}}
 // A flyover does not sag between two crossings: a dip that never comes near the ground is filled up to the lower of its two sides.
 function fill(){const q=new Heap(),done=new Set(),open=n=>n.h>1.6&&!grounded(n)&&!lows.has(n)&&n.arms.length>1&&!n.arms.some(s=>s.fast);for(const n of N)if(n.h>1.6&&!open(n)||n.h<=1.6&&n.h>0)q.push([n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n))continue;done.add(n);for(const s of n.arms){const o=other(s,n);if(done.has(o)||!open(o))continue;o.h=max(o.h,h);q.push([o.h,o])}}}
 const how=(H,D,[g0,g1,L0])=>{let L=min(L0,H/g0),g=g0;if(H/g+L>D){L=min(L,D*.15);g=H/max(1,D-L)}return [g,min(L,H/g)]}
@@ -266,3 +271,4 @@ console.log({crossings:crossings.length,level,beside,narrowed:fit.size,roads:cou
 console.log('pieces over the slope limit',steep,[...steepList].sort((a,b)=>b[1]-a[1]).slice(0,40).map(([k,g])=>k+' '+(g*100).toFixed(1)+'%').join(' | '))
 const short=crossings.filter(c=>gap(c)<NEEDS(c)-.05);console.log('crossings with too little room',short.length,short.slice(0,12).map(c=>[c.top.name||c.top.type,c.low.name||c.low.type||'rail',(high(c.top,c.at)-high(c.low,c.lo)).toFixed(2),round(c.top.a.x),round(c.top.a.z)].join(' ')))
 console.log('bodies on a ground road',stood.slice(0,30).map(([s,o,d])=>[s.name||s.type,o.name||o.type,d.toFixed(1),round(s.a.x),round(s.a.z)].join(' ')).join(' | '))
+console.log('welds',welds.length,welds.filter(([n,o])=>n.h>.1||high(o,along(o,n.x,n.z))>.1).length)

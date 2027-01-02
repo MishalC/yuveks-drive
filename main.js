@@ -17,7 +17,7 @@ import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
 import {createKerb,expressway} from './photo/kerb.js'
 import {TUK,BIKE} from './photo/vehicle-data.js'
-import {heightOn,nearAt,floorOf,roofOf,margin,skirt,foot,grade} from './photo/levels.js'
+import {heightOn,nearAt,floorOf,roofOf,margin,skirt,foot,grade,apart} from './photo/levels.js'
 import {createMarket} from './photo/market.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
@@ -124,6 +124,7 @@ function near(x,z){
 // The same for something at height Y: a road far above or below it does not count.
 const around=(X,Z,r=4)=>roadIndex.search({minX:X-r,minY:Z-r,maxX:X+r,maxY:Z+r}),level=(X,Z,Y=y)=>photo?nearAt(around(X,Z),X,Z,Y):near(X,Z)
 if(photo)lowest=()=>floorOf(around(x,z),x,z)
+const guide={apart:(X,Z,dx,dz)=>apart(around(X,Z,1),X,Z,dx,dz,y),middle:()=>{const q=level(x,z);return q.R&&q.best<4?[q.X,q.Z]:[x,z]}}
 const rear=new Image();rear.src=key+'Rear.webp'
 const [tuk,sky]=await Promise.all([gpu?new GLTFLoader().loadAsync(key+'.glb'):Promise.resolve({scene:new T.Group()}),photo?null:new T.TextureLoader().loadAsync('sky.jpg'),firstWorld,rear.decode(),Promise.allSettled([document.fonts.load('32px LocalSI'),document.fonts.load('32px LocalTA')])])
 const sun=new T.DirectionalLight(0xffefd5,2.68);s.add(sun,sun.target)
@@ -1029,7 +1030,7 @@ function hud(){
  $('#bar').setAttribute('stroke-dasharray',(1+abs(v)*258/top)+' 346');prevSpeed=speed
  }
  if(gear!==prevGear){if(gpu)$('#gear').textContent=gear;prevGear=gear}
- nav.tick(x,z,yaw,v)
+ nav.tick(x,z,yaw,v,photo&&guide)
  if(!nav.dirty&&hypot(x-prevX,z-prevZ)<1.1&&abs(yaw-prevYaw)<.025)return
  prevX=x;prevZ=z;prevYaw=yaw
  const street=level(x,z).R?.n,name=street||origin[0]
@@ -1222,7 +1223,7 @@ function loop(now){
 }
 // A timer can advance physics between draws. The clock consumes each interval only once.
 fpsAt=last=performance.now();simulation.reset(last);started=true
-nav.drive({state:()=>[x,z,yaw,v],pause:()=>{pad.stop();touch.release();paused=true;keys={};audio?.enable(false)},resume})
+nav.drive({state:()=>photo?[...guide.middle(),yaw,v]:[x,z,yaw,v],pause:()=>{pad.stop();touch.release();paused=true;keys={};audio?.enable(false)},resume})
 if(!gpu)$('#view').onclick=e=>{const [L,T,W,H]=miniBox(innerWidth,innerHeight);if(e.clientX>=L&&e.clientX<=L+W&&e.clientY>=T&&e.clientY<=T+H)nav.show()}
 setInterval(()=>{if(!paused&&!document.hidden){sync();pad.read()}},1000/60)
 loop(last);$('#load').hidden=true
