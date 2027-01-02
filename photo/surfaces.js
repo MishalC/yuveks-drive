@@ -2,6 +2,7 @@
 // Distances on every surface are in metres, and one wear map adds cracks, blotches and rain streaks so tiles do not repeat visibly.
 import * as T from 'three'
 import {sunDirection} from './look.js'
+import {asphalt,tarmac,line,paint,paving} from './road-surfaces.js'
 
 const bend=`
 varying vec2 vM;varying vec3 vW;uniform sampler2D pCol,pNor,pWear;
@@ -43,40 +44,27 @@ export async function createSurfaces(r){
   return m
  }
 
- const road=make('road',`
-  vec4 broad=texture2D(pWear,vM*vec2(.031,.023)),fine=texture2D(pWear,vM/11.3);
-  float pick=smoothstep(.4,.6,broad.g);vec2 a=vM/4.04,b=vM.yx/5.3+.37;
-  vec3 tc=mix(texture2D(pCol,a).rgb,texture2D(pCol,b).rgb,pick);vec4 pk=mix(texture2D(pNor,a),texture2D(pNor,b),pick);
-  tilt=(pk.xy*2.-1.)*1.15;rough=pk.b*.98;
-  float x=abs(vM.x),half_=vRoad.x,main_=vRoad.y;
-  vec3 c=vec3(.13,.13,.131)*pow(tc/vec3(.245,.228,.216),vec3(1.1))*(.72+.56*broad.g);
-  // Tyres polish two bands in every lane. Oil drips between them.
-  float lane=main_>.5?half_*.25:half_*.5,inLane=abs(mod(x,lane*2.)-lane),band=exp(-pow((inLane-.78)/.3,2.)),oil=exp(-pow(inLane/.24,2.))*smoothstep(.35,.7,fine.b);
-  c*=1.-.2*band*(.6+.8*broad.b);c*=1.-.3*oil;rough-=.13*band;
-  float split=fine.r*smoothstep(.46,.62,texture2D(pWear,vM*.013+.21).g+.12*broad.b);c*=1.-.62*split;tilt*=1.-.5*split;
-  // Blown sand and dirt collect along the kerb.
-  float dust=smoothstep(half_-1.1,half_-.05,x+.5*(fine.g-.5))*(.35+.5*broad.g);c=mix(c,vec3(.215,.19,.152)*(.7+.6*fine.g),dust*.5);
-  // Square repairs: newer, darker asphalt with a tarred rim.
-  vec2 cell=vec2(floor(vM.x/3.1),floor(vM.y/13.)),h2=fract(sin(vec2(dot(cell,vec2(12.7,78.2)),dot(cell,vec2(39.3,11.1))))*437.5);
-  if(h2.x<.3){vec2 q=abs(vec2(mod(vM.x,3.1)-1.55,mod(vM.y,13.)-4.-h2.y*5.))-vec2(.55+.6*h2.y,1.+2.2*h2.x/.3);float away=max(q.x,q.y)+(fine.g-.5)*.12,f=fwidth(away)+.01,in_=1.-smoothstep(-f,f,away),rim=1.-smoothstep(.035,.05+f,abs(away));c=mix(c,vec3(.075,.074,.074)*(.75+.5*tc.g/.228),in_*.62);c=mix(c,vec3(.028),rim*.6);rough-=.12*rim;}
+ // The finished Marine Drive block. Its asphalt and paving follow the same rules as the roads of the whole map.
+ const road=make('asphalt',`
+  vec2 m=vW.xz;${asphalt}
+  float x=abs(vM.x),half_=vRoad.x,main_=vRoad.y;vec3 c=${tarmac('.3')};
+  float inLane=main_>.5?min(abs(x-half_*.25),abs(x-half_*.71)):abs(x-half_*.5),band=max(0.,1.-abs(inLane-.78)*1.7),oil=max(0.,1.-inLane*2.2);
+  c*=1.+.17*band*(.45+wear.b);c*=1.-.2*oil*(.4+wear.b);rough-=.08*band;c*=1.-.5*wear.r*smoothstep(.6,.85,slow);
+  float e=half_-x;c=mix(c,vec3(.2,.155,.112)*(.5+.5*grain),.42*smoothstep(.95,.1,e+.8*(wear.b-.5)+.2*(wear.g-.5))+.34*smoothstep(.2,.02,e));
+  float row=floor(vM.y/29.);vec2 h=fract(sin(vec2(row*7.13,row*3.71)+2.)*437.5);
+  if(h.x<.34){vec2 q=abs(vec2(vM.x-(h.y-.5)*half_*1.2,vM.y-row*29.-5.-h.y*18.))-vec2(.5+.6*fract(h.y*13.),.9+2.4*fract(h.x*23.));float away=max(q.x,q.y)+(wear.g-.5)*.05,f=fwidth(away)+.008;c*=1.-.32*(1.-smoothstep(-f,f,away));c=mix(c,vec3(.03),.55*(1.-smoothstep(.028,.028+f,abs(away))));}
   if(main_>.5){
-   float w=fwidth(vM.x),along=vM.y,f=fwidth(along);
-   #define LINE(d,h) (clamp((h-(d))/w+.5,0.,1.)*min(1.,2.*(h)/w))
-   float yellow=LINE(abs(x-(half_-.62)),.065)*(vM.x>0.?clamp(main_-1.,0.,1.):1.),centre=LINE(abs(x-.14),.055),k=abs(fract(along/7.)-.5)*7.;
-   float dash=LINE(abs(x-half_*.5),.06)*clamp((1.45-k)/max(f,.01)+.5,0.,1.);
-   float worn=smoothstep(.16,.46,fine.g*.55+texture2D(pWear,vM*.43).g*.5-.3*band-.1*broad.b);
-   float zebra=0.;for(int i=0;i<4;i++)zebra=max(zebra,LINE(abs(along-crossings[i]),1.3));zebra*=LINE(abs(mod(x+.12,.9)-.45),.24)*step(x,half_-.9);
+   float w=fwidth(vM.x)+1e-4,along=vM.y,f=fwidth(along);${line}
+   float yellow=LINE(abs(x-(half_-.62)),.055,w)*(vM.x>0.?clamp(main_-1.,0.,1.):1.),centre=LINE(abs(x-.15),.06,w),k=abs(fract(along/7.)-.5)*7.;
+   float dash=LINE(abs(x-half_*.5),.06,w)*clamp((1.45-k)/max(f,.01)+.5,0.,1.);
+   float zebra=0.;for(int i=0;i<4;i++)zebra=max(zebra,LINE(abs(along-crossings[i]),1.3,w));zebra*=LINE(abs(mod(x+.12,.9)-.45),.24,w)*step(x,half_-.9);
    float clear_=0.;for(int i=0;i<4;i++)clear_=max(clear_,step(abs(along-crossings[i]),2.1));centre*=1.-clear_;dash*=1.-clear_;yellow=max(0.,yellow-zebra);
-   vec3 paint=mix(vec3(.62,.6,.55),vec3(.58,.36,.055),yellow);float cover=max(max(max(yellow,centre),dash),zebra)*(.18+.74*worn);
-   c=mix(c,paint*(.75+.3*tc.g/.5),cover);rough=mix(rough,.62,cover);tilt*=1.-.45*cover;
+   float worn=smoothstep(.08,.4,wear.g*.7+(grain-1.)*.5-.16*band),cover=max(max(max(yellow,centre),dash),zebra)*(.5+.44*worn);
+   c=mix(c,mix(${paint.white},${paint.yellow},yellow)*(.8+.2*grain),cover);rough=mix(rough,.75,cover);
   }
-  diffuseColor.rgb=c;`,{attributes:'attribute vec2 lane;varying vec2 vRoad;',pass:'vRoad=lane;',extra:'uniform float crossings[4];'})
+  diffuseColor.rgb=c;`,{attributes:'attribute vec2 lane;varying vec2 vRoad;',pass:'vRoad=lane;',extra:'uniform float crossings[4];',normal:''})
 
- const paver=make('paver',`
-  vec3 tc=texture2D(pCol,vM/1.8).rgb;vec4 pk=texture2D(pNor,vM/1.8);float blot=texture2D(pWear,vW.xz*.052).g,spot=texture2D(pWear,vW.zx*.19).g;
-  tilt=(pk.xy*2.-1.)*1.1;rough=pk.b*1.15;
-  vec3 c=pow(tc/vec3(.248,.207,.155),vec3(1.05))*vec3(.235,.208,.18);c*=.66+.62*blot;c*=mix(1.,.7,smoothstep(.56,.72,spot));
-  diffuseColor.rgb=c;`)
+ const paver=make('brick',paving('vM','.3','(vM.y-.16)'),{normal:''})
 
  // Tint comes from the vertex colour. The height of the roof edge tells the rain where to run from.
  const plaster=make('plaster',`
