@@ -17,10 +17,10 @@ header{top:calc(28px + var(--head));left:calc(32px + var(--left))}nav{top:calc(2
 .pedal{width:86px;height:128px;border-radius:24px;padding-bottom:14px}#gas{height:176px;width:94px;border-color:var(--y)}
 .pedal:before{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(var(--power,0)*100%);background:#ffdc45aa}#brake:before{background:#ff6b4aaa}.pedal span{position:relative}
 #handbrake{width:66px;height:66px;border-radius:50%;align-items:center;font-size:12px;margin-bottom:0}#handbrake.held{background:var(--y);color:#122132;text-shadow:none}
-@media(max-width:600px) and (orientation:portrait){#stickZone{width:46vw}#stick{left:16px;width:128px;height:128px;top:calc(100% - 152px)}#knob{width:58px;height:58px;margin:-29px 0 0 -29px}
+@media(max-width:600px) and (orientation:portrait){header h1{font-size:26px}#stickZone{width:46vw}#stick{left:16px;width:128px;height:128px;top:calc(100% - 152px)}#knob{width:58px;height:58px;margin:-29px 0 0 -29px}
  #pedals{right:calc(12px + var(--right));gap:10px;display:grid;grid-template-columns:auto auto;justify-items:center}#handbrake{grid-column:1/3;justify-self:end;width:62px;height:62px}.pedal{width:70px;height:112px}#gas{width:78px;height:154px}.meter{bottom:auto;top:calc(86px + var(--head));left:auto;right:calc(30px + var(--right));transform:none;width:96px;height:96px}#speed{font-size:31px}}
-/* A phone on its side: the dial moves to the top middle, off the car. */
-@media (max-height:500px){.meter{bottom:auto;top:calc(10px + var(--head));width:90px;height:90px}#speed{font-size:30px}.meter small{display:none}}}
+/* A phone on its side: the dial moves under the buttons, off the car and clear of the directions. */
+@media (max-height:500px){.meter{bottom:auto;top:calc(86px + var(--head));left:auto;right:calc(34px + var(--right));transform:none;width:90px;height:90px}#speed{font-size:30px}.meter small{display:none}}}
 #perf{width:fit-content;position:fixed;z-index:3;top:106px;pointer-events:none;background:#101e2be8;padding:9px 13px;border-radius:9px;font:600 12px/1.45 monospace;max-width:calc(100vw - 48px)}
 #bench{font:600 13px/1.5 monospace;color:var(--y);margin:6px auto}
 dialog{max-height:90dvh;overflow-y:auto;touch-action:pan-y}dialog *{touch-action:pan-y}
