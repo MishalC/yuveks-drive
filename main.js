@@ -14,7 +14,7 @@ import {createTraffic} from './photo/traffic.js'
 import {createCabin} from './photo/cabin.js'
 import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
-import {createKerb} from './photo/kerb.js'
+import {createKerb,expressway} from './photo/kerb.js'
 import {TUK,BIKE} from './photo/vehicle-data.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
@@ -757,10 +757,13 @@ function queue(){
  for(let c of traffic.filter(c=>{let q=c.lead;for(let i=0;q&&q!==c&&i<traffic.length;i++)q=q.lead;return q===c}))c.lead=null
 }
 // Where a vehicle joins the traffic: on a road wide enough for it, mostly the ones ahead, clear of the others and out of sight once the drive has begun.
+const walled=car=>{const k=fleet.kind(car.slot);return k===TUK||k===BIKE} // not allowed on an expressway
+// How high the road lies under a vehicle that drives along it. Everything that moves takes its height from here.
+const roadHeight=(t,x,z)=>0
 function join(car){
  const wide=isBus(car.slot)?10:fleet.bulk(car.m).z>2.4?9:6,ahead=[x-sin(yaw)*60,z-cos(yaw)*60];let best=null,score=1/0
  for(let i=0;i<9;i++){
-  const t=pick(lanes);if(!t||t.w<wide)continue
+  const t=pick(lanes);if(!t||t.w<wide||expressway(t)&&walled(car))continue
   const f=t.d*(.1+.8*rand()),X=t.x+sin(t.a)*f,Z=t.z+cos(t.a)*f,far=hypot(X-x,Z-z),front=(x-X)*sin(camYaw)+(z-Z)*cos(camYaw)
   if(far<27||far>185||time>2&&far<110&&front>-12||traffic.some(q=>q.t&&hypot(q.m.position.x-X,q.m.position.z-Z)<13))continue
   const value=hypot(X-ahead[0],Z-ahead[1])*(t.w<9?2.4:1)+rand()*50;if(value<score){score=value;best=[t,f]}
@@ -786,18 +789,21 @@ function updateCars(dt){
  if(car.f>t.d||car.f<0){
  let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
  for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
- if(q===t||q.w<(photo?isBus(slot)?10:6:8))continue
+ if(q===t||q.w<(photo?isBus(slot)?10:6:8)||photo&&expressway(q)&&walled(car))continue
  let d=q.x===u&&q.z===w?1:q.u===u&&q.v===w&&q.one!='yes'?-1:0
  if(!d)continue
  let value=cos(q.a-t.a)*dir*d+(t.n===q.n?.3:0)
  if(value>score){score=value;next=q;car.dir=d}
  }
  if(!next){car.t=null;m.visible=false;continue}
+ if(photo){ // it waits at the corner while someone stands where it is going
+ const way=car.dir,long=fleet.bulk(m).z;if((car.hold=(car.hold||0)+dt)<9&&traffic.some(o=>o!==car&&o.t===next&&o.dir===way&&(way>0?o.f:next.d-o.f)<long+fleet.bulk(o.m).z+.8)){car.dir=dir;car.f=dir>0?t.d:0;continue}
+ car.hold=0}
  car.t=t=next;dir=car.dir;car.f=dir>0?0:t.d;car.gap={from:m.position.clone(),a:m.rotation.y}
  }
  let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&t.w>=12?2.4*car.lane:off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
- m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
+ m.position.y+=roadHeight(t,m.position.x,m.position.z);m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
  if(photo&&car.gap){ // from one road to the next it turns over a few metres instead of all at once
  const g=car.gap;if(g.from){g.x=g.from.x-m.position.x;g.z=g.from.z-m.position.z;g.a=wrap(g.a-m.rotation.y);g.from=null}
  const k=Math.exp(-dt*2.6);g.x*=k;g.z*=k;g.a*=k;m.position.x+=g.x;m.position.z+=g.z;m.rotation.y+=g.a;if(hypot(g.x,g.z)<.02&&abs(g.a)<.01)car.gap=null
