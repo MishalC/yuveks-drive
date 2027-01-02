@@ -130,11 +130,18 @@ export function createRoads({surf,street}){
   for(const o of list){const c=dot(n,o.n),w=[o.x-x,o.z-z],D=dot(w,o.n)/c,r=(n[0]*D-w[0])*o.e[0]+(n[1]*D-w[1])*o.e[1];if(D>0&&D<g.w+.5&&r>-.5&&r<o.d+.5&&(!best||D/2<best.lim))best={lim:D/2,kind:g.one&&o.one&&dot(g.e,o.e)>0?-2:-1}}
   return best
  }
+ // Some side roads stop in the middle of the road they meet, without a shared point. How far does that round end stick out
+ // past the far edge? Returns null for any other end.
+ function stub(g,end){const [x,z]=at(g,end);if(node(x,z).arms.length>1)return null;let out=null
+  for(const o of hood(g).touching){const s=clamp((x-o.x)*o.e[0]+(z-o.z)*o.e[1],0,o.d),d=hypot(x-o.x-o.e[0]*s,z-o.z-o.e[1]*s);if(d<o.h-.3)out=min(out??9,g.h+d-o.h)}return out}
+ const SPARE=.09,sunk=(o,x,z)=>[0,1].some(end=>{const [u,v]=at(o,end);return hypot(x-u,z-v)<o.h+.3&&(stub(o,end)??9)<SPARE})
  // Where the two sides of a piece run inside other road.
  function covers(g){let out=sides.get(g);if(out)return out
   out=[[],[]];sides.set(g,out);for(const o of hood(g).touching){
    for(const s of [0,1]){const k=s?-1:1,x=g.x+g.n[0]*g.h*k,z=g.z+g.n[1]*g.h*k;let c=inside(x,z,...g.e,g.d,o,o.h-EPS)
     if(c&&c[1]-c[0]>.01)c=inside(x,z,...g.e,g.d,o,o.h);else{c=abs(dot(o.n,g.e))<.02&&ahead(o,g)?inside(x,z,...g.e,g.d,o,o.h+.02):null;if(c&&c[1]-c[0]<1)c=null}
+    // The far edge runs on past a side road that stops just short of it.
+    if(c&&c[1]-c[0]<1.8&&sunk(o,x+g.e[0]*(c[0]+c[1])/2,z+g.e[1]*(c[0]+c[1])/2))continue
     if(c)out[s].push({a:c[0],b:c[1],o})}}
   return out
  }
@@ -151,7 +158,7 @@ export function createRoads({surf,street}){
    if(q.b){const t=turn(out,q.b.o),A=abs(t),m=g.h*tan(A/2),k=(end?-t:t)>0?0:1;if(A<.0006)return
     const tight=m>g.d*.5||m>q.b.g.d*.5||list.length>0&&!!shared(g,list,s,k?1:-1),sign=k?-1:1,no=[g.n[0]*sign,g.n[1]*sign],K=ceil(A/2/.16);if(!tight)(end?hi:lo)[1-k]=end?g.d-m:m
     pies.push({s,si:tight?s:end?g.d-m:m,xi:tight?0:-sign*g.h,sign,k,arc:Array.from({length:K+1},(_,i)=>spin(no,t*i/K/2)),N:q.N})}
-   else pies.push({s,si:s,xi:0,sign:0,arc:Array.from({length:11},(_,i)=>spin(g.n,(end?-1:1)*PI*i/10)),N:q.N,lone:q.N.arms.length<2})
+   else pies.push({s,si:s,xi:0,sign:0,arc:Array.from({length:11},(_,i)=>spin(g.n,(end?-1:1)*PI*i/10)),N:q.N,lone:q.N.arms.length<2&&stub(g,end)===null})
   })
   // Places where the cross-section changes: junctions, side roads, shared middles.
   const stops=[0,g.d],near_=[0,1].map(end=>ahead_(g,end));if(near_[0]&&near_[1]){const room=near_[0].far+near_[1].far+g.d;for(const q of near_)q.kind=room<6?.5:room<13?min(q.kind,1):q.kind}
@@ -180,7 +187,7 @@ export function createRoads({surf,street}){
   covers(g).forEach((c,s)=>{const k=s?-1:1,x=g.x+g.n[0]*g.h*k,z=g.z+g.n[1]*g.h*k;let free=[[0,g.d]];for(const {a,b} of c)free=cut(free,a,b)
    for(const [a,b] of free){const ax=x+g.e[0]*a,az=z+g.e[1]*a,bx=x+g.e[0]*b,bz=z+g.e[1]*b;s?add(bx,bz,ax,az,null):add(ax,az,bx,bz,null)}})
   for(const end of [0,1]){
-   const N=node(...at(g,end)),h=N.arms.reduce((m,a)=>max(m,a.g.h),0);if(N.arms.find(a=>a.g.h===h)?.g!==g)continue
+   const N=node(...at(g,end)),h=N.arms.reduce((m,a)=>max(m,a.g.h),0);if(N.arms.find(a=>a.g.h===h)?.g!==g||(stub(g,end)??9)<SPARE)continue
    let free=[[0,PI*2]]
    for(const a of N.arms){const w=a.g.h<h-EPS?asin(a.g.h/h):PI/2,m=atan2(a.o[0],a.o[1]);for(const k of [-PI*2,0,PI*2])free=cut(free,m-w+k,m+w+k)}
    if(!free.length)continue
