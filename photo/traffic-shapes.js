@@ -1,6 +1,7 @@
 // Shapes of the other vehicles: what vehicle-data.js makes, more local kinds, and thinner copies for the distance.
 import {SHAPES,shape as made,wheelOf as wheel,BUS,TUK,BIKE,HATCH,LORRY,STOOD} from './vehicle-data.js'
 import {BODY_SPECS} from '../ny/car-models.js'
+import {GLOW} from '../ny/modelling.js'
 export {BUS,TUK,BIKE,HATCH,LORRY,STOOD}
 export const KEI=10,MICRO=11,KINDS=12 // the tall little hatchback and the small flat-fronted van that fill Colombo's streets
 const {abs,hypot,floor}=Math
@@ -38,7 +39,14 @@ function oneLamp(a){
  const kept=[];for(let k=0;k<index.length;k+=3)if(part[index[k]]!==2&&part[index[k+1]]!==2&&part[index[k+2]]!==2)kept.push(index[k],index[k+1],index[k+2])
  a.index=new index.constructor(kept);return a
 }
-const local=(i,level,part)=>{const a=made(i,level,part);return i===TUK&&part!=='glass'?oneLamp(a):a}
+// The gaps round a door are torn where they run up the windscreen post, so above the waist they take the colour of the body.
+function whole(a,i){
+ const s=BODY_SPECS[SHAPES[i]],waist=s.edge.reduce((m,[,y])=>Math.max(m,y),0)+.015,{position:p,tint:t,finish:f}=a
+ for(let k=0;k<f.length;k+=4)if(f[k+2]===SEAM&&p[k/4*3+1]>waist){t.fill(255,k,k+4);f[k]=26;f[k+1]=1;f[k+2]=0}
+ return a
+}
+const SEAM=Math.round(GLOW.SEAM/15*255)
+const local=(i,level,part)=>{const a=made(i,level,part);return part==='glass'?a:i===TUK?oneLamp(a):BODY_SPECS[SHAPES[i]]&&i!==BUS?whole(a,i):a}
 
 // The same shape with fewer corners: those closer together than `size` become one, unless they face apart or are another material.
 // Number plates and boards keep theirs, because a picture lies on them.

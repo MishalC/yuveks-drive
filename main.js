@@ -15,6 +15,7 @@ import {createCabin} from './photo/cabin.js'
 import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
 import {createKerb} from './photo/kerb.js'
+import {TUK,BIKE} from './photo/vehicle-data.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
 import {createTrees,createPlants} from './photo/plants.js'
@@ -624,7 +625,7 @@ if(gpu&&!photo){
 const parkedModels=photo?fleet.parked:gpu?Array.from({length:14},(_,i)=>{
  const m=models[i%4].clone();m.visible=false;s.add(m);return m
 }):[]
-const kerb=photo&&createKerb({fleet,roadIndex,rails:()=>rails,paint:city.roads,stops:()=>city.furniture?.stops||[],street,height:env.rise,origin,built:(X,Z,dx,dz)=>wallAt(X,Z,dx,dz,24)<24})
+const kerb=photo&&createKerb({fleet,roadIndex,rails:()=>rails,paint:city.roads,stops:()=>city.furniture?.stops||[],street,height:env.rise,origin,built:(X,Z,dx,dz)=>wallAt(X,Z,dx,dz,24)<24,market:atlas.starts.find(([n])=>n==='Pettah')})
 let lanes=[] // the roads traffic can start on, listed again with every layout
 const scenery=new T.InstancedMesh(cube,solid,1800),tool=new T.Object3D(),tone=new T.Color()
 scenery.frustumCulled=false;scenery.castShadow=scenery.receiveShadow=true
@@ -764,7 +765,7 @@ function join(car){
   if(far<27||far>185||time>2&&far<110&&front>-12||traffic.some(q=>q.t&&hypot(q.m.position.x-X,q.m.position.z-Z)<13))continue
   const value=hypot(X-ahead[0],Z-ahead[1])*(t.w<9?2.4:1)+rand()*50;if(value<score){score=value;best=[t,f]}
  }
- if(best){car.t=best[0];car.f=best[1];car.dir=car.t.one=='yes'?1:pick([1,-1]);car.lane=rand()<.45?-1:1}
+ if(best){car.t=best[0];car.f=best[1];car.dir=car.t.one=='yes'?1:pick([1,-1]);car.lane=rand()<.45?-1:1;const k=fleet.kind(car.slot);car.sway=k===BIKE?(rand()<.5?.95:-.9):(rand()-.5)*(k===TUK?.8:isBus(car.slot)?.1:.4);car.pace=k===BIKE?1.15:.85+rand()*.25;car.gap=null}
 }
 function updateCars(dt){
  if(photo)queue()
@@ -781,7 +782,7 @@ function updateCars(dt){
  let {t,dir}=car
  let red=signals.some(l=>l.list.includes(t)&&(dir>0?l.X===t.u&&l.Z===t.v:l.X===t.x&&l.Z===t.z)&&phase(t.a)!==2&&(dir>0?t.d-car.f:car.f)<min(t.d*.65,isBus(slot)?16:11))
  let past=(m.position.x-x)*sin(t.a)*dir+(m.position.z-z)*cos(t.a)*dir>0
- if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(t.w<8?6:isBus(slot)?7:10)
+ if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(t.w<8?6:isBus(slot)?7:10)*(car.pace||1)
  if(car.f>t.d||car.f<0){
  let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
  for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
@@ -792,11 +793,15 @@ function updateCars(dt){
  if(value>score){score=value;next=q;car.dir=d}
  }
  if(!next){car.t=null;m.visible=false;continue}
- car.t=t=next;dir=car.dir;car.f=dir>0?0:t.d
+ car.t=t=next;dir=car.dir;car.f=dir>0?0:t.d;car.gap={from:m.position.clone(),a:m.rotation.y}
  }
- let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&t.w>=12?2.4*car.lane:off
+ let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&t.w>=12?2.4*car.lane:off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
  m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
+ if(photo&&car.gap){ // from one road to the next it turns over a few metres instead of all at once
+ const g=car.gap;if(g.from){g.x=g.from.x-m.position.x;g.z=g.from.z-m.position.z;g.a=wrap(g.a-m.rotation.y);g.from=null}
+ const k=Math.exp(-dt*2.6);g.x*=k;g.z*=k;g.a*=k;m.position.x+=g.x;m.position.z+=g.z;m.rotation.y+=g.a;if(hypot(g.x,g.z)<.02&&abs(g.a)<.01)car.gap=null
+ }
  if(gpu&&!photo){
   const type=slot%5,dist=hypot(x-m.position.x,z-m.position.z)
   const near=nearCars[type]&&dist<budgets.traffic+(car.close?4:0)
