@@ -94,6 +94,9 @@ export function quad(ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz,[px,py,pw,ph],c=WHITE,t
  for(let i=0;i<4;i++){const p=n*3,q=n*4,a=i===1||i===2,b=i>1;pos[p]=i===0?ax:i===1?bx:i===2?cx:dx;pos[p+1]=i===0?ay:i===1?by:i===2?cy:dy;pos[p+2]=i===0?az:i===1?bz:i===2?cz:dz
   uvs[n*2]=(turn?b:a)?u1:u0;uvs[n*2+1]=(turn?!a:b)?v1:v0;nor[q]=nx;nor[q+1]=ny;nor[q+2]=nz;hue[q]=c[0];hue[q+1]=c[1];hue[q+2]=c[2];n++}
 }
+// Takes out what is written so far, so a big mesh can be made over several frames.
+export function take(){const k=[pos.slice(0,n*3),uvs.slice(0,n*2),nor.slice(0,n*4),hue.slice(0,n*4)];n=0;return k}
+export function join(list){for(const k of list){if(n+k[0].length/3>CAP)break;pos.set(k[0],n*3);uvs.set(k[1],n*2);nor.set(k[2],n*4);hue.set(k[3],n*4);n+=k[0].length/3}}
 export function cut(){
  const g=new T.BufferGeometry(),q=n/4,I=n<65536?new Uint16Array(q*6):new Uint32Array(q*6);for(let i=0,k=0;i<q;i++){const a=i*4;I[k++]=a;I[k++]=a+1;I[k++]=a+2;I[k++]=a;I[k++]=a+2;I[k++]=a+3}
  g.setIndex(new T.BufferAttribute(I,1));g.setAttribute('position',new T.BufferAttribute(pos.slice(0,n*3),3));g.setAttribute('uv',new T.BufferAttribute(uvs.slice(0,n*2),2));g.setAttribute('normal',new T.BufferAttribute(nor.slice(0,n*4),4,true));g.setAttribute('color',new T.BufferAttribute(hue.slice(0,n*4),4,true))
@@ -178,7 +181,7 @@ export function cart(F,u,v,r,ended){
 // Steel railing along the kerb. Its bars are only worth drawing from close by.
 export function railing(F,w,fine){
  if(!fine){for(const y of [.96,.2])F.rod(-w/2,y,0,w/2,y,0,.022,PALE);for(const u of [-w/2+.02,w/2-.02])F.rod(u,0,0,u,1,0,.028,PALE);return}
- const k=round(w/.15);for(let i=1;i<k;i++)F.rod(-w/2+i*w/k,.2,0,-w/2+i*w/k,.96,0,.009,PALE)
+ const k=round(w/.15),r=.011;for(let i=1;i<k;i++){const u=-w/2+i*w/k;F.face([u-r,.2,0],[u+r,.2,0],[u+r,.96,0],[u-r,.96,0],PIC.plain,PALE);F.face([u+r,.2,0],[u-r,.2,0],[u-r,.96,0],[u+r,.96,0],PIC.plain,PALE)}
 }
 
 // ---- Signs and cloth on the front of a shop building. L: length of the wall, G: height of the first slab, H: height of the building.

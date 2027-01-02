@@ -79,10 +79,10 @@ export function* layStalls(i,j,around){
     if(middle(s+w/2)){s+=4;continue}
     // Away from the heart of the market the stalls stand in short runs, and whole stretches have none.
     const run=floor(s/22),[mx,mz]=at(s,FRONT);if(chance(t.id,t.i*64+run,side+777)>=trade(mx,mz,t.n)){s=(run+1)*22+.05;continue}
-    let deep=0;for(const q of [2.7+.6*r(4),2.2,1.7])if(fits(s,w,q)){deep=q;break}
+    let deep=0;for(const q of [2.7+.6*r(4),2.2,1.7,1.2,.8])if(fits(s,w,q)){deep=q;break}
     if(!deep){s+=.9;continue}
     // With a building close behind, its shops should be seen: there people sell from sheets and boxes on the ground, with gaps between them.
-    const open=!near.some(q=>q[5]===.35&&q[6]<s+w&&q[7]>s&&q[8]<7.5),kind=open?'stall':'mat';if(!open&&r(7)<.45){s+=w+.4;continue}
+    const open=deep>1.6&&!near.some(q=>q[5]===.35&&q[6]<s+w&&q[7]>s&&q[8]<7.5),kind=open?'stall':'mat';if(!open&&r(7)<.24){s+=w+.4;continue}
     const [x,z]=at(s+w/2,FRONT)
     if(floor(x/160)===i&&floor(z/160)===j&&inMarket(x,z))out.push({kind,x,z,turn:side>0?t.a-PI/2:t.a+PI/2,w,deep,key:Math.imul(t.id|0,73856093)^Math.imul(t.i*64+n,19349663)^side,under:R.some(q=>fast(q)&&away(x,z,q.x,q.z,q.u,q.v)<q.w/2+8),road:t,side,s:s+w/2})
     s+=w+(r(5)<.07?1.1+r(6):.05+.14*r(6)) // now and then an alley
@@ -94,7 +94,7 @@ export function* layStalls(i,j,around){
      const s=(n+.5)*w;if(shut.some(q=>s+w/2>q[0]+2&&s-w/2<q[1]-2))continue
      const x=t.x+S*s,z=t.z+C*s;let o=null,by=null;for(const r of parallel){const u=r.u-r.x,v=r.v-r.z,k=min(1,max(0,((x-r.x)*u+(z-r.z)*v)/(u*u+v*v))),d=V(r.x+u*k,r.z+v*k)+FRONT+t.w/2,e=abs(U(r.x+u*k,r.z+v*k)-s);if(d>4&&e<.6&&d<t.w/2+r.w/2+9&&(o===null||d<o)){o=d;by=r}}
      if(by){if(t.id<by.id||t.id===by.id&&t.i<by.i)add(s,(o-by.w/2-t.w/2)/2,true)}
-     else if(chance(t.id,t.i*64+n,side+1500)>.05){const [a,b]=at(s,.3);if(ways.every(r=>away(a,b,r.x,r.z,r.u,r.v)>r.w/2+.2))add(s,.3,false)}
+     else if(chance(t.id,t.i*64+(n>>2),side+1500)>.3){const [a,b]=at(s,.3);if(ways.every(r=>away(a,b,r.x,r.z,r.u,r.v)>r.w/2+.2))add(s,.3,false)}
     }
    }
   }

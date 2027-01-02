@@ -84,10 +84,11 @@ export function createMarket({s,surf}){
  // The jobs of one cell, each about a millisecond: the stalls themselves, then their goods a stretch at a time.
  function prepare(h){
   const {cell:{i,j,root}}=h,X=i*160,Z=j*160,list=h.list,frames=q=>parts.frame(q.x-X,q.z-Z,q.turn,q.kind==='rail'?.15:.03),made=new Map(),jobs=[]
-  jobs.push(()=>{
-   parts.clear();for(const q of list){const F=frames(q),r=roll(q.key);if(q.kind==='rail'){parts.railing(F,q.w,false);continue}ground(parts.frame(q.x-X,q.z-Z,q.turn),q,r);if(q.kind==='stall'){const m=parts.stall(F,q.w,q.deep,r);made.set(q,m);parts.hoarding(F,q.w,m.H,r,q.under)}else if(r()<.8)parts.umbrella(F,(r()-.5)*(q.w-1.4),-.45-r()*.5,r)}
-   hang(root,X,Z,0);stats.stalls+=list.length
+  const some=[];for(let from=0;from<list.length;from+=24)jobs.push(()=>{
+   parts.clear();for(const q of list.slice(from,from+24)){const F=frames(q),r=roll(q.key);if(q.kind==='rail'){parts.railing(F,q.w,false);continue}ground(parts.frame(q.x-X,q.z-Z,q.turn),q,r);if(q.kind==='stall'){const m=parts.stall(F,q.w,q.deep,r);made.set(q,m);parts.hoarding(F,q.w,m.H,r,q.under)}else if(r()<.8)parts.umbrella(F,(r()-.5)*(q.w-1.4),-min(.45+r()*.5,q.deep-.25),r)}
+   some.push(parts.take())
   })
+  jobs.push(()=>{parts.clear();parts.join(some);hang(root,X,Z,0);stats.stalls+=list.length})
   const sets=new Map();for(const q of list){const c=floor(q.x/42)+','+floor(q.z/42),l=sets.get(c);l?l.push(q):sets.set(c,[q])}
   for(const l of sets.values())jobs.push(()=>{
    parts.clear()
@@ -97,8 +98,8 @@ export function createMarket({s,surf}){
      parts.trim(F,q.w,made.get(q),r)
      for(let u=-a+.1;u<a-.45;){const k=r(),w=min(.5+r()*.9,a-u-.05);if(k<.34)parts.heap(F,u+w/2,.3,w,.44,r);else if(k<.5)parts.tray(F,u+w/2,.3,w,.46,r);else if(k<.66){parts.boxes(F,u+.25,.3,r);u-=w-.5}else if(k<.73){parts.sacks(F,u+.3,.28,r)}else if(k<.78){parts.drum(F,u+.3,.28,r);u-=w-.6}else if(k<.81)parts.cart(F,u+.45,.25,r,true);u+=w+.08+r()*.3}
     }else{
-     for(let u=-a+.1;u<a-.5;){const k=r(),w=min(.9+r()*1,a-u-.05),d=.6+r()*.5;if(k<.42)parts.tray(F,u+w/2,-.1,w,d,r);else if(k<.74)parts.heap(F,u+w/2,-.05,w,d+.2,r);else if(k<.86)parts.boxes(F,u+.3,.1,r);else if(k<.92)parts.drum(F,u+.35,.05,r);else if(k<.97&&a-u>1.9){parts.cart(F,u+.9,-.1,r,false);u+=.8}u+=w+.1+r()*.25}
-     if(r()<.5)parts.boxes(F,(r()-.5)*q.w*.7,-1.1,r);if(r()<.3)parts.sacks(F,(r()-.5)*q.w*.5,-1.2,r)
+     for(let u=-a+.1;u<a-.5;){const k=r(),w=min(.9+r()*1,a-u-.05),d=min(.6+r()*.5,q.deep-.1);if(k<.42)parts.tray(F,u+w/2,-.1,w,d,r);else if(k<.74)parts.heap(F,u+w/2,-.05,w,min(d+.2,q.deep),r);else if(k<.86)parts.boxes(F,u+.3,.1,r);else if(k<.92)parts.drum(F,u+.35,.05,r);else if(k<.97&&a-u>1.9){parts.cart(F,u+.9,-.1,r,false);u+=.8}u+=w+.1+r()*.25}
+     if(q.deep>1.5&&r()<.5)parts.boxes(F,(r()-.5)*q.w*.7,-1.1,r);if(q.deep>1.5&&r()<.3)parts.sacks(F,(r()-.5)*q.w*.5,-1.2,r)
     }
    }
    const o=hang(root,X,Z,NEAR);if(o)h.near.push(o)
@@ -106,18 +107,19 @@ export function createMarket({s,surf}){
   return jobs
  }
  // Once a frame, before the street furniture, which keeps clear of the stalls.
- let first=true
+ let first=true,calls=0
  function frame(cells,x,z){
   all=cells;for(const [k,h] of laid)if(cells.get(k)!==h.cell)laid.delete(k);for(const [k,f] of fronts)if(f.cell.root.parent===null&&f.mesh&&!cells.has(k))fronts.delete(k)
   for(const h of laid.values())for(const o of h.near){const [a,b,c]=o.userData.spot;o.visible=hypot(a-x,b-z)-c<NEAR}
   if(x<MARKET.x0-400||x>MARKET.x1+400||z<MARKET.z0-400||z>MARKET.z1+400)return
-  const from=performance.now()
+  // Behind the loading screen everything close by is laid. What lies further off follows within the first second.
+  const from=performance.now(),until=calls<90?3:.5;calls++
   do{
-   let best=null,far=1e9;for(const c of cells.values()){const h=plan(c.i,c.j);if(!h||h.jobs&&!h.jobs.length)continue;const d=hypot((c.i+.5)*160-x,(c.j+.5)*160-z);if(d<far){far=d;best=h}}
-   if(!best)break
-   if(!best.list){let q;do{q=best.steps.next();if(q.done)best.list=q.value}while(!q.done&&(first||performance.now()-from<.5))}
+   let best=null,far=1e9;for(const c of cells.values()){const h=plan(c.i,c.j);if(!h||h.jobs&&!h.jobs.length)continue;const d=hypot(max(0,c.i*160-x,x-c.i*160-160),max(0,c.j*160-z,z-c.j*160-160))+hypot(c.i*160+80-x,c.j*160+80-z)*.01;if(d<far){far=d;best=h}}
+   if(!best||first&&far>75)break
+   if(!best.list){let q;do{q=best.steps.next();if(q.done)best.list=q.value}while(!q.done&&(first||performance.now()-from<until))}
    else if(!best.jobs)best.jobs=prepare(best);else{best.jobs.shift()();if(!best.jobs.length)stats.cells++}
-  }while(first||performance.now()-from<.5)
+  }while(first||performance.now()-from<until)
   const ms=performance.now()-from;if(first)stats.spent=ms;else stats.longest=max(stats.longest,ms);first=false
  }
  return {stock,front,finish,frame,covers,stats,get plans(){return laid}}
