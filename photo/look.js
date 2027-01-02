@@ -5,9 +5,9 @@ import {RGBELoader} from 'three/addons/loaders/RGBELoader.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
 // Measured from the sky photo: the sun is 12.8 degrees up. It is turned to set over the sea, a little north of west.
-const AZIMUTH=-160*Math.PI/180,HEIGHT=12.835*Math.PI/180,TURN=(49.488+160)/360
+const AZIMUTH=-160*Math.PI/180,HEIGHT=46.5*Math.PI/180,TURN=(36+160)/360
 export const sunDirection=new T.Vector3(Math.cos(HEIGHT)*Math.cos(AZIMUTH),Math.sin(HEIGHT),Math.cos(HEIGHT)*Math.sin(AZIMUTH))
-const SUN=[4.2,3.76,2.43]
+export const SUN=[7.2,6.75,5.9]
 
 const skyCode=`
 uniform sampler2D skyBase,skyDetail;
@@ -64,7 +64,7 @@ void main(){
  vec2 s=at*2.-1.;vec3 ray=ahead+right*(s.x*lens.x)+up*(s.y*lens.y);float stretch=length(ray);ray/=stretch;
  if(d>=1.){
   vec3 c=skyColor(ray)*mix(vec3(1.),vec3(.8,.98,1.12),smoothstep(.02,.5,ray.y));float a=dot(ray,sun);
-  c+=vec3(1.,.9,.62)*(smoothstep(.99992,.99997,a)*60.+pow(max(a,0.),900.)*3.);
+  c+=vec3(1.,.97,.9)*(smoothstep(.99992,.99997,a)*60.+pow(max(a,0.),900.)*3.);
   color=vec4(mix(c,horizon(ray),smoothstep(.035,-.004,ray.y)),1.);return;
  }
  vec3 c=textureLod(scene,at,0.).rgb;float z=metres(d);
@@ -132,7 +132,7 @@ void main(){
  vec3 a=soft(at+vec2(step_.x,0.)),b=soft(at-vec2(step_.x,0.)),d=soft(at+vec2(0.,step_.y)),e=soft(at-vec2(0.,step_.y));
  vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));
  c=clamp(c+(c*4.-a-b-d-e)*sharp,lo*.9,hi*1.06);c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
- c*=vec3(1.,1.,1.035); // white balance part way towards the warm sun
+ c*=vec3(1.,1.,.985); // white balance part way towards the warm sun
  vec2 v=at-.5;c*=1.-dot(v,v)*.28;
  c=AgXToneMapping(c);
  float y=dot(c,vec3(.2126,.7152,.0722));
@@ -168,7 +168,7 @@ export async function createLook({r,s,cam,sun}){
  // Ambient light comes from the same photo. Sunlit ground and sea fill the lower half.
  const around=`vec3 around(vec3 e){
    vec3 up=textureLod(skyBase,skyAt(vec3(e.x,max(e.y,.02),e.z)),0.).rgb;
-   vec3 down=mix(vec3(.105,.092,.066),vec3(.035,.06,.066),smoothstep(-.1,.5,-e.x));
+   vec3 down=mix(vec3(.34,.31,.255),vec3(.06,.115,.13),smoothstep(-.1,.5,-e.x));
    return mix(down,up,smoothstep(-.06,.02,e.y));}`
  // Rough surfaces cannot show sky detail, so nine numbers stand in for the blurred sky picture there.
  function glow(pass){
@@ -196,9 +196,9 @@ export async function createLook({r,s,cam,sun}){
  glow(pass)
  const lens={value:new T.Vector4()},frame={value:0},u=v=>({value:v}),vec2=()=>u(new T.Vector2()),vec3=()=>u(new T.Vector3()),mat=()=>u(new T.Matrix4())
  const ao=pass(occlusion,{lens,frame,depthMap:u(null),size:vec2()})
- const mixed=pass(compose,{...sky,lens,scene:u(null),depthMap:u(null),shade:u(null),half_:vec2(),right:vec3(),up:vec3(),ahead:vec3(),sun:u(sunDirection),eye:u(2),density:u(.00118)})
+ const mixed=pass(compose,{...sky,lens,scene:u(null),depthMap:u(null),shade:u(null),half_:vec2(),right:vec3(),up:vec3(),ahead:vec3(),sun:u(sunDirection),eye:u(2),density:u(.00055)})
  const taa=pass(resolve,{frame,now:u(null),past:u(null),depthMap:u(null),size:vec2(),outSize:vec2(),jitter:vec2(),back:mat(),ago:mat(),inside:mat(),outside:mat(),boxA:vec3(),boxB:vec3(),fresh:u(1),body:u(0)})
- const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(2.5)})
+ const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(1.12)})
  const target=(w,h,o={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,...o})
  let light=true,scene,shade,whole,history=[],W=0,H=0,w=0,h=0,scale=1,count=0
  // Eleven bits a channel: half the memory traffic, which matters on a chip that shares memory with the processor.

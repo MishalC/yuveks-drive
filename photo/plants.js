@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {drawSheet,SIZE} from './leaf-sheet.js'
 import {createShapes} from './plant-shapes.js'
-import {sunDirection} from './look.js'
+import {sunDirection,SUN} from './look.js'
 const {hypot,sin,cos,abs,min,max,floor,round,sqrt,PI}=Math
 
 // main.js still asks for shared tree shapes. They now live in createPlants.
@@ -41,7 +41,7 @@ void main(){
  }else{
   vec2 k=textureGrad(barkN,vAt,gx,gy).xy*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.9);c*=textureGrad(barkC,vAt,gx,gy).rgb/vec3(.354,.299,.24);
  }
- const vec3 S=vec3(${sunDirection.toArray().map(v=>v.toFixed(5)).join()}),SUN=vec3(4.2,3.76,2.43);
+ const vec3 S=vec3(${sunDirection.toArray().map(v=>v.toFixed(5)).join()}),SUN=vec3(${SUN.map(v=>v.toFixed(2)).join()});
  // Sun, with the crown's own shadow. Beyond the shadowed area the depth inside the crown stands in for it.
  float lit=smoothstep(.3,.95,ao);vec2 rim=abs(vS.xy-.5)*2.;float edge=smoothstep(.82,1.,max(rim.x,rim.y));
  if(edge<1.){float a=n*6.2831853;vec2 o=vec2(cos(a),sin(a))*shadowTexel*1.2;float s=.5*(step(vS.z,unpackRGBAToDepth(texture2DLodEXT(directionalShadowMap[0],vS.xy+o,0.)))+step(vS.z,unpackRGBAToDepth(texture2DLodEXT(directionalShadowMap[0],vS.xy-o,0.))));lit=mix(s,lit,edge);}
