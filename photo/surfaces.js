@@ -126,10 +126,11 @@ export async function createSurfaces(r){
   float hard=own*smoothstep(.5,.62,urban*1.25-.3+wall*(.12+.36*urban)+worn*.3*urban+(.5-broad.g)*.7+(.5-near_.g)*.35-lush*.22-lawn*.9-spot.a);
   vec3 soil=mix(vec3(.215,.172,.108),vec3(.232,.15,.088),own*smoothstep(1500.,8000.,m.x));soil=mix(soil,vec3(.34,.285,.195),max(worn*.35*own,spot.a));
   vec3 grass=mix(vec3(.088,.112,.035),mix(vec3(.108,.124,.036),vec3(.07,.11,.03),near_.b),own*max(lawn,.5+lush*.5))*(1.+.06*lawn*sin(dot(m,vec2(.62,.27))));
+  grass*=mix(vec3(1.),mix(vec3(.84,.9,.86),vec3(1.4,1.14,.95),smoothstep(.38,.62,broad.g*.7+near_.g*.3)),own);
   vec3 c=mix(soil*pow(d.g,1.15),grass*mix(pow(d.g,1.15),d.r,own),green);
   float t=broad.g*.65+near_.g*.35;vec3 slab=mix(mix(vec3(.2,.183,.155),vec3(.275,.25,.205),smoothstep(.4,.5,t)),vec3(.31,.25,.17),.8*smoothstep(.53,.66,t))*d.b*(.78+.44*near_.b)*(1.-.5*near_.r);
   c=mix(c,slab,hard)*(1.-.3*wall*wall*own);
-  vec4 pk=texture2D(pNor,m/3.1);tilt=(pk.xy*2.-1.)*(.9-.6*hard);rough=.97-.08*hard;
+  vec4 pk=texture2D(pNor,m/3.1);tilt=(pk.xy*2.-1.)*(.9-.6*hard-.4*spot.a);rough=.97-.08*hard;
   diffuseColor.rgb=c;`,{metres:'vec2(0.)',uniforms:ground,extra:'uniform sampler2D pZone,pSpot;',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
 
  // Grass tufts on a grid that moves with the car. The graphics chip looks up where grass grows and folds the rest away.
@@ -143,7 +144,7 @@ export async function createSurfaces(r){
    float a=h.x*6.2832,c=cos(a),s=sin(a);vec3 p=position;p.xz*=.7+.6*h.y;p.xz=mat2(c,-s,s,c)*p.xz;p.xz+=p.y*p.y*(.25*(h-.5)+.05*sin(clock*1.7+m.x*.7+m.y*.4));
    transformed=tall<.03?vec3(0.,-9.,0.):vec3(m.x,-.1,m.y)+p*vec3(tall*1.5+.05,tall,tall*1.5+.05);vTuft=vec2(position.y,fract(h.x*7.+h.y*3.));vW=transformed;}`})
  const withTuft=tuft.onBeforeCompile;tuft.onBeforeCompile=sh=>{withTuft(sh);sh.vertexShader=`#define TUFT ${tuft.userData.spacing.toFixed(3)}\n#define REACH ${tuft.userData.reach.toFixed(1)}\nuniform sampler2D pWear,pZone,pSpot;uniform vec2 middle;uniform float clock;\n`+sh.vertexShader}
- tuft.userData={spacing:.95,reach:25,middle}
+ tuft.userData={spacing:.95,reach:22,middle}
 
  // The railway bed: crushed stone, half-buried sleepers and rust that has run off the rails. uv holds metres across and along the track.
  const gravel=make('ballast',`

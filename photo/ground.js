@@ -47,8 +47,8 @@ export function createGround(env){
  // Collects four-sided faces, one normal each, always facing the sky or the side they are seen from.
  class Pile{
   constructor(){this.p=[];this.n=[];this.u=[];this.c=[]}
-  quad(a,b,c,d,ua,ub,uc,ud,tint){
-   const e=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],f=[d[0]-a[0],d[1]-a[1],d[2]-a[2]],n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],l=hypot(...n)||1
+  quad(a,b,c,d,ua,ub,uc,ud,tint,up){
+   const e=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],f=[d[0]-a[0],d[1]-a[1],d[2]-a[2]],n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],l=hypot(...n)||1;if(up){n[0]*=.25;n[1]=l;n[2]*=.25}
    for(const [v,w] of [[a,ua],[b,ub],[c,uc],[a,ua],[c,uc],[d,ud]]){this.p.push(v[0],v[1],v[2]);this.n.push(n[0]/l,n[1]/l,n[2]/l);this.u.push(w[0],w[1]);if(tint)this.c.push(tint[0],tint[1],tint[2])}
   }
   add(m,parent,order){return this.p.length?still(geometry(this.p,this.u,m!==surf.sand&&this.n,this.c.length&&this.c),m,parent,order):null}
@@ -112,11 +112,12 @@ export function createGround(env){
   if(12.57*size/l/l>.86&&size>7000&&size<34000){const a=noise(x,z)*PI,u=11*sin(a),v=11*cos(a);stroke(d,x-u,z-v,x+u,z+v,1.2,2.2,WORN,1);return d}
   if(!galle)for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n],A=N[i],B=N[(i+1)%n],o=3.4;stroke(d,a[0]+A[0]*o,a[1]+A[1]*o,b[0]+B[0]*o,b[1]+B[1]*o,.55,1.5,WORN,.95)}
   // Short cuts people have walked across the grass.
-  for(let i=0,made=0;i<14&&made<(galle?5:3);i++){
+  const paths=min(16,galle?6:3+size/13000),wide=size>40000&&!galle?1:0;
+  for(let i=0,made=0;i<90&&made<paths;i++){
    const a=p[floor(noise(x+i,z)*n)],b=p[floor(noise(x,z+i)*n)],far=hypot(a[0]-b[0],a[1]-b[1]);if(far<32)continue
    if(![.15,.3,.5,.7,.85].every(t=>inside(p,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t)))continue
    let u=a[0],v=a[1];const K=ceil(far/14),bow=(noise(i,x)-.5)*far*.22,c=(b[1]-a[1])/far,e=-(b[0]-a[0])/far
-   for(let j=1;j<=K;j++){const t=j/K,w=bow*sin(t*PI)+(noise(j,z)-.5)*1.6,X=a[0]+(b[0]-a[0])*t+c*w,Z=a[1]+(b[1]-a[1])*t+e*w;stroke(d,u,v,X,Z,.4,1.3,WORN,.9);u=X;v=Z}
+   for(let j=1;j<=K;j++){const t=j/K,w=bow*sin(t*PI)+(noise(j,z)-.5)*1.6,X=a[0]+(b[0]-a[0])*t+c*w,Z=a[1]+(b[1]-a[1])*t+e*w;stroke(d,u,v,X,Z,.4+wide*(made&1)*.7,1.3+wide*(made&1),WORN,.95);u=X;v=Z}
    made++
   }
   return d
@@ -129,8 +130,8 @@ export function createGround(env){
  const rows=new Map()
  function shoreline(j){
   if(rows.has(j))return;const root=new T.Group(),piles={sand:new Pile(),land:new Pile(),paver:new Pile(),concrete:new Pile()},sea=[],shore=[],cover=[];rows.set(j,root)
-  const S=1;let last=null
-  for(let m=0;m<=16;m+=S){
+  let last=null
+  for(let m=0;m<=16;m++){
    const z=j*CELL+m*10,q=at(z);if(!q||q.k==='h'){last=null;continue}
    const y=level(z),x=q.x,w=min(70,q.room-5),c={...q,z,y,w,land:q.k==='b'?x+w*.5:q.k==='w'?x-.2:x+2.2,end:q.k==='w'?x:x+1.5}
    if(last){
@@ -177,11 +178,11 @@ export function createGround(env){
   for(const {x,z,a,d} of list){
    const X=cos(a),Z=-sin(a),K=max(1,round(d/9));let last=null
    for(let i=0;i<=K;i++){
-    const t=d*i/K,u=x+sin(a)*t,v=z+cos(a)*t,up=step(.3,4.5,near(u,v).best),c={u,v,t,y:-.055+.13*up},p=(c,o,y)=>[c.u+X*o,y,c.v+Z*o]
+    const t=d*i/K,u=x+sin(a)*t,v=z+cos(a)*t,up=step(.3,4.5,near(u,v).best),c={u,v,t,y:-.055+.13*up,h:.105+.025*up},p=(c,o,y)=>[c.u+X*o,y,c.v+Z*o]
     if(last){
-     const A=last,B=c,strip=(pile,o,y,e,w,tint)=>pile.quad(p(A,o,A.y+y),p(B,o,B.y+y),p(B,e,B.y+w),p(A,e,A.y+w),[o,A.t],[o,B.t],[e,B.t],[e,A.t],tint)
+     const A=last,B=c,strip=(pile,o,y,e,w,tint)=>pile.quad(p(A,o,A.y+y),p(B,o,B.y+y),p(B,e,B.y+w),p(A,e,A.y+w),[o,A.t],[o,B.t],[e,B.t],[e,A.t],tint,tint===rust)
      strip(bed,-2.9,-.2,-1.75,0);strip(bed,-1.75,0,1.75,0);strip(bed,1.75,0,2.9,-.2)
-     for(const o of [-.84,.84]){strip(steel,o-.045,-.02,o-.035,.13,rust);strip(steel,o-.035,.13,o+.035,.13,worn);strip(steel,o+.035,.13,o+.045,-.02,rust)}
+     for(const o of [-.84,.84]){const h=(A.h+B.h)/2;strip(steel,o-.045,-.02,o-.035,h,rust);strip(steel,o-.035,h,o+.035,h,worn);strip(steel,o+.035,h,o+.045,-.02,rust)}
     }
     last=c
    }
@@ -192,7 +193,7 @@ export function createGround(env){
  // ---- grass tufts ---------------------------------------------------------------------------------------------------
  {
   const {reach,spacing,middle}=surf.tuft.userData,p=[],seats=[],g=new T.InstancedBufferGeometry(),look=new T.Vector3()
-  for(let i=0;i<7;i++){const a=i*2.4,o=.1+.13*noise(i,3),w=.035+.02*noise(i,5),h=.55+.45*noise(i,7),x=o*cos(a),z=o*sin(a),c=-sin(a)*w,d=cos(a)*w;p.push(x-c,0,z-d,x+c,0,z+d,x*2.1,h,z*2.1)}
+  for(let i=0;i<5;i++){const a=i*2.4,o=.1+.13*noise(i,3),w=.035+.02*noise(i,5),h=.55+.45*noise(i,7),x=o*cos(a),z=o*sin(a),c=-sin(a)*w,d=cos(a)*w;p.push(x-c,0,z-d,x+c,0,z+d,x*2.1,h,z*2.1)}
   for(let i=-reach;i<reach;i++)for(let j=-reach;j<reach;j++)if(hypot(i+.5,j+.5)<reach)seats.push(i,j)
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(p.map((_,i)=>i%3===1?1:0),3));g.setAttribute('seat',new T.InstancedBufferAttribute(new Float32Array(seats),2))
   const o=new T.Mesh(g,surf.tuft);o.frustumCulled=false;o.receiveShadow=true;o.onBeforeRender=()=>{env.cam.getWorldDirection(look);const l=hypot(look.x,look.z)||1,k=spacing*reach*.72;middle.value.set(env.cam.position.x+look.x/l*k,env.cam.position.z+look.z/l*k)};s.add(o)
@@ -227,6 +228,8 @@ export function createGround(env){
   }
   for(let m=0;m<16;m++){const z=c.j*CELL+m*10,a=at(z),b=at(z+10);if(!a||!b||a.k==='h'||a.x>edge[2]+20||a.x<edge[0]-150||z<5420&&z>-1940)continue
    const w=q=>q.k==='b'?min(70,q.room-5):q.k==='r'?1:-5,A=w(a),B=w(b),o=a.k==='b'?14:4;tri(d,[a.x-9,z,1],[b.x-9,z+10,1],[b.x+B,z+10,1],SAND);tri(d,[a.x-9,z,1],[b.x+B,z+10,1],[a.x+A,z,1],SAND);tri(d,[a.x+A,z,1],[b.x+B,z+10,1],[b.x+B+o,z+10,0],SAND);tri(d,[a.x+A,z,1],[b.x+B+o,z+10,0],[a.x+A+o,z,0],SAND)}
+  // Nothing grows in the sea.
+  for(let m=0;m<16;m++){const z=c.j*CELL+m*10,a=at(z),b=at(z+10);if(!a||!b||a.k==='h'||max(a.x,b.x)<edge[0])continue;const o=edge[0]-9;tri(d,[o,z,1],[o,z+10,1],[min(edge[2]+9,b.x-2),z+10,1],WALL);tri(d,[o,z,1],[min(edge[2]+9,b.x-2),z+10,1],[min(edge[2]+9,a.x-2),z,1],WALL)}
   const q=at((c.j+.5)*CELL);if(q&&abs(q.x-edge[0])<900)for(let k=-3;k<4;k++)shoreline(c.j+k);rocks(c)
   for(const [j,o] of rows)if(abs(j-c.j)>8){s.remove(o);o.traverse(m=>m.geometry?.dispose());rows.delete(j)}
   piles.w.add(surf.land,c.root,BED+.5);piles.c.add(surf.concrete,c.root,BED+.5);piles.s.add(surf.sand,c.root,BED+.5)
