@@ -1,8 +1,14 @@
 // Generate detailed traffic off the frame thread. Send one transferable mesh at a time.
 import {carArrays} from './ny/car-models.js'
-import {shape} from './photo/traffic-shapes.js'
-self.onmessage=({data:i})=>{
+import {shape,models} from './photo/traffic-shapes.js'
+const buffers=a=>Object.values(a).map(v=>v.buffer);let ready
+self.onmessage=async({data:i})=>{
+ if(i.models){ // first the models from Blender; whatever is not among them is made below
+  ready=models('photo/traffic.bin').then(list=>{for(const [i,level,body,wheel] of list)postMessage({i,level,body,wheel},buffers(body));return new Set(list.map(([i])=>i))},()=>new Set)
+  return
+ }
  if(i.photo){ // the photo look asks for several detail levels, with glass as a separate piece
+  if(ready&&(await ready).has(i.i))return postMessage({done:true})
   const body=shape(i.i,i.level),glass=i.level<2?shape(i.i,i.level,'glass'):null
   return postMessage({...i,body,glass},[body,glass].flatMap(a=>a?Object.values(a).map(v=>v.buffer):[]))
  }

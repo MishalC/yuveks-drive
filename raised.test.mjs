@@ -5,8 +5,8 @@ import {gunzipSync} from 'node:zlib'
 import RBush from 'rbush'
 import {cut,nearAt,heightOn,margin,CLEAR,STEP} from './photo/levels.js'
 const {hypot,abs,min,max,floor,sin,cos}=Math,read=f=>fs.readFileSync(new URL(f,import.meta.url)),json=f=>JSON.parse(read(f))
-const ranges=json('docs/map/ranges.json'),raised=json('docs/map/raised.json'),roads=[],rails=[],rows=new Map(),files={}
-for(const [n,start,len] of Object.values(ranges))for(const r of JSON.parse(gunzipSync((files[n]??=read('docs/map/area'+n+'.dat')).subarray(start,start+len))))if(r[1]==='r'||r[1]==='t')rows.set(r[0],r)
+const ranges=json('docs/map/ranges.json'),raised=json('docs/map/raised.json'),roads=[],rails=[],rows=new Map(),houses=new Map(),files={}
+for(const [n,start,len] of Object.values(ranges))for(const r of JSON.parse(gunzipSync((files[n]??=read('docs/map/area'+n+'.dat')).subarray(start,start+len))))if(r[1]==='r'||r[1]==='t')rows.set(r[0],r);else if(r[1]==='b'&&r[2].length>2)houses.set(r[0],r[2])
 const wide=(n,type)=>n==='Marine Drive'?15:n==='Galle Road'?14:['primary','trunk','motorway'].includes(type)?12:type==='secondary'?10:type==='tertiary'?9:type==='service'?5.2:6.7
 
 // Ground roads: the same pieces as the earlier look gets, number for number.
@@ -29,6 +29,12 @@ assert.equal(apart,0,'points where two roads disagree')
 // Slopes. Short links that have to climb fast are counted, and none is steeper than a vehicle park ramp.
 const fast=t=>/^motorway/.test(t.type||''),grade=t=>abs(t.h1-t.h0)/t.d,over=up.filter(t=>t.d>1&&grade(t)>(fast(t)?.041:.061)),worst=up.reduce((m,t)=>t.d>1?max(m,grade(t)):m,0)
 console.log('steeper than 4% on expressways',over.filter(fast).length,'| than 6% elsewhere',over.filter(t=>!fast(t)).length,'| steepest',(worst*100).toFixed(1)+'%');assert.ok(worst<.105);assert.ok(over.length<up.length*.06)
+
+// No raised road runs through a building. The walls keep off the lanes, and what stands below a deck is low.
+{const near=new RBush().load(up.map(t=>({minX:min(t.x,t.u)-t.w/2,maxX:max(t.x,t.u)+t.w/2,minY:min(t.z,t.v)-t.w/2,maxY:max(t.z,t.v)+t.w/2,t})));let hit=0,low=0
+for(const [id,P0] of houses){const fit=raised.b[id];if(fit===0)continue;if(fit?.length===1){low++;continue}const P=fit?Array.from({length:fit.length/2},(_,i)=>[fit[i*2],fit[i*2+1]]):P0;let deep=0
+ P.forEach(([x,z],i)=>{const [u,v]=P[(i+1)%P.length],n=Math.ceil(hypot(u-x,v-z)/2)||1;for(let j=0;j<n;j++){const X=x+(u-x)*j/n,Z=z+(v-z)*j/n;for(const {t} of near.search({minX:X,maxX:X,minY:Z,maxY:Z})){const f=((X-t.x)*(t.u-t.x)+(Z-t.z)*(t.v-t.z))/t.d**2;if(f>0&&f<1)deep=max(deep,t.w/2-abs((X-t.x)*(t.v-t.z)-(Z-t.z)*(t.u-t.x))/t.d)}}});if(deep>.5)hit++}
+console.log('buildings that still stand in a raised road',hit,'| lowered to fit below a deck',low);assert.ok(hit<4)}
 
 // Where two roads cross without meeting, one is well above the other, or they are level.
 const box=t=>({minX:min(t.x,t.u),maxX:max(t.x,t.u),minY:min(t.z,t.v),maxY:max(t.z,t.v),t}),tree=new RBush().load([...roads,...rails].map(box));let crossings=0,level=0,tight=[]

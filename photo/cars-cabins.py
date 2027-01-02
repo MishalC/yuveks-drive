@@ -3,7 +3,7 @@
 # The eye is at [0, E, 0], looking along z, with x to the left. The driver sits on the right, so a car's cabin reaches to the left.
 # The looking glasses, the clock face and the places of the hands stay as vehicle-data.js gives them: the numbers below agree with it.
 NAME=ARG[1];SEL=dict(suv=0,hatch=1,bike=2,tuk=3)[NAME];E=[1.58,1.34,1.57,1.52][SEL];CAR=SEL<2
-stuff('pad','16171a',.72,code='grain');stuff('lower','26272b',.78,code='grain');stuff('leather','131416',.52,code='grain');stuff('piano','060607',.10);stuff('glassy','030405',.06);stuff('pillar','6f6b64',.95,code='cloth');stuff('thread','6b6d70',.8);stuff('button','202226',.5);stuff('mark','b9bcbf',.6);stuff('nail','9c6a54',.34);stuff('sleeve','8a95a0',.9,code='cloth');stuff('jacket','20242b',.8,code='cloth');stuff('carpet','121214',.98,code='cloth');stuff('castgrey','4b4e52',.5,.7);stuff('red','8c0f0c',.4);stuff('skin','68462f',.64,code='tyre');stuff('barpaint','0d0e0f',.38);stuff('steelcowl','5f5c55',.8);stuff('canvasin','2f3033',.92,code='cloth');stuff('tintscreen','0d1013',.08)
+stuff('pad','26282c',.72,code='grain');stuff('lower','303136',.78,code='grain');stuff('leather','1c1d20',.52,code='grain');stuff('piano','060607',.10);stuff('glassy','030405',.06);stuff('pillar','6f6b64',.95,code='cloth');stuff('thread','6b6d70',.8);stuff('button','2a2c31',.5);stuff('mark','b9bcbf',.6);stuff('nail','9c6a54',.34);stuff('sleeve','8a95a0',.9,code='cloth');stuff('jacket','20242b',.8,code='cloth');stuff('carpet','121214',.98,code='cloth');stuff('castgrey','4b4e52',.5,.7);stuff('red','8c0f0c',.4);stuff('skin','68462f',.64,code='tyre');stuff('barpaint','0d0e0f',.38);stuff('steelcowl','5f5c55',.8);stuff('canvasin','2f3033',.92,code='cloth');stuff('tintscreen','0d1013',.08)
 M=Model();M.g['turning']=[];M.g['arm']=[];sg=lambda v,p:math.copysign(abs(v)**p,v);Y=lambda y:E+y
 def oval(c,w,h,z=None,square=2,n=28,tx=(1,0,0),ty=(0,1,0)):
  # a rounded rectangle round c; square 2 is an ellipse, more is boxier
@@ -131,6 +131,12 @@ if CAR:
  loft([(.34,Y(-.86),.86,.115,.20),(.34,Y(-.84),.60,.112,.115),(.34,Y(-.86),.30,.105,.085),(.34,Y(-.83),-.05,.10,.11),(.34,Y(-.80),-.34,.10,.13)],'lower',5,28,3);face([[np.array([x,Y(-.775+.045*(z>.5)*(z-.5)*3),z]) for x in (.275,.34,.405)] for z in (.17,.3,.45,.62)],'piano',('to',(0,1,0)))
  loft([(.34,Y(-.78),.40,.026,.030),(.34,Y(-.755),.40,.020,.022)],'leather',2,18,1,up=(0,0,1));M.tube([(.34,Y(-.77),.40),(.34,Y(-.66),.385)],.0065,'satin',10);loft([(.34,Y(-.675),.387,.013,.014),(.34,Y(-.655),.385,.021,.024),(.34,Y(-.625),.381,.024,.029),(.34,Y(-.606),.378,.017,.021),(.34,Y(-.601),.377,.004,.005)],'leather',2.3,20,3,up=(0,0,1))
  face([[np.array([x,Y(-1.02+.22*max(0,(z-.9)/.5)),z]) for x in np.linspace(-.56,1.24,8)] for z in (-.4,.3,.9,1.4)],'carpet',('to',(0,1,0)))
+ # the seat beside the driver: cushion, side rolls, backrest, sewn lines
+ sx_=.72;cu=lambda x,z:np.array([x,Y(-.655-.022*math.exp(-((x-sx_)/.13)**2)-.06*max(0,(z-.30)/.14)**2+.03*math.exp(-((abs(x-sx_)-.205)/.045)**2)),z])
+ face([[cu(x,z) for x in np.linspace(sx_-.245,sx_+.245,25)] for z in np.linspace(-.20,.44,12)],'leather',('to',(0,1,0)));face([[cu(x,.44)+[0,-d,f] for x in np.linspace(sx_-.245,sx_+.245,25)] for d,f in ((0,0),(.03,.016),(.09,.010),(.20,-.03))],'leather',('to',(0,0,1)))
+ for e in (1,-1):face([[cu(sx_+e*.245,z)+[e*o,-d,0] for z in np.linspace(-.20,.44,12)] for d,o in ((0,0),(.03,.010),(.10,.010),(.24,-.01))],'leather',('to',(e,0,0)));line_([cu(sx_+e*.150,z)+[0,.0006,0] for z in np.linspace(-.18,.42,14)],.0013,'gap');stitch([cu(sx_+e*.142,z) for z in np.linspace(-.18,.42,30)],(0,1,0))
+ for z in (.02,.17,.30):line_([cu(x,z)+[0,.0006,0] for x in np.linspace(sx_-.15,sx_+.15,12)],.0013,'gap')
+ loft([(sx_,Y(-.68),-.19,.215,.055),(sx_,Y(-.45),-.26,.235,.062),(sx_,Y(-.22),-.33,.225,.058),(sx_,Y(-.10),-.37,.175,.045),(sx_,Y(-.075),-.38,.08,.02)],'leather',3.2,32,4,up=(0,0,1));loft([(sx_,Y(-.02),-.395,.07,.02),(sx_,Y(.02),-.40,.125,.045),(sx_,Y(.10),-.41,.125,.045),(sx_,Y(.15),-.415,.07,.02)],'leather',3,24,3,up=(0,0,1))
  for x in (-.16,.01):M.box((x,Y(-.90),.98),(.026,.042,.006),'rubber',.005,1,turn=rot('x',-28))
  # ---------------------------------------------------------- doors, pillars, the edge of the roof, the mirrors' housings
  for e in (1,-1):

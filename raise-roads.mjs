@@ -160,7 +160,7 @@ const fit=new Map();for(const id of whole)fit.set(id,[slim(lines.get(id)[0]),1,l
 for(const [id,[w,a,b]] of fit){if(w===lines.get(id)[0].w){fit.delete(id);continue}for(const s of lines.get(id))if(s.i>=a&&s.i<=b)s.w=w}
 
 // ---- What each piece stands on. deck: pillars or a slab. Each side: 0 a grass slope, 1 a wall, 2 level ground across to the other half of the road.
-const raised=s=>s.a.h>0||s.b.h>0,list=S.filter(raised),boxes=grid(solids.map(r=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const [x,z] of r[2]){a=min(a,x);b=min(b,z);c=max(c,x);d=max(d,z)}return {P:r[2],box:[a,b,c,d]}}),q=>q.box)
+const raised=s=>s.a.h>0||s.b.h>0,list=S.filter(raised),boxes=grid(solids.map(r=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const [x,z] of r[2]){a=min(a,x);b=min(b,z);c=max(c,x);d=max(d,z)}return {P:r[2],id:r[0],box:[a,b,c,d]}}),q=>q.box)
 const inside=(P,x,z)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if(a[1]>z!==b[1]>z&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
 const town=(x,z)=>hypot(x-500,z+3500)<5200,foot=h=>h*1.5+.6
 for(const s of list)if(s.bridge)s.deck=true
@@ -196,8 +196,23 @@ for(const chain of lines.values()){
   d0=end}
 }
 
+// ---- Buildings. The map's roads are wider than the real ones, so a raised road can run into a house beside it. Its outline is cut back to the edge of the deck or the bank.
+// Where the road passes right over a building, the building keeps the floors that fit below.
+const houses={},met=new Map(),area=P=>abs(P.reduce((a,[x,z],i)=>{const [u,v]=P[(i+1)%P.length];return a+x*v-u*z},0)/2)
+for(const s of list){const hw=s.w/2+(s.fast?.5:s.deck?1.6:.5);s.hw=hw;for(const q of boxes(min(s.a.x,s.b.x)-hw,min(s.a.z,s.b.z)-hw,max(s.a.x,s.b.x)+hw,max(s.a.z,s.b.z)+hw)){let deep=0,lo=99
+  for(let t=0;t<=s.d+.01;t+=s.d/4)for(let o=-hw;o<=hw+.01;o+=hw/8){const x=s.a.x+s.ux*t+s.uz*o,z=s.a.z+s.uz*t-s.ux*o;if(inside(q.P,x,z)){deep=max(deep,hw-abs(o)+.01);lo=min(lo,s.deck?high(s,t)-DECK:0)}}
+  if(deep){const m=met.get(q.id)||{q,deep:0,lo:99,by:[]};m.deep=max(m.deep,deep);m.lo=min(m.lo,lo);m.by.push(s);met.set(q.id,m)}}}
+const tally={cut:0,low:0,gone:0}
+for(const {q,deep,lo,by} of met.values()){const full=area(q.P);let P=q.P.slice();if(P.length>3&&hypot(P[0][0]-P.at(-1)[0],P[0][1]-P.at(-1)[1])<.01)P.pop()
+ if(deep>=4.5&&lo>=4.4){houses[q.id]=[lo>8.2?2:1];tally.low++;continue}
+ for(const s of by){let cx=0,cz=0;for(const [x,z] of P){cx+=x/P.length;cz+=z/P.length}const side=(cx-s.a.x)*s.uz-(cz-s.a.z)*s.ux>0?1:-1,e=([x,z])=>((x-s.a.x)*s.uz-(z-s.a.z)*s.ux)*side-s.hw,out=[]
+  P.forEach((p,i)=>{const r=P[(i+1)%P.length],a=e(p),b=e(r);if(a>=0)out.push(p);if(a>=0!==b>=0){const f=a/(a-b);out.push([p[0]+(r[0]-p[0])*f,p[1]+(r[1]-p[1])*f])}});P=out;if(P.length<3)break}
+ P=P.filter((p,i)=>hypot(p[0]-P[(i+1)%P.length][0],p[1]-P[(i+1)%P.length][1])>.15)
+ if(P.length<3||area(P)<max(14,full*.3)){if(lo>=4.4){houses[q.id]=[lo>8.2?2:1];tally.low++}else{houses[q.id]=0;tally.gone++}}else{houses[q.id]=P.flat().map(v=>round(v*10)/10);tally.cut++}}
+console.log('buildings beside or under a raised road',tally)
+
 // ---- The file. For each road: heights in centimetres at every piece end, what each piece stands on, the bend at both ends, and pillars.
-const out={};let count=0,metres=0,steep={fast:0,road:0,worst:0},steepList=new Map()
+const out={b:houses};let count=0,metres=0,steep={fast:0,road:0,worst:0},steepList=new Map()
 const bend=(s,n,end)=>{const m=n.arms.filter(o=>o!==s);if(m.length!==1)return 0;const o=m[0],k=(end?o.a===n:o.b===n)?1:-1,ox=o.ux*k,oz=o.uz*k,c=1+s.ux*ox+s.uz*oz;return c<.3?0:-(ox*s.uz-oz*s.ux)/c}
 for(const [id,chain] of lines){
  const f=fit.get(id),slimmer=f?[f[0],chain[f[1]-1].p,chain[f[2]-1].p]:0;if(!chain.some(raised)){if(f)out[id]=[0,slimmer];continue}count++

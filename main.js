@@ -821,7 +821,7 @@ function updateCars(dt){
  }
  let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&(t.w>=12||t.back&&t.w>=7)?min(2.4,t.w/4)*car.lane:off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
- m.position.y+=roadHeight(t,m.position.x,m.position.z);m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
+ m.position.y+=roadHeight(t,m.position.x,m.position.z);m.pitch=t.h0===undefined?0:Math.atan((t.h1-t.h0)/t.d)*dir;m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
  if(photo&&car.gap){ // from one road to the next it turns over a few metres instead of all at once
  const g=car.gap;if(g.from){g.x=g.from.x-m.position.x;g.z=g.from.z-m.position.z;g.a=wrap(g.a-m.rotation.y);g.from=null}
  const k=Math.exp(-dt*2.6);g.x*=k;g.z*=k;g.a*=k;m.position.x+=g.x;m.position.z+=g.z;m.rotation.y+=g.a;if(hypot(g.x,g.z)<.02&&abs(g.a)<.01)car.gap=null

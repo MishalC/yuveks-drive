@@ -7,14 +7,14 @@ import {shape,wheelOf,BUS,TUK,BIKE,HATCH,LORRY,STOOD,KEI,MICRO,KINDS} from './tr
 import {sunDirection,SUN} from './look.js'
 
 // Half width, height, half length of each kind.
-const BULK=[[.86,1.22,2.2],[.92,1.5,2.3],[.9,1.45,2.2],[.95,1.75,2.3],[1.15,2.6,4.8],[.62,1.5,1.25],[.35,1.3,1],[.74,1.25,1.7],[.9,1.9,2.6],[.35,1,1],[.74,1.4,1.7],[.74,1.6,1.72]].map(a=>new T.Vector3(...a))
-const SIZE=[.93,.92,.92,.93,.96,1,1,1,1,1,1,1]
+const BULK=[[.79,1.3,2.1],[.92,1.5,2.25],[.84,1.5,2.25],[.87,1.85,2.35],[1.15,2.6,4.8],[.65,1.6,1.32],[.35,1.4,1],[.75,1.3,1.74],[.9,1.9,2.6],[.35,1,1],[.74,1.5,1.7],[.74,1.7,1.74]].map(a=>new T.Vector3(...a))
+const SIZE=[1.05,.95,.95,1,.96,1,1,1,1,1,1,1]
 // What drives past, by slot. Three-wheelers are the most common thing on the road, and motorbikes thread between.
 const MIX=[KEI,TUK,BIKE,HATCH,BUS,TUK,LORRY,MICRO,TUK,BIKE,0,BUS,TUK,KEI,3,1,TUK,BIKE,MICRO,TUK,HATCH,BIKE,BUS,KEI,TUK,2,BIKE,TUK,MICRO,TUK,1,BIKE,HATCH,TUK]
 const WHITE='#e9e8e3',SILVER='#b4b8bb',GREY='#70757a',DARK='#25282c',BLACK='#101113'
 const PAINTS=[WHITE,SILVER,WHITE,BLACK,GREY,SILVER,WHITE,DARK,'#6a1518',SILVER,WHITE,'#1c2f52',BLACK,WHITE,GREY,'#7d1a1c','#8e8672'],SMALL=[WHITE,SILVER,'#5c1517',WHITE,GREY,BLACK,'#1c3357',SILVER,WHITE,DARK,'#63798a',WHITE,'#6e1f1b',SILVER],VANS=[WHITE,SILVER,WHITE,WHITE,GREY,'#c9c6b8',WHITE,DARK]
 const TUKS=['#a51b16','#15181a','#1f6b3a','#1c4f92','#a51b16','#8a1613','#14603a','#15181a','#1c4f92','#a51b16','#b98f14'],BIKES=['#8f1418','#15171a','#1b3f7c','#2b2e33','#15171a','#7d1416','#3a4a52'],BUSES=['#e4e3dc','#dfe2e4','#1f5fa6','#e4e3dc','#9c1f1b','#e4e3dc','#2a6aa8'],LORRIES=['#dedcd3','#2f5f9a','#c9a544','#dedcd3','#7d2a22']
-// The second colour: a bus's window band, a lorry's boards, a rider's shirt.
+// The second colour: a bus's window band, a lorry's boards, the shirt of a driver or rider.
 const BANDS=['#1f5fa6','#23507e','#e6e5de','#8f2320','#e3d8b8','#2a62a0','#e6e5de'],BOARDS=['#541a17','#1f3f35','#6b4a22','#2a4160'],SHIRTS=['#dcdad2','#3b587c','#7c2f35','#c9b489','#4d6b58','#22252b']
 const LOOKS=k=>({[TUK]:TUKS,[BUS]:BUSES,[BIKE]:BIKES,[STOOD]:BIKES,[LORRY]:LORRIES,[HATCH]:SMALL,[KEI]:SMALL,[MICRO]:VANS,3:VANS})[k]||PAINTS
 const PLATES=['CBL-4271','CAH-0924','BFK-3196','ABJ-0427'],OWN=12
@@ -56,20 +56,24 @@ vec3 simple(vec3 base,float rough,float metal,float open,vec3 n,vec3 v,float sun
 }
 `
 // The colour of a spot on a vehicle: paint, plate or board, and road dust. `dusty` says how the dust is spread.
-const skin=dusty=>`vec3 base=vTint.rgb*vTint.rgb;float painted=step(.5,vTint.a),rough=vFinish.x,lamp=floor(vFinish.z*15.+.5);base*=mix(vec3(1.),paint,painted)*mix(vec3(1.),trim,step(.3,vTint.a)*(1.-painted));
+const skin=(dusty,many,up)=>`vec3 base=vTint.rgb*vTint.rgb;float painted=step(.5,vTint.a),rough=vFinish.x,lamp=floor(vFinish.z*15.+.5);base*=mix(vec3(1.),paint,painted)*mix(vec3(1.),trim,step(.3,vTint.a)*(1.-painted));
     if(vMark.y>.52&&vMark.y<.7){float t=texture2D(marks,vec2((1.-vMark.x+step(12.5,plate))*.5,(5.+clamp((vMark.y-.5625)*16.,.02,.98))*.0625)).r;base=mix(base,vec3(.5,.51,.53),t);rough=mix(rough,.3,t);}
     else if(max(vMark.x,vMark.y)>.004){vec2 q;
      if(vMark.y>.9){float k=plate*2.+step(vP.z,0.);q=vec2((mod(k,4.)+1.-fract(vMark.x*4.))*.25,1.-(floor(k/4.)+1.-clamp((vMark.y-.9375)*16.,.02,.98))*.0625);}
      else q=vec2(1.-(vMark.x-.0156)/.9844,(clamp((vMark.y-.4375)*16.,.02,.98)+6.+mod(plate,2.))*.0625);
      base*=texture2D(marks,q).rgb;}
+    ${many?'if(!gl_FrontFacing){base=vec3(.028,.027,.026);rough=.9;painted=0.;}':''}
     // Dust settles low on the body and as a thin film on top. It dulls the shine where it lies.
     ${dusty}
-    float low=grime*smoothstep(.85+.25*(grime-1.),.1,vP.y)*(.08+.55*mottle*mottle)*(1.-.75*step(rough,.8)*step(.7,rough)),film=.035*grime*grime*streak*step(.2,vP.y);float dust=min(.9,low+film)*(1.-.6*glassy)*(1.-.5*step(.5,lamp));
-    base=mix(base,vec3(.2,.168,.125),dust*.6);rough=mix(rough+.02*mottle,.88,smoothstep(.04,.9,dust)*.8);`
-const METAL='mix(vFinish.y,.34*(1.-smoothstep(.45,.8,min(paint.r,min(paint.g,paint.b)))*.75),painted)*(1.-dust*.7)'
+    ${many?`// No two are equally old: paint fades where the sun falls on it, its tone wanders a little, and some are chipped low down.
+    float aged=painted*age*(.35+.65*smoothstep(.2,.9,${up}));base=mix(base,mix(vec3(dot(base,vec3(.3,.6,.1))),base,.62)*1.04+.018,aged*(.35+.5*mottle));base*=1.+painted*(.05+.13*age)*(streak-.5);rough+=painted*(.05+.34*age*age)*(.5+.5*mottle);
+    base=mix(base,vec3(.16,.15,.14),painted*age*smoothstep(.66,.8,mottle*.6+streak*.5)*smoothstep(.75,.2,vP.y)*.55);base+=glassy*vec3(.03,.029,.027)*(.3+mottle);rough+=glassy*.12*streak;`:''}
+    float low=grime*smoothstep(.85+.25*(grime-1.),.1,vP.y)*(.08+.55*mottle*mottle)*(1.-.65*step(.7,rough)),film=.035*grime*grime*streak*step(.2,vP.y);float dust=min(.9,low+film)*(1.-.6*glassy)*(1.-.5*step(.5,lamp));
+    base=mix(base,vec3(.185,.163,.13),dust*.6);rough=mix(rough+.02*mottle,.88,smoothstep(.04,.9,dust)*.8);`
+const METAL='mix(vFinish.y,.22*(1.-smoothstep(.45,.8,min(paint.r,min(paint.g,paint.b)))*.75),painted)*(1.-dust*.7)'
 const LAMPS='if(lamp==5.)LIT+=vec3(1.9,.05,.03)*brake;else if(lamp==4.)LIT+=vec3(.5,.012,.01)*brake;else if(lamp==6.)LIT+=vec3(1.1)*back;else if(lamp==2.)LIT+=vec3(.9);else if(lamp==7.)LIT+=base*.5;'
 // Drawn in groups, every vehicle brings its own paint (and plate), second colour (and blend) and wheels (radius, spacing, turn, brake).
-const GIVEN='attribute vec4 iPaint,iTrim,iWheel;varying vec4 vPaint,vTrim;varying float vBrake;\n#define wheel iWheel.xyz\n',TAKEN='varying vec4 vPaint,vTrim;varying float vBrake;\n#define paint vPaint.rgb\n#define plate vPaint.a\n#define trim vTrim.rgb\n#define brake vBrake\n#define back 0.\n#define grime (1.15+fract(vPaint.a*.37+.2)*.9)\n'
+const GIVEN='attribute vec4 iPaint,iTrim,iWheel;varying vec4 vPaint,vTrim;varying float vBrake;\n#define wheel iWheel.xyz\n',TAKEN='varying vec4 vPaint,vTrim;varying float vBrake;\n#define paint vPaint.rgb\n#define plate vPaint.a\n#define trim vTrim.rgb\n#define brake vBrake\n#define back 0.\n#define grime (1.05+fract(vPaint.a*.37+.2)*1.1)\n#define age fract(vPaint.a*.618+.13)\n'
 
 export function createTraffic({wear}){
  const sheet=marks(),plain=new T.MeshBasicMaterial()
@@ -80,29 +84,31 @@ export function createTraffic({wear}){
   .replace('#include <begin_vertex>','#include <begin_vertex>\nvTint=tint;vFinish=finish;vMark=uv;'+(many?'vPaint=iPaint;vTrim=iTrim;vBrake=iWheel.w;':'')+'if(axle!=0.)transformed.yz=turn(transformed.yz-vec2(wheel.x,axle*wheel.y))+vec2(wheel.x,axle*wheel.y);vP=transformed;')}
  function paintwork(many){
   const own={paint:{value:new T.Color()},trim:{value:new T.Color(1,1,1)},plate:{value:0},wheel:{value:new T.Vector3()},brake:{value:0},back:{value:0}}
-  const m=new T.MeshStandardMaterial({roughness:1,metalness:1});m.userData.own=own
+  const m=new T.MeshStandardMaterial({roughness:1,metalness:1,side:many?T.DoubleSide:T.FrontSide});m.userData.own=own
   m.onBeforeCompile=sh=>{
    Object.assign(sh.uniforms,many?{}:own,{marks:{value:sheet},pWear:{value:wear}});vertex(sh,many)
    sh.fragmentShader=(many?TAKEN:'#define grime 1.\nuniform vec3 paint,trim;uniform float plate,brake,back;')+'uniform sampler2D marks,pWear;varying vec4 vTint,vFinish;varying vec3 vP;varying vec2 vMark;\n'+sh.fragmentShader
-    .replace('#include <map_fragment>',skin('float mottle=texture2D(pWear,vP.zy*.31+plate*.17).g,streak=texture2D(pWear,vP.zx*.23+plate*.11).g,glassy=step(rough,.05);')+'\n    diffuseColor.rgb=base;')
+    .replace('#include <map_fragment>',skin('float mottle=texture2D(pWear,vP.zy*.31+plate*.17).g,streak=texture2D(pWear,vP.zx*.23+plate*.11).g,glassy=step(rough,.05);',many,'dot(normalize(vNormal),viewMatrix[1].xyz)')+'\n    diffuseColor.rgb=base;')
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.05,1.);').replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=vFinish.w;reflectedLight.indirectSpecular*=vFinish.w;').replace('#include <metalnessmap_fragment>',`float metalnessFactor=${METAL};`)
     .replace('#include <emissivemap_fragment>',LAMPS.replaceAll('LIT','totalEmissiveRadiance'))
+   if(many)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>','normal=normalize(normal+painted*(.015+.075*age)*(vec3(mottle,streak,texture2D(pWear,vP.zy*.83+plate*.29).g)-.5));') // small dents, seen in what the paint reflects
    if(many)sh.fragmentShader=sh.fragmentShader.replace('void main() {',SIMPLE+'void main() {').replace('#include <opaque_fragment>','if(vTrim.a>0.)outgoingLight=mix(outgoingLight,simple(base,roughnessFactor,metalnessFactor,vFinish.w,inverseTransformDirection(normal,viewMatrix),inverseTransformDirection(normalize(vViewPosition),viewMatrix),sunlit())+totalEmissiveRadiance,vTrim.a);\n#include <opaque_fragment>')
   }
   m.customProgramCacheKey=()=>'photo-traffic'+!!many;return m
  }
  // The cheap paint for everything further off. A plain matt material lends it the shadow map.
- const distant=new T.MeshLambertMaterial();distant.customProgramCacheKey=()=>'photo-traffic-far'
+ plain.side=T.DoubleSide // their shells are one sheet thick
+ const distant=new T.MeshLambertMaterial({side:T.DoubleSide});distant.customProgramCacheKey=()=>'photo-traffic-far'
  distant.onBeforeCompile=sh=>{
   sh.uniforms.marks={value:sheet}
   sh.vertexShader='varying vec3 vN,vE;\n#include <common>\n#include <shadowmap_pars_vertex>\nvoid main() {\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <project_vertex>\n#include <worldpos_vertex>\n#include <shadowmap_vertex>\nvN=inverseTransformDirection(transformedNormal,viewMatrix);vE=inverseTransformDirection(-mvPosition.xyz,viewMatrix);\n}';vertex(sh,true)
   sh.fragmentShader=TAKEN+'uniform sampler2D marks;varying vec4 vTint,vFinish;varying vec3 vP,vN,vE;varying vec2 vMark;\n#include <common>\n#include <packing>\n#include <lights_pars_begin>\n#include <shadowmap_pars_fragment>\n'+skyGlow()+SIMPLE+
-   `void main() {\n${skin('float mottle=.45,streak=.5,glassy=step(rough,.05);')}\nvec3 LIT=vec3(0.);${LAMPS}\ngl_FragColor=vec4(simple(base,clamp(rough,.05,1.),${METAL},vFinish.w,normalize(vN),normalize(vE),sunlit())+LIT,1.);}`
+   `void main() {\n${skin('float mottle=.46+.16*sin(vP.z*1.9+plate*2.1)*sin(vP.y*4.3+plate),streak=.5+.14*sin(vP.z*3.1-vP.y*2.+plate*1.7),glassy=step(rough,.05);',true,'vN.y')}\nvec3 LIT=vec3(0.);${LAMPS}\ngl_FragColor=vec4(simple(base,clamp(rough,.05,1.),${METAL},vFinish.w,normalize(vN)*(gl_FrontFacing?1.:-1.),normalize(vE),sunlit())+LIT,1.);}`
  }
  // Clear glass: dark by what it absorbs, bright by what it reflects, so the sky shows on it at full strength.
  const pane=many=>{const m=new T.MeshStandardMaterial({color:0,roughness:.05,metalness:0,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor})
-  m.onBeforeCompile=sh=>{if(!many)sh.uniforms.wheel={value:new T.Vector3()};vertex(sh,many);sh.fragmentShader=`varying vec4 vTint${many?',vTrim':''};\n`+sh.fragmentShader.replace('#include <opaque_fragment>',`gl_FragColor=vec4(outgoingLight,mix(${many?'vTrim.a':'.38'},${many?'max(vTrim.a,.88)':'.88'},step(.1,vTint.a)));`)};m.customProgramCacheKey=()=>'photo-pane'+!!many;return m}
- const glazing=pane(),tinted=pane(true)
+  m.onBeforeCompile=sh=>{if(many)sh.uniforms.pWear={value:wear};else sh.uniforms.wheel={value:new T.Vector3()};vertex(sh,many);sh.fragmentShader=`varying vec4 vTint${many?',vTrim;varying vec3 vP;uniform sampler2D pWear':''};\n`+sh.fragmentShader.replace('#include <opaque_fragment>',`${many?'float film=texture2D(pWear,vec2(vP.x+vP.z,vP.y)*.53+vTrim.r).g;film*=film*.5;outgoingLight+=vec3(.16,.15,.13)*film;':''}gl_FragColor=vec4(outgoingLight,${many?'film*.35+':''}mix(${many?'vTrim.a':'.38'},${many?'max(vTrim.a,.88)':'.88'},step(.1,vTint.a)));`)};m.customProgramCacheKey=()=>'photo-pane'+!!many;return m}
+ const glazing=pane(),tinted=pane(true) // the traffic's has a film of dust on it
  // A soft dark patch on the road under every vehicle, darkest under the sills.
  const patch=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
   vertexShader:'varying vec2 at;void main(){at=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
@@ -128,7 +134,8 @@ export function createTraffic({wear}){
  const ready=(k,l,g)=>{levels[k][l]=g;const from=groups[k][l];from.geometry=grouped(g,ROOM[l]);if(l>2)for(const set of shades)set[k][l-3].geometry=g}
  const builder=new Worker('nearby.js'),all=[TUK,KEI,BUS,HATCH,MICRO,BIKE,0,STOOD,LORRY,1,3,2],jobs=[...all.map(i=>[i,3]),...[TUK,BIKE,STOOD].map(i=>[i,4]),...all.map(i=>[i,2]),...all.map(i=>[i,1])].map(([i,level])=>({photo:true,i,level}))
  let left=jobs.length
- builder.onmessage=({data:{i,level,body,glass}})=>{ready(i,level,geometry(body));if(glass)ready(i,0,geometry(glass));if(!--left)builder.terminate()}
+ builder.onmessage=({data:{i,level,body,glass,wheel,done}})=>{if(wheel){wheels[i]=wheel;return ready(i,level,geometry(body))}if(!done){ready(i,level,geometry(body));if(glass)ready(i,0,geometry(glass))}if(!--left)builder.terminate()}
+ builder.postMessage({models:true})
  for(const job of jobs)builder.postMessage(job)
 
  // Puts a vehicle into a group. Places are kept relative to a point near the player, because the map is too wide for a graphics chip's numbers.
@@ -140,7 +147,8 @@ export function createTraffic({wear}){
   return true
  }
  const sent=mesh=>{mesh.visible=mesh.count>0;if(!mesh.visible)return;mesh.instanceMatrix.needsUpdate=true;const b=mesh.geometry.attributes.iPaint?.data;if(b)b.needsUpdate=true}
- const at=(m,roll=0)=>{const k=SIZE[m.userData.kind],c=Math.cos(m.rotation.y),s=Math.sin(m.rotation.y),e=Math.cos(roll)*k,f=Math.sin(roll)*k,a=m.at,p=m.position;a[0]=c*e;a[1]=f;a[2]=-s*e;a[4]=-c*f;a[5]=e;a[6]=s*f;a[8]=s*k;a[10]=c*k;a[12]=p.x;a[13]=p.y;a[14]=p.z}
+ // Where it is drawn: its place (height included), which way it faces, its lean to the side, and `pitch`, nose up, on a slope.
+ const at=(m,roll=0,pitch=m.pitch||0)=>{const k=SIZE[m.userData.kind],c=Math.cos(m.rotation.y),s=Math.sin(m.rotation.y),e=Math.cos(roll)*k,f=Math.sin(roll)*k,u=Math.cos(pitch),v=Math.sin(pitch),a=m.at,p=m.position;a[0]=c*e;a[1]=f;a[2]=-s*e;a[4]=-c*f*u-s*k*v;a[5]=e*u;a[6]=s*f*u-c*k*v;a[8]=s*k*u-c*f*v;a[9]=e*v;a[10]=c*k*u+s*f*v;a[12]=p.x;a[13]=p.y;a[14]=p.z}
  const seen=[];let full=26,close=14,asked=0
 
  let mine;const was=new T.Vector3()
@@ -159,7 +167,7 @@ export function createTraffic({wear}){
   bulk:m=>BULK[m.userData.kind],
   // A vehicle is only a place, a kind and its colours. draw() below shows it.
   make(kind,seed){
-   const list=LOOKS(kind),band=({[BUS]:BANDS,[BIKE]:SHIRTS})[kind]||BOARDS,r=BULK[kind]
+   const list=LOOKS(kind),band=({[BUS]:BANDS,[LORRY]:BOARDS})[kind]||SHIRTS,r=BULK[kind]
    return {position:new T.Vector3(),rotation:{y:0},visible:false,at:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],userData:{kind,seed,own:{paint:{value:new T.Color(list[seed%list.length])}},trim:new T.Color(band[(kind===BUS?seed:seed*3)%band.length]),plate:seed*7%OWN,turn:seed%6,brake:0,level:0,reach:Math.hypot(r.x,r.y*.5,r.z)+1.2}}
   },
   place:at,

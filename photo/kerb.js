@@ -7,7 +7,7 @@ const {sin,cos,abs,hypot,min,max,atan2}=Math
 const MAIN=[[TUK,30],[KEI,14],[HATCH,11],[MICRO,12],[0,5],[1,7],[3,7],[STOOD,7],[LORRY,4],[BUS,3]],TOWN=[[TUK,30],[KEI,17],[HATCH,13],[MICRO,11],[0,6],[1,7],[STOOD,12],[LORRY,3]],LANE=[[KEI,21],[HATCH,19],[0,9],[1,12],[TUK,18],[MICRO,11],[STOOD,9]]
 // The market streets of Pettah: buses wait in line, vans and lorries unload, and three-wheelers and motorbikes take what is left.
 const MARKET=[[TUK,31],[3,12],[MICRO,13],[LORRY,11],[STOOD,18],[KEI,8],[HATCH,7]],QUEUE=[[BUS,44],[TUK,19],[3,9],[MICRO,8],[LORRY,7],[STOOD,13]],LINES=[0,2,6,5,1,0,2] // most buses there are blue and white
-const HALF={[BUS]:4.7,[TUK]:1.25,[HATCH]:1.72,[LORRY]:2.65,[STOOD]:.95,[KEI]:1.7,[MICRO]:1.72,0:2.1,1:2.2,2:2.1,3:2.25},WIDE={[BUS]:1.12,[TUK]:.64,[HATCH]:.74,[LORRY]:.92,[STOOD]:.35,[KEI]:.74,[MICRO]:.74,0:.82,1:.87,2:.85,3:.9}
+const HALF={[BUS]:4.7,[TUK]:1.25,[HATCH]:1.72,[LORRY]:2.65,[STOOD]:.95,[KEI]:1.7,[MICRO]:1.72,0:2.15,1:2.3,2:2.3,3:2.4},WIDE={[BUS]:1.12,[TUK]:.64,[HATCH]:.74,[LORRY]:.92,[STOOD]:.35,[KEI]:.74,[MICRO]:.74,0:.8,1:.93,2:.86,3:.88}
 
 // Expressways: no three-wheelers or motorbikes on them, and nobody stands at the side. Told by the kind of road, or by name where the map does not say.
 export const expressway=t=>t.fast??=/^motorway/.test(t.type||t.highway||'')||/Expressway|Outer Circular Highway|Port Access Elevated|Golden Gate Kalyani/i.test(t.n||'')

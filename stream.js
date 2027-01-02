@@ -4,7 +4,7 @@ import PQueue from 'p-queue'
 import {gunzipSync,strFromU8} from 'fflate'
 import {cut} from './photo/levels.js'
 const tiles=new QuickLRU({maxSize:6}),queue=new PQueue({concurrency:2}),busy=new Map()
-let atlas,more,high,bytes=0,downloads=0
+let atlas,more,tall,lifts,bytes=0,downloads=0
 const ranges=fetch('map/ranges.json').then(r=>r.json())
 const bundles=new QuickLRU({maxSize:6})
 async function readSection([n,start,length],name){
@@ -21,8 +21,8 @@ function tile(k){
  if(tiles.has(k))return tiles.get(k)
  if(!busy.has(k))busy.set(k,queue.add(async()=>{
   // Real buildings missing from the map come from their own files. Without them the street still works.
-  let extra=(await more)?.[k],[data,add]=await Promise.all([ranges.then(r=>readSection(r[k],'area')),extra&&readSection(extra,'more').catch(()=>null)])
-  let parse=d=>JSON.parse(strFromU8(gunzipSync(d))),rows=parse(data),tree=new RBush(),items=[],up=await high
+  let extra=(await more)?.[k],high=(await tall)?.[k],[data,add,half]=await Promise.all([ranges.then(r=>readSection(r[k],'area')),extra&&readSection(extra,'more').catch(()=>null),high&&readSection(high,'tall').then(gunzipSync).catch(()=>null)]),nth=0
+  let parse=d=>JSON.parse(strFromU8(gunzipSync(d))),rows=parse(data),tree=new RBush(),items=[],up=await lifts
   if(add)rows=rows.concat(parse(add))
   for(let [id,k,p,n='',type,one] of rows){
    if(k=='r'||k=='t'){
@@ -34,8 +34,10 @@ function tile(k){
      if(d>.05)items.push({minX:(x+u)/2,minY:(z+v)/2,id:id+'.'+i,t:{k,x,z,u,v,a,d,w,n,one,id,i}})
     }
    }else{
-    let [minX,minY]=p[0]
-    items.push({minX,minY,id,t:{id,k,p,n}})
+    let [minX,minY]=p[0],high=k=='b'&&half?half[nth++]:0,fit=k=='b'&&up?.b?.[id]
+    // A house that a raised road would run through: gone, lower, or cut back to the edge of the road.
+    if(fit===0)continue;if(fit?.length===1)n=fit[0]+'';else if(fit)p=Array.from({length:fit.length/2},(_,i)=>[fit[i*2],fit[i*2+1]])
+    items.push({minX,minY,id,t:{id,k,p,n,tall:high}}) // tall: measured height in half metres, 0 where unknown
    }
   }
   for(let it of items){it.maxX=it.minX;it.maxY=it.minY}
@@ -45,7 +47,7 @@ function tile(k){
 }
 self.onmessage=async({data:{cx,cz,keep,keys,full}})=>{
  try{
- if(keys){atlas=new Set(keys);more=full?fetch('map/more.json').then(r=>r.json()).catch(()=>null):null;high=full?fetch('map/raised.json').then(r=>r.json()).catch(()=>({})):null}
+ if(keys){atlas=new Set(keys);more=full?fetch('map/more.json').then(r=>r.json()).catch(()=>null):null;tall=full?fetch('map/tall.json').then(r=>r.json()).catch(()=>null):null;lifts=full?fetch('map/raised.json').then(r=>r.json()).catch(()=>({})):null}
  let req=[]
  for(let i=Math.floor((cx-2)*.16);i<=Math.floor((cx+3)*.16);i++)for(let j=Math.floor((cz-2)*.16);j<=Math.floor((cz+3)*.16);j++){let key=i+'_'+j;if(atlas.has(key))req.push(tile(key))}
  let trees=await Promise.all(req),cells=[]

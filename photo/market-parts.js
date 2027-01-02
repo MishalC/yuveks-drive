@@ -60,6 +60,7 @@ export function drawSheet(stock){
   for(let y=h;y>h*.62;y-=15)for(let x=R(-10,0);x<w;){const k=R(12,34);rect(shadeOf(pick(LOUD),R(.45,.95)),x,y-14,k,13);rect('#00000045',x,y-4,k,3);x+=k+1}
   const f=g.createLinearGradient(0,0,0,h);f.addColorStop(0,'#000000a0');f.addColorStop(.3,'#00000018');f.addColorStop(1,'#00000030');g.fillStyle=f;g.fillRect(0,0,w,h)
  })
+ for(let n=0;n<32;n++)at(PIC.single(n),(w,h)=>{const k=pick(['#b08c5e','#d9d4c6','#a58355','#c9b48a','#3d6299','#b8503a','#d8c26a','#6f8f6a']);rect(k,0,0,w,h);rect(shadeOf(k,.7),0,h-7,w,7);rect(shadeOf(k,1.25),0,0,w,4)})
  if(src)g.drawImage(src,768,1152,768,384,0,2048,768,384)
  for(let n=0;n<3;n++)at(PIC.poster(n),(w,h)=>{const k=LOUD[(n*3+2)%9],k2=LOUD[(n*5+4)%9];rect(k,0,0,w,h);g.fillStyle=k2;g.beginPath();g.ellipse(w*.5,h*.9,w*.7,h*.5,-.3,0,7);g.fill();for(let i=0;i<9;i++)thing(R(40,w-40),R(h*.5,h*.9),R(18,46));g.fillStyle='#ffffff';g.textAlign='center';g.font='900 64px Arial';g.fillText(['BIG SALE','NEW','OFFER'][n],w/2,86,w-30);g.font='bold 36px LocalSI, LocalTA, Arial';g.fillText(['අඩු මිලට','අලුත්','விசேட விலை'][n],w/2,140,w-30);worn(w,h)})
  // Fruit in rows on sloping trays, each kind beside the next.
@@ -94,6 +95,9 @@ export function quad(ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz,[px,py,pw,ph],c=WHITE,t
  for(let i=0;i<4;i++){const p=n*3,q=n*4,a=i===1||i===2,b=i>1;pos[p]=i===0?ax:i===1?bx:i===2?cx:dx;pos[p+1]=i===0?ay:i===1?by:i===2?cy:dy;pos[p+2]=i===0?az:i===1?bz:i===2?cz:dz
   uvs[n*2]=(turn?b:a)?u1:u0;uvs[n*2+1]=(turn?!a:b)?v1:v0;nor[q]=nx;nor[q+1]=ny;nor[q+2]=nz;hue[q]=c[0];hue[q+1]=c[1];hue[q+2]=c[2];n++}
 }
+// Takes out what is written so far, so a big mesh can be made over several frames.
+export function take(){const k=[pos.slice(0,n*3),uvs.slice(0,n*2),nor.slice(0,n*4),hue.slice(0,n*4)];n=0;return k}
+export function join(list){for(const k of list){if(n+k[0].length/3>CAP)break;pos.set(k[0],n*3);uvs.set(k[1],n*2);nor.set(k[2],n*4);hue.set(k[3],n*4);n+=k[0].length/3}}
 export function cut(){
  const g=new T.BufferGeometry(),q=n/4,I=n<65536?new Uint16Array(q*6):new Uint32Array(q*6);for(let i=0,k=0;i<q;i++){const a=i*4;I[k++]=a;I[k++]=a+1;I[k++]=a+2;I[k++]=a;I[k++]=a+2;I[k++]=a+3}
  g.setIndex(new T.BufferAttribute(I,1));g.setAttribute('position',new T.BufferAttribute(pos.slice(0,n*3),3));g.setAttribute('uv',new T.BufferAttribute(uvs.slice(0,n*2),2));g.setAttribute('normal',new T.BufferAttribute(nor.slice(0,n*4),4,true));g.setAttribute('color',new T.BufferAttribute(hue.slice(0,n*4),4,true))
@@ -178,7 +182,7 @@ export function cart(F,u,v,r,ended){
 // Steel railing along the kerb. Its bars are only worth drawing from close by.
 export function railing(F,w,fine){
  if(!fine){for(const y of [.96,.2])F.rod(-w/2,y,0,w/2,y,0,.022,PALE);for(const u of [-w/2+.02,w/2-.02])F.rod(u,0,0,u,1,0,.028,PALE);return}
- const k=round(w/.15);for(let i=1;i<k;i++)F.rod(-w/2+i*w/k,.2,0,-w/2+i*w/k,.96,0,.009,PALE)
+ const k=round(w/.15),r=.011;for(let i=1;i<k;i++){const u=-w/2+i*w/k;F.face([u-r,.2,0],[u+r,.2,0],[u+r,.96,0],[u-r,.96,0],PIC.plain,PALE);F.face([u+r,.2,0],[u-r,.2,0],[u-r,.96,0],[u+r,.96,0],PIC.plain,PALE)}
 }
 
 // ---- Signs and cloth on the front of a shop building. L: length of the wall, G: height of the first slab, H: height of the building.
@@ -186,11 +190,11 @@ export function railing(F,w,fine){
 export function shopfront(F,L,o,r){
  const {G,H,shops:k,floors,step}=o,w=L/k,B=()=>PIC.board(floor(r()*COUNT.board))
  for(let i=0;i<k;i++){
-  const c=(i+.5)*w-L/2,out=.1+r()*.22,tall=max(.5,min(1.25,G-2.86+r()*.3)),W=w-.08-r()*.2;F.box(c,2.84,out/2,W,tall,out,B(),FULL,PIC.plain,STEEL)
+  const c=(i+.5)*w-L/2,out=.1+r()*.22,tall=max(.5,G-2.9)*(.84+r()*.16),W=w-.08-r()*.2;F.box(c,2.84,out/2,W,tall,out,B(),FULL,PIC.plain,STEEL)
   // Cloth or tin over the door.
   const q=r();if(q<.5){const t=q<.26?TARP[floor(r()*10)]:TIN[floor(r()*6)],far=.9+r()*.7,pic=q<.26?r()<.4?PIC.stripe:PIC.cloth:r()<.4?PIC.rust:PIC.tin,d=.3+r()*.35;F.slope(c,w-.1,2.84,out,2.84-d,out+far,pic,t[0],t[1]);F.face([c-w/2+.05,2.7-d,out+far],[c+w/2-.05,2.7-d,out+far],[c+w/2-.05,2.84-d,out+far],[c-w/2+.05,2.84-d,out+far],pic,t[0])}
   // The business upstairs has a board of its own, and so has the one above it.
-  if(floors>1&&r()<.72){const h=.75+r()*.95,K=w*(.5+r()*.48);F.box(c+(w-K)*(r()-.5),2.9+tall+r()*.12,.05+r()*.12,K,h,.1,B(),FULL,PIC.plain,STEEL)}
+  if(floors>1&&r()<.72){const h=.75+r()*.95,K=w*(.5+r()*.48);F.box(c+(w-K)*(r()-.5),G+.14+r()*.14,.05+r()*.12,K,h,.1,B(),FULL,PIC.plain,STEEL)}
   if(floors>2&&r()<.34){const K=min(w*.94,1.8+r()*2.4);F.box(c+(w-K)*(r()-.5),G+step*(1+floor(r()*(floors-2)))-.35,.06,K,K*.27+r()*.5,.1,B(),FULL,PIC.plain,STEEL)}
  }
  // Tall signs on brackets, standing out over the pavement.

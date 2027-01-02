@@ -10,7 +10,7 @@ const hash=(a,b)=>{let h=Math.imul(a^b*0x9e3779b1,2654435761);h^=h>>>15;h=Math.i
 // Concrete: what it is part of, as the shader knows it.
 const SIDE=0,BARRIER=1,WALL=2,PILLAR=3,KERB=4
 // Steel: galvanised, painted white, and lamp posts.
-const ZINC=0,WHITE=1,POST=2
+const ZINC=0,WHITE=1,POST=2,BOARD=3
 
 export function createRaised({surf,Batch}){
  const P=surf.photos,pWear=surf.wear
@@ -30,8 +30,8 @@ export function createRaised({surf,Batch}){
  // uv: metres along and up. part: kind.
  const steel=surface('steel',{uv:2,part:1},{pWear},`
   float k=floor(vPart+.5);vec3 wear=texture2D(pWear,vUv*vec2(.21,.9)+vW.xz*.05).rgb;rough=.55;
-  vec3 c=k<.5?vec3(.33,.335,.33)*(.72+.45*wear.g):k<1.5?vec3(.68,.68,.65)*(.8+.25*wear.g):vec3(.3,.31,.315)*(.85+.25*wear.g);
-  c=mix(c,vec3(.17,.08,.04),(k<.5?.5:k<1.5?.55:.15)*smoothstep(.62,.8,wear.b+.25*wear.r));diffuseColor.rgb=c;`)
+  vec3 c=k<.5?vec3(.33,.335,.33)*(.72+.45*wear.g):k<1.5?vec3(.68,.68,.65)*(.8+.25*wear.g):k<2.5?vec3(.3,.31,.315)*(.85+.25*wear.g):vec3(.018,.115,.06)*(.85+.3*wear.g);
+  c=mix(c,vec3(.17,.08,.04),(k<.5?.5:k<1.5?.55:k<2.5?.15:.05)*smoothstep(.62,.8,wear.b+.25*wear.r));diffuseColor.rgb=c;`)
  steel.side=T.DoubleSide
  // A bank: grass over red earth. uv.x: metres from the road, uv.y: metres to the foot.
  const bank=surface('bank',{uv:2},{pCol:P.grass[0],pNor:P.grass[1],pWear},`
@@ -79,13 +79,13 @@ export function createRaised({surf,Batch}){
 
   // ---- What the road rests on, and the extra width each side needs: a kerb, a barrier or a footway
   const wide=[0,0],free=[bare(g,0),bare(g,1)],low=max(t.h0,t.h1)<.35
-  for(const i of [0,1]){const k=i?-1:1,side=i?t.right:t.left,walk=K.city&&side!==2&&(t.deck||side===1),out=h+(walk?1.55:.46);wide[i]=free[i].length?out:h
+  for(const i of [0,1]){const k=i?-1:1,side=i?t.right:t.left,inner=side===2||twin(g,i,d/2)<13,walk=K.city&&!inner&&(t.deck||side===1),out=h+(walk?1.55:.46);wide[i]=free[i].length?out:h
    for(const [a,b] of free[i]){
     if(t.deck){pull(B.deck,a,b,k,()=>[[out,.0],[out,-.42]],stone(SIDE));if(walk)pull(B.deck,a,b,k,()=>[[h+.36,.16],[out,.16],[out,0]],stone(KERB))}
     else if(side===1){pull(B.deck,a,b,k,H=>[[out,0],[out,min(0,-H-SINK)]],stone(WALL));if(walk)pull(B.deck,a,b,k,()=>[[h+.36,.16],[out,.16],[out,0]],stone(KERB))}
     else if(side===2){const A=min(14,twin(g,i,a+.02)),Z=min(14,twin(g,i,b-.02)),w=s=>{const q=s===a?A:Z;return q>13?2:q/2+.05};pull(B.bank,a,b,k,(H,s)=>[[h,0],[h+min(.5,w(s)/2),-.03],[h+w(s),-.1]],(x,Y,z,p,q,r,s,up,_,j)=>B.bank.add(x,Y,z,p,q,r,j*.7,3))}
     else pull(B.bank,a,b,k,H=>[[h-.03,.0],[h+min(SHELF,H*2),-.05],[h+min(SHELF,H*2)+H*SLOPE,-H-SINK]],(x,Y,z,p,q,r,s,up,_,j,o)=>B.bank.add(x,Y,z,p,q,r,o-h,H_(t)*SLOPE))
-    if(!low)edge(a,b,k,side,out,walk)
+    if(!low)edge(a,b,k,side,out,walk,inner)
    }
   }
   if(t.deck){
@@ -121,20 +121,26 @@ export function createRaised({surf,Batch}){
   }
 
   // ---- Barriers, rails and lamps
-  function edge(a,b,k,side,out,walk){
+  function edge(a,b,k,side,out,walk,inner){
    const solid=g.quick?t.deck||side===1:!K.city&&(t.deck||side===1),[x0]=[0]
    if(solid){const H=g.quick||K.big?1:.85;pull(B.deck,a,b,k,()=>g.quick?[[h-.02,0],[h+.03,.1],[h+.19,.42],[h+.23,H],[h+.42,H],[h+.46,-.02]]:[[h+.1,0],[h+.12,H],[h+.42,H],[h+.46,-.02]],stone(BARRIER))}
-   else if(walk){
+   else if(K.city&&side!==2&&(t.deck||side===1)){
     pull(B.deck,a,b,k,()=>[[h+.02,0],[h+.03,.26],[h+.34,.26],[h+.36,.1]],stone(BARRIER))
     const o=h+.19,line=(o,Y,r,part)=>{const p=at(a,o*k),q=at(b,o*k);bar([p[0],y(a)+Y,p[1]],[q[0],y(b)+Y,q[1]],r,part,6)};line(o,.56,.05,WHITE);line(o,.9,.06,WHITE)
     const c=max(1,round((b-a)/2));for(let i=0;i<c;i++){const s=a+(b-a)*(i+.5)/c,[x,z]=at(s,o*k);bar([x,y(s)+.24,z],[x,y(s)+.9,z],.06,WHITE)}
-    const r=out-.08,p=at(a,r*k),q=at(b,r*k),N=[n[0]*k,0,n[1]*k],v=(p,s,Y,u)=>B.bars.add(p[0],y(s)+Y,p[1],...N,s+along,u);B.bars.quad(v(p,a,.16,0),v(q,b,.16,0),v(q,b,1.28,1),v(p,a,1.28,1))
+    if(walk){const r=out-.08,p=at(a,r*k),q=at(b,r*k),N=[n[0]*k,0,n[1]*k],v=(p,s,Y,u)=>B.bars.add(p[0],y(s)+Y,p[1],...N,s+along,u);B.bars.quad(v(p,a,.16,0),v(q,b,.16,0),v(q,b,1.28,1),v(p,a,1.28,1))}
    }else if(K.big||g.quick){ // steel guard rail
     const o=h+(side===2?.5:.42);pull(B.steel,a,b,k,()=>[[o+.05,.44],[o,.49],[o,.54],[o+.05,.6],[o,.66],[o,.71],[o+.05,.76]],iron(ZINC))
     const c=max(1,round((b-a)/3));for(let i=0;i<c;i++){const s=a+(b-a)*(i+.5)/c,[x,z]=at(s,(o+.12)*k);bar([x,y(s)-.1,z],[x,y(s)+.74,z],.065,ZINC)}
    }
+   // A direction board on one arm over the near lane, now and then. It carries no words.
+   if(g.quick&&g.main&&k>0&&!inner&&t.one==='yes'&&g.i%96===37&&b-a>d*.9){const s=d/2,o=out+.5,p=at(s,o),q=at(s,h-4.6),Y=y(s);if(!roof(...p,Y)){const T_=Y+7.1,foot=t.deck?Y-.3:0
+    bar([p[0],foot,p[1]],[p[0],T_+.3,p[1]],.19,ZINC,8);for(const u of [T_-.1,T_-1.5])bar([p[0],u,p[1]],[q[0],u,q[1]],.085,ZINC,6)
+    const c=at(s,h-2.6),W=2.1,lo=T_-2,hi=T_+.5,f=(x,Y_,o_,N)=>B.steel.add(c[0]+n[0]*x+e[0]*o_,Y_,c[1]+n[1]*x+e[1]*o_,...N,x,Y_,o_<0?BOARD:ZINC)
+    for(const o_ of [-.14,-.1]){const N=[e[0]*(o_<-.12?-1:1),0,e[1]*(o_<-.12?-1:1)],m=o_<-.12?o_:.02;B.steel.quad(f(-W,lo,m,N),f(W,lo,m,N),f(W,hi,m,N),f(-W,hi,m,N))}
+    for(const [x0,x1,y0,y1] of [[-W,W,lo,lo+.07],[-W,W,hi-.07,hi],[-W,-W+.07,lo,hi],[W-.07,W,lo,hi]]){const N=[-e[0],0,-e[1]],v=(x,Y_)=>B.steel.add(c[0]+n[0]*x-e[0]*.15,Y_,c[1]+n[1]*x-e[1]*.15,...N,x,Y_,WHITE);B.steel.quad(v(x0,y0),v(x1,y0),v(x1,y1),v(x0,y1))}}}
    // Lamps along the outer edge.
-   if((K.city||g.quick||K.big&&t.deck)&&side!==2&&g.i%3===1&&b-a>d*.6){const s=(a+b)/2,o=out-(walk?.3:-.12)-(solid?.2:0),[x,z]=at(s,o*k),Y=y(s);if(roof(x,z,Y))return;const arm=walk?1.5:2.4,T_=Y+(walk?8.2:9.6),p=at(s,(o-arm)*k);bar([x,Y-.3,z],[x,T_-.5,z],.1,POST,6,.06);bar([x,T_-.5,z],[x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],.055,POST,5);bar([x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],[p[0],T_,p[1]],.05,POST,5)
+   if((K.city||g.quick||K.big&&t.deck)&&!inner&&g.i%3===1&&b-a>d*.6){const s=(a+b)/2,o=out-(walk?.3:-.12)-(solid?.2:0),[x,z]=at(s,o*k),Y=y(s);if(roof(x,z,Y))return;const arm=walk?1.5:2.4,T_=Y+(walk?8.2:9.6),p=at(s,(o-arm)*k);bar([x,Y-.3,z],[x,T_-.5,z],.1,POST,6,.06);bar([x,T_-.5,z],[x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],.055,POST,5);bar([x+(p[0]-x)*.3,T_-.08,z+(p[1]-z)*.3],[p[0],T_,p[1]],.05,POST,5)
     const q=at(s,(o-arm-.55)*k);bar([p[0],T_-.01,p[1]],[q[0],T_+.02,q[1]],.1,POST,4)}
   }
  }
