@@ -1,6 +1,7 @@
 import {fixedClock,rideState,ride,cameraRig} from './motion.js'
 import {createEngine} from './engine.js'
 import {controller} from './pad.js'
+import {createNav,MINI,miniBox} from './mapview.js'
 import {drive,powertrain} from './drive.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three'
@@ -41,6 +42,7 @@ choices.forEach(([key,title],i)=>{
 choose(sel)
 const ready=fetch('atlas.json').then(res=>res.json()).then(a=>{atlas=a;a.starts.forEach(([name],i)=>$('#area').add(new Option(name,i)));$('#area').value=sessionStorage.place||0})
 $('#return').onclick=()=>location.reload()
+const nav=createNav({ready,atlas:()=>atlas})
 $('#go').onclick=async()=>{
  $('#load').hidden=false
  try{await ready;sessionStorage.car=sel;sessionStorage.place=$('#area').value;$('#garage').hidden=true;await start()}
@@ -56,7 +58,7 @@ const initialRatio=gpu?min(devicePixelRatio,1.35):.75
 let ratio=initialRatio
 function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(ratio);r.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
-const [key,title,,,,top,accel,steering]=choices[sel],origin=atlas.starts[+$('#area').value]
+const [key,title,,,,top,accel,steering]=choices[sel],origin=nav.start()||atlas.starts[+$('#area').value]
 let x,z,yaw,v,turn,follow,view=0,keys={},paused=false,time=0,audio,muted=true
 let motor=powertrain(),suspension=rideState(),rig=cameraRig(suspension,view,sel)
 let oldX,oldZ,oldYaw,oldFollow,started=false,tick=0
@@ -776,7 +778,8 @@ function sound(){
 }
 const dlg=$('dialog')
 function pause(){$('#bench').textContent=sampleCount>2?fps+' FPS · '+frameStats():'Measuring frame time…';pad.stop();paused=true;keys={};audio?.enable(false);dlg.showModal()}
-dlg.onclose=()=>{paused=false;frameCount=0;fpsAt=last=performance.now();simulation.reset(last);if(!muted)audio?.enable(true)}
+const resume=()=>{paused=false;frameCount=0;fpsAt=last=performance.now();simulation.reset(last);if(!muted)audio?.enable(true)}
+dlg.onclose=resume
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&started)pause()})
 $('#pause').onclick=pause;$('#resume').onclick=()=>dlg.close();$('#reset').onclick=()=>{if(hypot(x-origin[1],z-origin[2])>220){location.reload();return}reset();dlg.close()}
 $('#cam').onclick=()=>{view=(view+1)%3;$('#cam').title=['Chase','Wide chase','Cockpit'][view]};$('#sound').onclick=sound
@@ -787,7 +790,8 @@ onkeydown=e=>{if(paused)return
  if(e.code=='KeyF')toggleStats()
  if(e.code=='KeyR')reset()
  if(e.code=='KeyC')$('#cam').click()
- if(e.code=='KeyM')sound()}
+ if(e.code=='KeyM')sound()
+ if(e.code=='KeyN'||e.code=='Tab'){e.preventDefault();nav.show()}}
 onkeyup=e=>{sync();delete keys[e.code]}
 onblur=()=>{keys={};if(!paused&&started)pause()}
 for(let b of document.querySelectorAll('[data-key]')){
@@ -904,11 +908,11 @@ function lite(){
  let height=H*(view?.225:.32),w=height*rear.naturalWidth/rear.naturalHeight;c.save();c.translate(W/2,H*.87);c.rotate(-suspension.bank);c.fillStyle='#10102195';c.beginPath();c.ellipse(0,-height*.028,w*.61,height*.086,0,0,7);c.fill();c.drawImage(rear,-w/2,-height,w,height);c.restore()}
 
  let touch=matchMedia('(pointer:coarse),(max-width:900px)').matches
- let rad=touch?67:86,Y=H-rad-(touch?125:34),L=30+rad,R=W-L
- c.save()
+ let rad=touch?67:86,Y=H-rad-(touch?125:34),R=W-30-rad
+ const [mx,my,mw,mh]=miniBox(W,H)
  function arc(x,r,start=0,end=PI*2){c.beginPath();c.arc(x,Y,r,start,end)}
- arc(L,rad);c.clip();c.drawImage(radar,30,Y-rad,rad*2,rad*2)
- c.strokeStyle='#fff';c.lineWidth=7;c.stroke()
+ c.save();c.beginPath();c.roundRect(mx,my,mw,mh,16);c.clip();c.drawImage(radar,mx,my,mw,mh)
+ c.strokeStyle='#fff';c.lineWidth=6;c.stroke()
  c.restore()
  c.save();arc(R,rad);c.fillStyle='#0d1c2dee';c.fill()
  c.strokeStyle='#596573';c.lineWidth=7;c.lineCap='round';arc(R,rad-10,PI*.75,PI*2.25);c.stroke()
@@ -931,8 +935,8 @@ function frameStats(){
 }
 let last=performance.now(),lastUI=-1,frames=0,check=0
 const radar=gpu?$('#map'):document.createElement('canvas')
-radar.width=radar.height=380
-const map=radar.getContext('2d',{alpha:false,willReadFrequently:true})
+radar.width=MINI.w;radar.height=MINI.h
+const map=radar.getContext('2d',{alpha:false})
 let prevX=Infinity,prevZ=Infinity,prevYaw=Infinity,prevSpeed=-1,prevGear=''
 if(!gpu)for(let k of ['#shade','#map','.meter'])$(k).style.display='none'
 function hud(){
@@ -942,15 +946,12 @@ function hud(){
  $('#bar').setAttribute('stroke-dasharray',(1+abs(v)*258/top)+' 346');prevSpeed=speed
  }
  if(gear!==prevGear){if(gpu)$('#gear').textContent=gear;prevGear=gear}
- if(hypot(x-prevX,z-prevZ)<1.1&&abs(yaw-prevYaw)<.025)return
+ nav.tick(x,z,yaw,v)
+ if(!nav.dirty&&hypot(x-prevX,z-prevZ)<1.1&&abs(yaw-prevYaw)<.025)return
  prevX=x;prevZ=z;prevYaw=yaw
- let name=near(x,z).R?.n||origin[0]
+ const street=near(x,z).R?.n,name=street||origin[0]
  if($('#name').textContent!==name)$('#name').textContent=name
- map.save();map.fillStyle='#283c46';map.fillRect(0,0,380,380);map.translate(190,190);map.rotate(yaw);map.scale(1.23,1.23);map.translate(-x,-z)
- map.fillStyle='#168bae';map.beginPath();map.moveTo(x-1300,z-350);for(let q=z-350;q<=z+350;q+=10)map.lineTo(shore(q),q);map.lineTo(x-1300,z+350);map.fill()
- let nearStreet=near(x,z).R?.n;map.lineCap='round'
- for(let t of roads){if(abs(t.x-x)>250||abs(t.z-z)>250)continue;map.strokeStyle=t.n===nearStreet?'#ffd344':'#93a4a9';map.lineWidth=t.w;map.beginPath();map.moveTo(t.x,t.z);map.lineTo(t.u,t.v);map.stroke()}
- map.restore();map.fillStyle='white';map.strokeStyle='#13202e';map.lineWidth=6;map.beginPath();map.moveTo(190,155);map.lineTo(215,216);map.lineTo(190,205);map.lineTo(165,216);map.closePath();map.fill();map.stroke()
+ nav.mini(map,{x,z,yaw,v,roads,rails,parks,street})
 }
 const dash=document.createElement('canvas')
 dash.style.cssText='position:fixed;pointer-events:none;bottom:0;left:0;width:100%;height:34%;display:none'
@@ -995,7 +996,7 @@ function cockpit(){
  }
 }
 
-const pad=controller({pause:()=>paused?dlg.close():pause(),paused:()=>paused,camera:()=>$('#cam').click(),reset})
+const pad=controller({pause:()=>nav.open?nav.close():paused?dlg.close():pause(),paused:()=>paused,camera:()=>$('#cam').click(),reset})
 function step(dt){
  oldX=x;oldZ=z;oldYaw=yaw;oldFollow=follow
  const prev=v
@@ -1105,6 +1106,8 @@ function loop(now){
 }
 // A timer can advance physics between draws. The clock consumes each interval only once.
 fpsAt=last=performance.now();simulation.reset(last);started=true
+nav.drive({state:()=>[x,z,yaw,v],pause:()=>{pad.stop();paused=true;keys={};audio?.enable(false)},resume})
+if(!gpu)$('#view').onclick=e=>{const [L,T,W,H]=miniBox(innerWidth,innerHeight);if(e.clientX>=L&&e.clientX<=L+W&&e.clientY>=T&&e.clientY<=T+H)nav.show()}
 setInterval(()=>{if(!paused&&!document.hidden){sync();pad.read()}},1000/60)
 loop(last);$('#load').hidden=true
 }
