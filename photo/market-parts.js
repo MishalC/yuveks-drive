@@ -1,7 +1,7 @@
 // What the market of Pettah is made of: one sheet of pictures (shop boards, tall signs, tarpaulin, tin, goods) and the shapes cut from it.
 // Everything is written as flat pieces into one shared set of arrays and then cut to length, so a whole map cell is a single draw.
 import * as T from 'three'
-const {hypot,sin,cos,abs,min,max,floor,round,PI}=Math
+const {sqrt,sin,cos,abs,min,max,floor,round,PI}=Math,hypot=(a,b,c)=>sqrt(a*a+b*b+c*c)
 
 // ---- The sheet. Trades only: no names of real shops.
 const WIDE=2048,TALL=2560
@@ -18,9 +18,11 @@ const UPRIGHT=[['TEXTILES','#e9b41c','#8a1420'],['SAREES','#6b1f86','#ffffff'],[
 export const COUNT={board:BOARDS.length,upright:UPRIGHT.length,poster:3}
 // Places on the sheet in picture points: x, y, width, height.
 export const PIC={board:n=>[n%4*512,floor(n/4)*128,512,128],upright:n=>[n*128,1024,128,512],tin:[0,1536,256,256],rust:[256,1536,256,256],stripe:[512,1536,256,256],cloth:[768,1536,256,256],shutter:[1024,1536,256,256],plain:[1280,1536,256,256],crate:[1536,1536,256,256],card:[1792,1536,256,256],
- goods:n=>[n*512,1792,512,256],single:n=>[n%8*96,2048+floor(n/8)*96,96,96],poster:n=>[768+n*320,2048,320,384],fruit:n=>[1728,2048+n*128,320,128]}
+ goods:n=>[n*512,1792,512,256],single:n=>[n%8*96,2048+floor(n/8)*96,96,96],poster:n=>[768+n*320,2048,320,384],fruit:n=>[1728,2048+n*128,320,128],hung:n=>[n*128,2432,128,128]}
 const shadeOf=(hex,k)=>{const v=parseInt(hex.slice(1),16),f=c=>max(0,min(255,round(k<1?c*k:c+(255-c)*(k-1))));return `rgb(${f(v>>16)},${f(v>>8&255)},${f(v&255)})`}
 
+// Goods have faded, dusty colours. Only signs are bright.
+const DUSTY=['#a8383a','#c9a24a','#3d5f8c','#4f7a58','#b0724a','#96527a','#d9d3c4','#3a3b3e','#5a8a90','#8a7a6a','#c9b8a4','#6d5a78']
 // stock: the picture of shop goods the buildings already use. Its fronts are laid over each other here, on a dark ground.
 export function drawSheet(stock){
  const c=document.createElement('canvas');c.width=WIDE;c.height=TALL;const g=c.getContext('2d');let seed=90210;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[floor(rnd()*a.length)],R=(a,b)=>a+rnd()*(b-a)
@@ -55,13 +57,21 @@ export function drawSheet(stock){
  // The full insides of stalls: goods behind goods, darker towards the back and under the roof.
  const src=stock?.width?stock:null
  for(let n=0;n<4;n++)at(PIC.goods(n),(w,h)=>{
-  rect('#14110e',0,0,w,h);const W=768,H=384,put=(q,dx,dy,k,flip)=>{if(!src)return;g.save();if(flip){g.translate(w,0);g.scale(-1,1)}g.drawImage(src,q%2*W,floor(q/2)*H,W,H,dx,dy,w*k,h*k);g.restore()}
-  put([1,3,2,0][n],-20,-30,1.1,true);rect('#0c0a08a0',0,0,w,h);put([3,1,1,2][n],-60,-8,1.2,false);rect('#0c0a0868',0,0,w,h);put([1,3,2,1][n],0,0,1,n%2)
-  for(let y=h;y>h*.62;y-=15)for(let x=R(-10,0);x<w;){const k=R(12,34);rect(shadeOf(pick(LOUD),R(.45,.95)),x,y-14,k,13);rect('#00000045',x,y-4,k,3);x+=k+1}
-  const f=g.createLinearGradient(0,0,0,h);f.addColorStop(0,'#000000a0');f.addColorStop(.3,'#00000018');f.addColorStop(1,'#00000030');g.fillStyle=f;g.fillRect(0,0,w,h)
+  rect('#241f19',0,0,w,h);const W=768,H=384,put=(q,dx,dy,k,flip)=>{if(!src)return;g.save();if(flip){g.translate(w,0);g.scale(-1,1)}g.drawImage(src,q%2*W,floor(q/2)*H,W,H,dx,dy,w*k,h*k);g.restore()}
+  put([1,3,2,0][n],-20,-30,1.1,true);rect('#14100c70',0,0,w,h);put([3,1,1,2][n],-60,-8,1.2,false);rect('#14100c48',0,0,w,h);put([1,3,2,1][n],0,0,1,n%2)
+  const low=h*.55;rect('#2c241b',0,low,w,h-low)
+  if(n%2===0)for(let y=h;y>low+10;y-=38){rect('#5a4630',0,y-4,w,4);for(let x=R(-20,0);x<w;){const k=R(26,42),t=pick(DUSTY),m=rnd()<.5?pick(DUSTY):t,c=floor(R(4,8));for(let i=0;i<c;i++){const q=shadeOf(rnd()<.6?t:m,R(.75,1.12));rect(q,x+R(0,2),y-8-i*4.4,k-R(1,4),4);rect('#00000038',x,y-5-i*4.4,k,1)}x+=k+R(1,5)}}
+  else for(let y=h;y>low+6;y-=n===1?17:24){const t=pick(DUSTY);for(let x=R(-20,0);x<w;){const k=n===1?R(30,36):R(20,34),q=n===1?pick(['#d8d2c4','#b49468','#c8c0b0',t]):pick([t,t,pick(DUSTY)]),H=n===1?15:R(15,22);rect(shadeOf(q,R(.78,1.06)),x,y-H,k-1,H);rect('#00000040',x,y-3,k,3);rect('#ffffff40',x+k*.3,y-H*.7,k*.3,H*.3);x+=k}}
+  const f=g.createLinearGradient(0,0,0,h);f.addColorStop(0,'#00000078');f.addColorStop(.3,'#00000010');f.addColorStop(1,'#00000030');g.fillStyle=f;g.fillRect(0,0,w,h)
  })
  for(let n=0;n<32;n++)at(PIC.single(n),(w,h)=>{const k=pick(['#b08c5e','#d9d4c6','#a58355','#c9b48a','#3d6299','#b8503a','#d8c26a','#6f8f6a']);rect(k,0,0,w,h);rect(shadeOf(k,.7),0,h-7,w,7);rect(shadeOf(k,1.25),0,0,w,4)})
  if(src)g.drawImage(src,768,1152,768,384,0,2048,768,384)
+ // Shirts, dresses, folded cloth and bags hanging in a row, each on the dark of the stall behind it.
+ for(let n=0;n<16;n++)at(PIC.hung(n),(w,h)=>{
+  rect('#1d1814',0,0,w,h);const t=pick(DUSTY),f=g.createLinearGradient(20,0,108,0);f.addColorStop(0,shadeOf(t,.7));f.addColorStop(.35,shadeOf(t,1.15));f.addColorStop(.6,shadeOf(t,.85));f.addColorStop(1,shadeOf(t,.66));g.fillStyle=f;g.strokeStyle='#8a8a86';g.lineWidth=3;g.beginPath();g.moveTo(64,0);g.lineTo(64,10);g.stroke();g.beginPath();const P=(...a)=>{g.beginPath();for(let i=0;i<a.length;i+=2)g.lineTo(a[i],a[i+1]);g.closePath();g.fill()}
+  if(n%4===0)P(48,10,80,10,118,34,108,62,92,52,92,124,36,124,36,52,20,62,10,34);else if(n%4===1)P(50,8,78,8,88,26,80,54,112,126,16,126,48,54,40,26);else if(n%4===2)P(22,8,106,8,104,126,24,126);else{P(18,44,110,44,116,124,12,124);g.strokeStyle=shadeOf(t,.8);g.lineWidth=7;g.beginPath();g.arc(64,46,28,Math.PI,0);g.stroke()}
+  const k=pick(DUSTY);if(n%4===2)for(let y=14;y<126;y+=16)rect(shadeOf(k,.9)+'',24,y,80,5);else if(n%4===1)for(let i=0;i<26;i++)rect('#e8dfc880',R(36,92),R(20,120),4,4);else if(n%4===0){rect('#00000040',63,14,2,110);for(let y=24;y<120;y+=20)rect('#e8e4d8',62,y,4,4)}else rect(shadeOf(k,1),22,78,84,9)
+  for(let i=0;i<6;i++)rect('#00000022',R(30,96),R(20,60),3,70)})
  for(let n=0;n<3;n++)at(PIC.poster(n),(w,h)=>{const k=LOUD[(n*3+2)%9],k2=LOUD[(n*5+4)%9];rect(k,0,0,w,h);g.fillStyle=k2;g.beginPath();g.ellipse(w*.5,h*.9,w*.7,h*.5,-.3,0,7);g.fill();for(let i=0;i<9;i++)thing(R(40,w-40),R(h*.5,h*.9),R(18,46));g.fillStyle='#ffffff';g.textAlign='center';g.font='900 64px Arial';g.fillText(['BIG SALE','NEW','OFFER'][n],w/2,86,w-30);g.font='bold 36px LocalSI, LocalTA, Arial';g.fillText(['අඩු මිලට','අලුත්','விசேட விலை'][n],w/2,140,w-30);worn(w,h)})
  // Fruit in rows on sloping trays, each kind beside the next.
  for(let n=0;n<3;n++)at(PIC.fruit(n),(w,h)=>{rect('#2a1810',0,0,w,h);const kinds=[['#b3161e','#e07a14','#7a1220','#e8b020'],['#d8641a','#8fa832','#b81e28','#e6c43a'],['#5a9a2a','#d8d0a0','#a01a3a','#e08a1a']][n];for(let y=h+4;y>-8;y-=13)for(let x=-6+(y%2)*6;x<w+8;x+=13){const k=kinds[min(3,floor((x+R(-5,5))/w*4+.001+(y<h*.5?.25:0))%4)]||kinds[0];g.fillStyle=shadeOf(k,R(.8,1.08));g.beginPath();g.arc(x,y,7.4,0,7);g.fill();g.fillStyle='#ffffff38';g.beginPath();g.arc(x-2,y-3,2.4,0,7);g.fill();g.fillStyle='#00000030';g.beginPath();g.arc(x+1,y+4,5,0,7);g.fill()}})
@@ -123,8 +133,8 @@ export function frame(x,z,turn,y=0){
 
 const STEEL=ink('#5a5c5c'),PALE=ink('#9a9d9c'),DARK=ink('#17150f',.9),WOOD=ink('#6e5236'),TARP=['#1f55a8','#c9261e','#1d7a44','#e0a21a','#2a8fb5','#d9582a','#e9e6da','#3b3f86','#a3245a','#2f6f5a'].map(h=>[ink(h),ink(h,.32)])
 const SHADES=['#d85a86','#3f9a78','#c9261e','#e9e6da','#e87aa0','#2a6fb5'].map(h=>[ink(h),ink(h,.32)])
-const TIN=['#aab0b0','#8f9899','#6f8f80','#7a98b4','#b0685a','#c4b89a'].map(h=>[ink(h),ink(h,.25)]),WALLS=['#b9ae94','#6a8fa8','#9a6a50','#7f8f78','#c2b8a8','#58707c'].map(h=>[ink(h),ink(h,.5)]),DIM=ink('#ffffff',.45),DIMMER=ink('#ffffff',.26),FULL=ink('#ffffff',.72)
-export const CLOTHS=['#d2232a','#f2b91c','#1d5fb0','#1f8a46','#e0702a','#c23a82','#f0ece0','#2a2c30','#21a0b0','#7a3a90'].map(h=>ink(h))
+const TIN=['#aab0b0','#8f9899','#6f8f80','#7a98b4','#b0685a','#c4b89a'].map(h=>[ink(h),ink(h,.25)]),WALLS=['#b9ae94','#6a8fa8','#9a6a50','#7f8f78','#c2b8a8','#58707c'].map(h=>[ink(h),ink(h,.5)]),DIM=ink('#ffffff',.62),DIMMER=ink('#ffffff',.4),FULL=ink('#ffffff',.72)
+export const CLOTHS=['#a8383a','#c9a24a','#3d5f8c','#4f7a58','#b0724a','#96527a','#d9d3c4','#3a3b3e','#5a8a90','#8a7a6a'].map(h=>ink(h))
 
 // One market stall. r() gives steady numbers from 0 to 1. fine: also write the small things seen only from close by. Returns how high it reaches.
 export function stall(F,w,deep,r){
@@ -143,8 +153,8 @@ export function stall(F,w,deep,r){
 }
 // Small goods on the counter and hung along the front edge.
 export function trim(F,w,{H,near,u0,u1,T},r){
- const a=w/2-.03;for(let u=u0+.1;u<u1-.3;){const k=.26+r()*.34,h=.14+r()*.34;F.box(u+k/2,T,near+.34+r()*.2,k,h,.36,PIC.single(floor(r()*32)),FULL,PIC.plain,CLOTHS[floor(r()*10)]);u+=k+.02+r()*.1}
- for(let u=-a+.08;u<a-.2;){const k=.2+r()*.3,h=.35+r()*.75;if(r()<.66)F.box(u+k/2,H-.12-h,-.02+r()*.12,k,h,.09,r()<.5?PIC.cloth:PIC.single(floor(r()*32)),r()<.7?CLOTHS[floor(r()*10)]:FULL,PIC.plain,CLOTHS[floor(r()*10)],false);u+=k+.03+r()*.16}
+ const a=w/2-.03;for(let u=u0+.1;u<u1-.3;){const k=.26+r()*.34,h=.14+r()*.34;F.box(u+k/2,T,near+.34+r()*.2,k,h,.36,PIC.single(floor(r()*32)),FULL,PIC.card,FULL);u+=k+.02+r()*.1}
+ for(let u=-a+.08;u<a-.2;){const k=.34+r()*.2,h=k*(1.05+r()*.5),v=-.02+r()*.12,y=H-.1-h-(r()<.3?h*.8:0);if(r()<.72)F.face([u,y,v],[u+k,y,v],[u+k,y+h,v],[u,y+h,v],PIC.hung(floor(r()*16)),FULL);u+=k*(.8+r()*.5)}
 }
 
 // The board on the roof of a stall, and now and then a big one on a steel frame above it.
@@ -157,8 +167,8 @@ export function hoarding(F,w,H,r,low){
 
 // Goods on the ground: a sheet w wide and d deep with small things in rows, higher towards the back.
 export function heap(F,u,v,w,d,r){
- const t=CLOTHS[floor(r()*10)],a=u-w/2,b=u+w/2,p=v-d/2,q=v+d/2,y=.02,k=r(),rows=max(1,round(d/.3));F.face([a,y,q],[b,y,q],[b,y,p],[a,y,p],PIC.cloth,t)
- for(let i=0;i<rows;i++)for(let x=a+.05;x<b-.14;){const s=.14+r()*.22,h=(.06+.1*r())*(k<.5?1:1.6)*(1+.7*(rows-1-i));F.box(x+s/2,y,p+(i+.5)*d/rows+(r()-.5)*.06,s,h,d/rows*.86,r()<.5?PIC.single(floor(r()*32)):PIC.cloth,r()<.5?FULL:CLOTHS[floor(r()*10)],PIC.cloth,CLOTHS[floor(r()*10)]);x+=s+.01+r()*.05}
+ const t=CLOTHS[floor(r()*10)],same=[CLOTHS[floor(r()*10)],CLOTHS[floor(r()*10)],CLOTHS[6]],pic=floor(r()*32),soft=r()<.55,size=.15+r()*.15,a=u-w/2,b=u+w/2,p=v-d/2,q=v+d/2,y=.02,k=r(),rows=max(1,round(d/.3));F.face([a,y,q],[b,y,q],[b,y,p],[a,y,p],PIC.cloth,t)
+ for(let i=0;i<rows;i++)for(let x=a+.05;x<b-.14;){const s=size*(.85+r()*.3),c=same[floor(r()*3)],h=(.07+.07*r())*(k<.5?1:1.6)*(1+.7*(rows-1-i));F.box(x+s/2,y,p+(i+.5)*d/rows+(r()-.5)*.06,s,h,d/rows*.86,soft?PIC.cloth:PIC.single(pic),soft?c:FULL,soft?PIC.cloth:PIC.card,soft?c:FULL);x+=s+.01+r()*.04}
 }
 // Fruit on a sloping tray over crates.
 export function tray(F,u,v,w,d,r){
@@ -185,6 +195,8 @@ export function railing(F,w,fine){
  const k=round(w/.15),r=.011;for(let i=1;i<k;i++){const u=-w/2+i*w/k;F.face([u-r,.2,0],[u+r,.2,0],[u+r,.96,0],[u-r,.96,0],PIC.plain,PALE);F.face([u+r,.2,0],[u-r,.2,0],[u-r,.96,0],[u+r,.96,0],PIC.plain,PALE)}
 }
 
+// A faded advert painted high on a bare side wall.
+export function mural(F,L,H,r){const K=min(L*.8,3.5+r()*4),tall=r()<.35,h=min(H*.5,K*(tall?1.1:.3+r()*.12));F.box((L-K)*(r()-.5)*.6,max(3.4,(H-h)*(.45+r()*.4)),.03,K,h,.03,tall?PIC.poster(floor(r()*3)):PIC.board(floor(r()*COUNT.board)),ink('#e8e0d0',.5),PIC.plain,STEEL)}
 // ---- Signs and cloth on the front of a shop building. L: length of the wall, G: height of the first slab, H: height of the building.
 // o: {shops, floors, step: height of a floor, main: on a main road, lower: a narrow lane, roof: flat roof}
 export function shopfront(F,L,o,r){
