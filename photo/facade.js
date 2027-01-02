@@ -28,7 +28,7 @@ vec3 room(vec2 q,vec2 s,vec3 d,float h,float shop,float px){
  float deep=a.z/hi.z;c*=mix(.4,.07,pow(max(deep,0.),.6));
  if(shop>.5){
   // Shelves of goods, a rail of clothes, or a dim room with a counter. Light falls off from the street and from one tube lamp.
-  vec2 v=k==w.x?a.zy:a.xy;float way=fract(h*3.31),rh=way<.3?.3:.38,row=floor(v.y/rh),f=fract(v.y/rh),x=v.x*(way<.3?4.4:way<.62?2.6:4.6)+row*1.7;if(way>.62)x+=.38*sin(x*1.9+row*2.3);
+  vec2 v=k==w.x?a.zy:a.xy;float way=fract(h*3.31),rh=way<.3?.3:.38,row=way<.62?floor(v.y/rh):0.,f=fract(v.y/rh),x=v.x*(way<.3?4.4:way<.62?2.6:4.6)+row*1.7;if(way>.62)x+=.38*sin(x*1.9+row*2.3);
   float item=floor(way<.62?x/3.+.4*sin(row*5.1):x),g=fract(sin(item*12.99+row*78.2+h*31.)*437.5),g2=fract(g*57.3),crisp=smoothstep(.075,.018,px),light=.42*exp(-deep*2.3)+.05+.06*smoothstep(1.2,2.4,v.y);
   vec3 dull=vec3(.27,.24,.19)*(.4+g2),hue=g<.2?vec3(.33,.1,.07):g<.38?vec3(.09,.17,.25):g<.56?vec3(.38,.29,.12):g<.68?vec3(.11,.2,.12):vec3(.4,.37,.32);
   if(k==w.y)c=d.y<0.?vec3(.17,.13,.1)*light*1.6:mix(vec3(.3,.29,.26)*light,vec3(1.3,1.27,1.15),step(.86,fract(a.z*.45))*step(.25,fract(a.x*.45))*crisp);
