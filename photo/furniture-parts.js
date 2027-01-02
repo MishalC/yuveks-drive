@@ -1,5 +1,6 @@
 // Shapes for street furniture. Everything is made in code. Local axes: x runs along the road, y up, z towards the road.
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 const {hypot,sin,cos,abs,min,max,PI}=Math
 
 // A surface: colour, roughness, metalness, how far the colour of each copy tints it, and how dirty it gets.
@@ -148,6 +149,26 @@ export const lampPost=()=>make(k=>{
  k.block(0,.75,.085,.11,.42,.02,ZINC,.006)
  k.bar([[0,8.2,0],[0,8.72,.1],[0,8.98,.45],[0,9.06,1],[0,9.08,1.9]],[.05,.045,.04,.036,.034],ZINC,8);lampHead(k,9.08,1.85,.05)
 })
+
+// Several shapes in one, so they need one draw. Each corner knows its part, and the surface folds away the parts a thing does not use.
+const joined=(shapes,split=()=>1e9)=>{let id=0;for(const [i,g] of shapes.entries()){const n=g.attributes.position.count,cut=split(i);g.setAttribute('part',new T.BufferAttribute(new Float32Array(n).map((_,v)=>id+(v>=cut?1:0)),1));id+=cut<n?2:1}return mergeGeometries(shapes)}
+// The lamp arm comes last in a pole, so its corners start where the bare pole ends.
+export const NEAR={main:[0,0],mainLamp:[0,1],lane:[2,2],laneLamp:[2,3],lamp:[4,4]}
+export const nearPoles=()=>{const bare=[mainPole(false),lanePole(false)].map(g=>g.attributes.position.count);return joined([mainPole(true),lanePole(true),lampPost()],i=>bare[i]??1e9)}
+export const SMALL=['sign','name','direction','bin','post','lottery','shelter']
+export const smallThings=()=>joined([signPole(),nameBoard(),directionBoard(),bin(),postBox(),lotteryStall(),shelter()])
+// Plain versions for a distance, all in one shape. Each corner knows which pole it belongs to, and the surface folds the others away.
+export const FAR=['main','mainLamp','lane','laneLamp','lamp']
+export const farPoles=()=>{
+ const arm=(k,y,z,r)=>{k.bar([[0,y-.6,.08],[0,y-.08,z*.6],[0,y,z]],r,ZINC,3,false);k.block(0,y,z+.25,.25,.08,.66,PANEL,0)}
+ const shapes=FAR.map(name=>make(k=>{
+  if(name==='lamp'){k.bar([[0,0,0],[0,8.3,0]],[.098,.055],ZINC,5,false);k.bar([[0,8.3,0],[0,8.98,.45],[0,9.08,1.9]],.042,ZINC,3,false);k.block(0,9.08,2.15,.25,.08,.66,PANEL,0);return}
+  const big=name.startsWith('main'),h=big?9.05:7.95;k.bar([[0,0,0],[0,h,0]],big?[.172,.1]:[.135,.085],CAST,5)
+  if(big)for(const [y,l] of [[8.75,.95],[8.08,.8]])k.block(.1,y,0,.06,.1,l*2,RUST,0);else k.block(0,7.36,.15,.06,.8,.12,RUST,0)
+  if(name.endsWith('Lamp'))big?arm(k,7.95,2.25,.03):arm(k,6.85,1.2,.025)
+ }))
+ return joined(shapes)
+}
 
 // ---- Signs and stops
 const post=(k,x,h,z=0,r=.03)=>{k.bar([[x,-.2,z],[x,h,z]],r,ZINC,7)}
