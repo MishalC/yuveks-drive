@@ -196,11 +196,11 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
  // Not drawn: everybody in sight, for the picture tool, which looks for people in the third place.
  const sighted=new T.InstancedMesh(new T.BufferGeometry(),material,LIMIT);sighted.visible=false;sighted.frustumCulled=false;sighted.count=0
  // The people made from Rocketbox take over as soon as they are loaded.
- const crowd=createCrowd({wear});let renderer=null;crowd.crowds[0].onBeforeRender=r=>{if(!renderer)crowd.prepare(renderer=r)} // drawn without a size in the first frame
+ const crowd=createCrowd({wear});let renderer=null;crowd.crowds[0].onBeforeRender=r=>{if(!renderer)crowd.early(renderer=r)} // main.js starts the loading earlier; this is for the case that it does not
  let eye;const studio={kind:null} // for looking at one kind of person: set from the console
  return {
   crowds:[groups[2][0],groups[2][1],{crowd:sighted},...groups[1],...groups[0],...shades.flat()].map(g=>g.crowd).concat(crowd.crowds),
-  shades:shades.flat().map(g=>g.crowd).concat(crowd.shades),studio,crowd,
+  shades:shades.flat().map(g=>g.crowd).concat(crowd.shades),studio,crowd,early(r){renderer=r;crowd.early(r)},
   begin(cam){crowd.tend(renderer);crowd.begin();sighted.count=0;for(const g of all)g.crowd.count=0;eye=cam;cam.updateMatrixWorld();sight.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))},
   // p comes from people-places.js: where somebody is, which way they face, what they do, how far they have walked.
   add(p){

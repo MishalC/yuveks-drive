@@ -285,7 +285,7 @@ def lighten(meshes,counts,blender,temp,pickle):
     return o/np.bincount(inv,minlength=n)[:,None]
    near=even(P*.96+mid*.04);kind=tint[first];N=np.zeros((n,3));W=np.zeros((n,ALL))
    for t in np.unique(kind):k=kind==t;f=m.tri[m.tint[m.tri[:,0]]==t];a,b,_=closest(near[k],m.P,f);N[k]=mixed(m.N,f,a,b);W[k]=mixed(m.W,f,a,b)
-   N=unit(N);face=unit(even(flat));bad=(N*face).sum(1)<-.1;N[bad]=face[bad];levels.append(Mesh(P[first],N,uv[first,:2],uv[first,2:],W,kind,inv.reshape(-1,3)))
+   N=unit(N);face=unit(even(flat));along=np.clip((N*face).sum(1,keepdims=True),0,1);N=unit(N*step(.3,.75,along)+face*(1-step(.3,.75,along)));levels.append(Mesh(P[first],N,uv[first,:2],uv[first,2:],W,kind,inv.reshape(-1,3)))
   out.append(levels)
  return out
 
