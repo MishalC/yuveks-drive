@@ -15,11 +15,14 @@ for(const k in ranges)for(const r of [...section('area',ranges[k]),...more[k]?se
 const width=(n='',type)=>n=='Marine Drive'?15:n=='Galle Road'?14:['primary','trunk','motorway'].includes(type)?12:type=='secondary'?10:type=='tertiary'?9:type=='service'?5.2:6.7
 const key=(x,z)=>round(x*20)+','+round(z*20),ends=new Map();rows.forEach(r=>r[2].forEach(([x,z],i)=>{const k=key(x,z);ends.has(k)?ends.get(k).push([r,i]):ends.set(k,[[r,i]])}))
 const find=(x,z)=>{x=round(x*10)/10;z=round(z*10)/10;for(const a of [0,.1,-.1])for(const b of [0,.1,-.1]){const q=ends.get(key(x+a,z+b));if(q)return q}return null}
-const tags=new Map(),stats={ways:0,whole:0,part:0,none:0}
-for(const e of JSON.parse(fs.readFileSync(source)).elements){
+const tags=new Map(),loose=[],stats={ways:0,whole:0,part:0,none:0,loose:0}
+const flyovers=[];for(const e of JSON.parse(fs.readFileSync(source)).elements){
+ if(e.type==='way'&&!e.tags.highway&&/fly.?over/i.test(e.tags.name||''))for(const g of e.geometry)flyovers.push([(g.lon-79.854)*110500,(6.89-g.lat)*110600])
  if(e.type!=='way'||!e.tags.highway||/foot|path|steps|cycle|pedestrian|construction|corridor/.test(e.tags.highway))continue
  const P=e.geometry.map(g=>find((g.lon-79.854)*110500,(6.89-g.lat)*110600)),n=P.filter(Boolean).length;stats.ways++;stats[n===P.length?'whole':n?'part':'none']++
- for(let i=1;i<P.length;i++)if(P[i]&&P[i-1])for(const [r,a] of P[i-1])for(const [q,b] of P[i])if(q===r&&abs(a-b)===1)tags.set(r[0]+'#'+max(a,b),e.tags)
+ for(let i=1;i<P.length;i++){let found=false;if(P[i]&&P[i-1])for(const [r,a] of P[i-1])for(const [q,b] of P[i])if(q===r&&abs(a-b)===1){tags.set(r[0]+'#'+max(a,b),e.tags);found=true}
+  // The map was drawn from an older copy of OpenStreetMap, so some points have moved. Those stretches are matched by where they lie, further down.
+  if(!found&&(e.tags.bridge||e.tags.layer)){const [a,b]=[e.geometry[i-1],e.geometry[i]].map(g=>[(g.lon-79.854)*110500,(6.89-g.lat)*110600]),d=hypot(b[0]-a[0],b[1]-a[1]);if(d>1)loose.push({a,b,d,ux:(b[0]-a[0])/d,uz:(b[1]-a[1])/d,t:e.tags,way:e.id})}}
 }
 
 // ---- The road network, cut into pieces of at most PIECE metres
@@ -42,6 +45,16 @@ const G=40,grid=(list,box)=>{const g=new Map();for(const s of list){const [x0,z0
 const span=(s,m=0)=>[min(s.a.x,s.b.x)-m,min(s.a.z,s.b.z)-m,max(s.a.x,s.b.x)+m,max(s.a.z,s.b.z)+m],ways=grid([...S,...R],s=>span(s)),near=(s,m=0)=>ways(...span(s,m))
 const along=(s,x,z)=>min(s.d,max(0,(x-s.a.x)*s.ux+(z-s.a.z)*s.uz)),off=(s,x,z)=>{const t=along(s,x,z);return hypot(x-s.a.x-s.ux*t,z-s.a.z-s.uz*t)},high=(s,t)=>s.a.h+(s.b.h-s.a.h)*t/s.d
 const other=(s,n)=>s.a===n?s.b:s.a
+
+for(const q of loose)for(const s of ways(min(q.a[0],q.b[0])-4,min(q.a[1],q.b[1])-4,max(q.a[0],q.b[0])+4,max(q.a[1],q.b[1])+4)){
+ if(s.rail||s.tagged||s.type!==q.t.highway||s.name&&q.t.name&&s.name!==q.t.name||abs(s.ux*q.ux+s.uz*q.uz)<.96)continue
+ const x=(s.a.x+s.b.x)/2,z=(s.a.z+s.b.z)/2,t=(x-q.a[0])*q.ux+(z-q.a[1])*q.uz;if(t<-8||t>q.d+8||abs((x-q.a[0])*q.uz-(z-q.a[1])*q.ux)>3.5)continue
+ const bridge=!!q.t.bridge&&q.t.bridge!=='no',L=q.t.layer!==undefined?+q.t.layer||0:bridge?1:0;if(bridge&&L>0&&!s.bridge&&!s.pillars){s.tagged=L;s.way=q.way}}
+// They only settle which road is on top where an ordinary one crosses an expressway, or a flyover crosses another road, and the matched points know of no bridge.
+const flyover=t=>t.name!=='Galle Road'&&(/fly.?over/i.test(t.name)||flyovers.some(([x,z])=>hypot(x-t.a.x,z-t.a.z)<25))
+const settle=(t,o)=>{if(t.fast||o.fast&&!o.main||o.pillars||t.L!==o.L||t.bridge||o.bridge||!o.fast&&!flyover(t))return;for(const q of S)if(q.tagged&&!q.bridge&&(q.id===t.id||q.way===t.way)){q.bridge=true;q.L=q.tagged;stats.loose++}console.log('a bridge after all:',t.name||t.type,t.id,'over',o.name||o.type,o.id,round(t.a.x),round(t.a.z))}
+{const meet=(s,o)=>{const c=s.ux*o.uz-s.uz*o.ux;if(abs(c)<.02)return false;const px=o.a.x-s.a.x,pz=o.a.z-s.a.z,t=(px*o.uz-pz*o.ux)/c,q=(px*s.uz-pz*s.ux)/c;return t>-1e-6&&t<s.d+1e-6&&q>-1e-6&&q<o.d+1e-6&&s.a!==o.a&&s.a!==o.b&&s.b!==o.a&&s.b!==o.b}
+ for(const s of S)if(s.tagged)for(const o of near(s))if(!o.rail&&o.id!==s.id&&!o.tagged&&meet(s,o))settle(s,o)}
 
 // ---- Where roads cross without a shared point, and which one is on top
 const crossings=[]
@@ -69,7 +82,8 @@ function run(s,n){
  return {d:999,n}}
 
 // Where the map gives no bridge and a link road reaches the ground close by, it crosses on the level.
-let level=0;for(let i=crossings.length;i--;){const {top,low}=crossings[i];if(top.fast&&!top.main&&!low.rail&&plain(low)&&!top.bridge&&top.L===low.L&&min(run(top,top.a).d,run(top,top.b).d)<90){join(top,low,crossings[i].at,crossings[i].lo);crossings.splice(i,1);level++}}
+// The same where two links cross, unless the upper one passes over another road close by as well.
+const ties=[];let level=0;for(let i=crossings.length;i--;){const {top,low,at,lo}=crossings[i];if(top.fast&&low.fast&&!top.main&&!low.main&&!top.bridge&&!low.bridge&&top.L===low.L&&!crossings.some(c=>c.top.id===top.id&&c.low.id!==low.id&&hypot(c.top.a.x-top.a.x,c.top.a.z-top.a.z)<80)){ties.push({s:top,o:low,t:at,q:lo});crossings.splice(i,1);continue}if(top.fast&&!top.main&&!low.rail&&plain(low)&&!top.bridge&&top.L===low.L&&min(run(top,top.a).d,run(top,top.b).d)<90){join(top,low,crossings[i].at,crossings[i].lo);crossings.splice(i,1);level++}}
 
 // An expressway that runs along on top of a smaller road goes up on pillars for that stretch.
 let beside=0;for(const s of S){if(!s.main||s.pillars||s.bridge)continue;for(const o of near(s,10)){if(o.rail||!plain(o)||abs(s.ux*o.ux+s.uz*o.uz)<.9)continue;const x=(s.a.x+s.b.x)/2,z=(s.a.z+s.b.z)/2;if(off(o,x,z)>(s.w+o.w)/2-1.3)continue;if(min(run(s,s.a).d,run(s,s.b).d)<170)continue;crossings.push({top:s,low:o,at:s.d/2,lo:along(o,x,z),e:s.d/2+3,rank:3});beside++;break}}
@@ -92,7 +106,6 @@ for(const c of crossings)if(c.low.fast&&!c.low.pillars)lower([[c.low.a,c.lo],[c.
  const near_=flow(ground.map(n=>[n,0]),(n,d)=>d<400,s=>s.fast);for(const [n,h] of top)if(!n.arms.some(s=>s.main))n.base=max(n.base,min(h,.038*max(0,(near_.get(n)??999)-8)))}
 // Where pillars give way to a bank, and a bank to a low stretch, the road eases from one height to the other.
 {const q=new Heap(),done=new Set();for(const n of fastNodes)q.push([n.base,n]);while(q.size){const [h,n]=q.pop();if(done.has(n))continue;done.add(n);n.base=h;for(const s of n.arms)if(s.fast){const o=other(s,n);if(!done.has(o)&&o.base>h+s.d*.026)q.push([h+s.d*.026,o])}}}
-for(const n of N)n.h=n.base
 
 // ---- Bridges over water only: a low hump, higher for a longer bridge, and never more than its ends have room for
 const over=new Set(crossings.map(c=>c.top)),humps=[],done=new Set();let flat=0
@@ -106,6 +119,11 @@ for(const s of S){if(!s.bridge||s.fast||done.has(s))continue
 // The two halves of a divided road get the same hump.
 for(const a of humps)for(const b of humps)if(a!==b&&abs(a.H-b.H)>.01&&a.list.some(s=>b.list.some(o=>abs(s.ux*o.ux+s.uz*o.uz)>.9&&off(o,(s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2)<20)))a.H=b.H=min(a.H,b.H)
 
+// Roads that cross or meet without a shared point, where the upper one is too low to pass over: both get the same height there. Found below, in open().
+const NEEDS=c=>c.low.rail?NEED-.5:NEED,gap=c=>high(c.top,c.at)-max(0,high(c.low,c.lo)),fit=new Map();for(const s of S)s.w0=s.w
+function level_(){let moved=0;for(let k=0;k<3;k++)for(const {s,o,t,q} of ties){const h=high(s,t),e=high(o,q);if(h-e>.04){moved++;for(const n of [o.a,o.b]){n.h=max(n.h,h);n.tied=true}}else if(e-h>.3&&!s.fast){for(const n of [s.a,s.b])n.h=max(n.h,e)}}return moved}
+function solve(){
+for(const n of N){n.h=n.base;n.floor=0;n.tied=false}fit.clear();for(const s of S)s.w=s.w0
 // ---- Heights, one level after the other. A crossing lifts the upper road, and the lift runs down along every road that leads to it.
 // It has to be gone before it reaches a road that stays low: the one underneath, and a junction on the ground if that leaves a slope a car can climb.
 const blend=(a,b)=>{const k=min(.9,a,b);if(k<=0)return max(a,b);const q=max(k-abs(a-b),0)/k;return max(a,b)+q*q*k/4}
@@ -121,7 +139,6 @@ function plan(c){
 function ease(fast,road){const q=new Heap(),done=new Set();for(const n of N)if(n.h>.3)q.push([-n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n)||-h<n.h-1e-6)continue;done.add(n);for(const s of n.arms){const o=other(s,n),need=-h-s.d*(s.fast?fast:road);if(!done.has(o)&&need>o.h+.001){o.h=need;q.push([-need,o])}}}}
 // A flyover does not sag between two crossings: a dip that never comes near the ground is filled up to the lower of its two sides.
 function fill(){const q=new Heap(),done=new Set(),open=n=>n.h>1.6&&!grounded(n)&&!lows.has(n)&&n.arms.length>1&&!n.arms.some(s=>s.fast);for(const n of N)if(n.h>1.6&&!open(n)||n.h<=1.6&&n.h>0)q.push([n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n))continue;done.add(n);for(const s of n.arms){const o=other(s,n);if(done.has(o)||!open(o))continue;o.h=max(o.h,h);q.push([o.h,o])}}}
-const NEEDS=c=>c.low.rail?NEED-.5:NEED,gap=c=>high(c.top,c.at)-max(0,high(c.low,c.lo))
 const how=(H,D,[g0,g1,L0])=>{let L=min(L0,H/g0),g=g0;if(H/g+L>D){L=min(L,D*.25);g=H/max(1,D-L)}return [g,min(L,H/g)]}
 for(let pass=0;pass<4;pass++){for(const r of [...new Set(crossings.map(c=>c.rank))].sort((a,b)=>a-b)){
  const now=crossings.filter(c=>c.rank===r&&(!pass||gap(c)<NEEDS(c)-.03));now.forEach(plan)
@@ -133,6 +150,7 @@ for(let pass=0;pass<4;pass++){for(const r of [...new Set(crossings.map(c=>c.rank
 }fill();ease(.05,.095)}
 
 // ---- Smoothing. Kinks are worn down, overlapping roads on one level are drawn together, and what a crossing needs is kept.
+level_();ease(.05,.095)
 const held=n=>n.h<.02&&reach.has(n),up=N.filter(n=>n.h>.02||n.arms.some(s=>s.fast)&&!held(n)),crossed=new Set();for(const c of crossings)for(const o of [c.top,c.low])crossed.add(o)
 const pairs=[],split=(s,o)=>crossings.some(c=>c.top===s&&c.low===o||c.top===o&&c.low===s)
 const clash=new Map();for(const c of crossings){const k=c.top.id+'/'+c.low.id;clash.has(k)?clash.get(k).push(c):clash.set(k,[c])}
@@ -146,7 +164,8 @@ for(let k=0;k<160;k++){
  for(const n of up)if(n.next!==undefined){n.h=max(n.floor,0,n.h+(n.next-(n.h-n.was))*.4);n.next=undefined}
 }
 ease(.055,.1)
-for(let k=0;k<6;k++){for(const c of crossings){const g=NEEDS(c)-gap(c);if(g>.01)for(const n of [c.top.a,c.top.b])n.h+=g+.02}ease(.055,.1)}
+for(let k=0;k<6;k++){for(const c of crossings){const g=NEEDS(c)-gap(c);if(g>.01)for(const n of [c.top.a,c.top.b])n.h+=g+.02}level_();ease(.055,.1)}
+for(let k=0;k<12&&level_();k++)ease(.055,.1)
 for(const n of N)if(n.h<.02)n.h=0
 
 // ---- Widths. The map makes every main road 12 m wide. Where a flyover and the road beside it would run into each other, both get the width of their lanes.
@@ -156,8 +175,24 @@ for(const s of S){if(!(s.a.h>.3||s.b.h>.3))continue;for(const o of near(s,14)){i
  if(!s.fast)whole.add(s.id);if(o.a.h>.3||o.b.h>.3){if(!o.fast)whole.add(o.id)}else{const q=slims.get(o.id)||[o.i,o.i];slims.set(o.id,[min(q[0],o.i),max(q[1],o.i)])}}}
 const up_=s=>s.a.h>.05||s.b.h>.05
 for(let k=0;k<4;k++)for(const id of [...whole])for(const s of lines.get(id))for(const n of [s.a,s.b])for(const o of n.arms)if(!whole.has(o.id)&&!o.fast&&up_(o)&&o.name===s.name&&o.one===s.one&&lines.get(o.id).every(up_))whole.add(o.id)
-const fit=new Map();for(const id of whole)fit.set(id,[slim(lines.get(id)[0]),1,lines.get(id).length]);for(const [id,[a,b]] of slims)if(!fit.has(id))fit.set(id,[slim(lines.get(id)[0]),a,b])
+for(const id of whole)fit.set(id,[slim(lines.get(id)[0]),1,lines.get(id).length]);for(const [id,[a,b]] of slims)if(!fit.has(id))fit.set(id,[slim(lines.get(id)[0]),a,b])
 for(const [id,[w,a,b]] of fit){if(w===lines.get(id)[0].w){fit.delete(id);continue}for(const s of lines.get(id))if(s.i>=a&&s.i<=b)s.w=w}
+}
+// ---- Every road stays open. Where the body of a raised road would stand in another road, the upper one climbs clear of it, or the two meet at one height.
+function open(){let more=0;const seen=new Map()
+ for(const t of S){const list=[];for(const o of near(t,16)){if(o===t||o.rail||o.id===t.id&&abs(o.i-t.i)<3||max(o.a.h,o.b.h)<min(t.a.h,t.b.h)+.35)continue;list.push(o)}if(!list.length)continue
+  for(let i=0,k=ceil(t.d/2);i<=k;i++){const e=t.d*i/k,h=high(t,e);let run_=0,best=0,go=0,way=0;const hits=new Map()
+   for(let c=-t.w/2+.25;c<t.w/2;c+=.5){const x=t.a.x+t.ux*e+t.uz*c,z=t.a.z+t.uz*e-t.ux*c;let hit=0;for(const o of list){const f=min(o.d,max(0,(x-o.a.x)*o.ux+(z-o.a.z)*o.uz)),e=hypot(x-o.a.x-o.ux*f,z-o.a.z-o.uz*f)-o.w/2;if(e>.95)continue;const dh=high(o,f)-h;if(dh>.38&&dh<CLEAR+DECK-.35){hit=max(hit,e<.4?2:1);if(!hits.has(o)||abs(c)<hits.get(o)[0])hits.set(o,[abs(c),f,dh])}}
+    if(hit>1)run_=0;else best=max(best,run_+=.5);if(abs(c)<t.w/2-.6){if(hit)go=0;else way=max(way,go+=.5)}}
+   if(best>=2.4&&way>=.5||!hits.size)continue
+   const [o,[,f,dh]]=[...hits].sort((a,b)=>a[1][0]-b[1][0])[0],id=o.id+'/'+t.id+'/'+round(t.a.x/40)+'/'+round(t.a.z/40);if(seen.has(id))continue;seen.set(id,1)
+   const c=crossings.find(c=>c.top===o&&c.low===t);if(c)continue
+   if(dh>4.1&&o.fast&&t.fast)continue
+   if(dh>3.3&&!(o.fast&&t.fast)||o.bridge&&!t.bridge&&dh>2.6){const cr=abs(o.ux*t.uz-o.uz*t.ux);crossings.push({top:o,low:t,at:f,lo:e,e:min(70,(t.w/2+o.w/2*(1-cr))/max(cr,.15)+1),rank:(o.L*10+(o.fast?3:0)+2)});more++}
+   else if(!ties.some(q=>q.s===o&&q.o===t&&abs(q.q-e)<4)){ties.push({s:o,o:t,t:f,q:e});more++}
+  }}
+ return more}
+solve();for(let k=0;k<10;k++){const more=open();console.log('round',k,'places to open',more,'crossings',crossings.length,'level',ties.length);if(!more)break;solve()}
 
 // ---- What each piece stands on. deck: pillars or a slab. Each side: 0 a grass slope, 1 a wall, 2 level ground across to the other half of the road.
 const raised=s=>s.a.h>0||s.b.h>0,list=S.filter(raised),boxes=grid(solids.map(r=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const [x,z] of r[2]){a=min(a,x);b=min(b,z);c=max(c,x);d=max(d,z)}return {P:r[2],id:r[0],box:[a,b,c,d]}}),q=>q.box)
@@ -169,7 +204,7 @@ for(const c of crossings){flow([[c.top.a,c.at],[c.top.b,c.top.d-c.at]],(n,d)=>{i
 let blocked=0;const stood=[];console.log('highest',N.reduce((a,n)=>max(a,n.h),0).toFixed(1))
 for(const s of list){if(s.deck)continue;for(const o of near(s,s.w/2+8)){if(o===s||o.rail&&s.a.h<3||!o.rail&&(o.id===s.id&&abs(o.i-s.i)<4||[s.a,s.b].some(n=>n.arms.includes(o))))continue
   let hit=false,dh=0;for(const f of [0,.25,.5,.75,1]){const t=f*s.d,x=s.a.x+s.ux*t,z=s.a.z+s.uz*t,e=off(o,x,z);if(e<(s.w+o.w)/2-.5){hit=true;dh=max(dh,high(s,t)-high(o,along(o,x,z)))}}
-  if(!hit||dh<.6)continue;if(dh>CLEAR+DECK-.3)s.deck=true;else if(!o.rail){stood.push([s,o,dh]);blocked++}}}
+  if(!hit||dh<.6)continue;if(dh>4.15)s.deck=true;else if(!o.rail){stood.push([s,o,dh]);blocked++}}}
 for(const s of list){
  const H=max(s.a.h,s.b.h),reach=foot(H);s.side=[0,0];if(s.deck)continue
  for(const k of [0,1]){const nx=k?-s.uz:s.uz,nz=k?s.ux:-s.ux;let room=99,twin=99;if(!s.fast&&!s.bank&&town(s.a.x,s.a.z)){s.side[k]=1}
