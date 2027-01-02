@@ -56,7 +56,7 @@ choose(sel)
 addEventListener('load',()=>setTimeout(()=>$('#garage').hidden||choices.forEach(([key],i)=>{if(i!==sel)Object.assign(new Image(),{fetchPriority:'low',src:shown(key,'Front')})}),1200))
 const ready=fetch('atlas.json').then(res=>res.json()).then(a=>{atlas=a;a.starts.forEach(([name],i)=>$('#area').add(new Option(name,i)));$('#area').value=sessionStorage.place||0})
 $('#return').onclick=()=>location.reload()
-const nav=createNav({ready,atlas:()=>atlas})
+const nav=createNav({ready,atlas:()=>atlas,slow:()=>sel>1})
 $('#go').onclick=async()=>{
  $('#load').hidden=false
  try{await ready;sessionStorage.car=sel;sessionStorage.place=$('#area').value;$('#garage').hidden=true;await start()}

@@ -14,14 +14,14 @@ async function load(){
  self.postMessage({shapes},[...shapes.roads,shapes.rail,shapes.water,shapes.parks].flatMap(s=>[s.pts.buffer,s.ends.buffer]))
  return g
 }
-self.onmessage=async({data:{id,type,from,to,x,z}})=>{
+self.onmessage=async({data:{id,type,from,to,x,z,slow}})=>{
  try{
   ready??=load()
   const g=await ready
   if(type==='load')self.postMessage({id,ok:true})
   if(type==='snap'){const spot=snap(g,x,z);self.postMessage({id,spot:spot&&{x:spot.x,z:spot.z,name:roadName(g,spot),yaw:along(spot)}})}
   if(type==='route'){
-   const R=route(g,from,to)
+   const R=route(g,from,to,slow)
    self.postMessage({id,route:R&&{pts:new Float64Array(R.pts),dist:new Float64Array(R.dist),length:R.length,turns:R.turns,yaw:R.yaw,from:{x:R.from.x,z:R.from.z,name:R.from.name},to:{x:R.to.x,z:R.to.z,name:R.to.name}}})
   }
  }catch(err){ready=undefined;self.postMessage({id,error:err.message})}

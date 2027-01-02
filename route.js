@@ -2,6 +2,8 @@
 // No page or worker code here, so route.test.mjs runs it in Node. Positions are metres, x east and z south.
 // Road class: 0 motorway and trunk, 1 primary, 2 secondary, 3 tertiary, 4 residential, 5 lanes and service.
 // The search adds length times this, so main roads win unless a side road is much shorter.
+// Motorbikes and three-wheelers are not allowed on expressways. Same names as in photo/kerb.js.
+export const FAST=/Expressway|Outer Circular Highway|Port Access Elevated|Golden Gate Kalyani/i
 const COST=[1,1.1,1.2,1.35,1.75,2.2],CELL=200,{hypot,atan2,abs,floor,round,min,max,sin,cos,PI}=Math
 
 export function decode(data){
@@ -125,7 +127,9 @@ function stretch(e,from,to){
 }
 
 // from {x,z,yaw?} to {x,z}. With a yaw (already driving), turning round costs extra so it is only asked for when it pays.
-export function route(g,from,to){
+// slow: a motorbike or a three-wheeler. It takes an expressway only when nothing else gets there.
+export function route(g,from,to,slow=false){
+ const fast=g.fast??=g.net.names.map(n=>FAST.test(n||'')),COST_=r=>COST[r.c]*(slow&&fast[r.name]?40:1)
  const a=snap(g,from.x,from.z),near=[],nearest=snap(g,to.x,to.z,600,near)
  if(!a||!nearest)return null
  // The destination: the closest stretch of road, plus any other within 20 m of it.
@@ -135,13 +139,13 @@ export function route(g,from,to){
  const cost=new Float64Array(g.nodes).fill(Infinity),came=new Int32Array(g.nodes).fill(-1),prev=new Int32Array(g.nodes).fill(-1),first=new Map(),open=heap()
  const left=n=>max(0,hypot(g.pos[n*2]-bx,g.pos[n*2+1]-bz)-slack)
  const turned=sign=>from.yaw===undefined?0:cos(yawOf(a.dx*sign,a.dz*sign)-from.yaw)<-.3?250:0
- const leave=(n,metres,sign,end)=>{const c=metres*COST[A.road.c]+turned(sign);if(c<cost[n]){cost[n]=c;first.set(n,end);open.push(n,c+left(n))}}
+ const leave=(n,metres,sign,end)=>{const c=metres*COST_(A.road)+turned(sign);if(c<cost[n]){cost[n]=c;first.set(n,end);open.push(n,c+left(n))}}
  if(A.road.one!==2)leave(A.b,A.len-a.s,1,A.len)
  if(A.road.one!==1)leave(A.a,a.s,-1,0)
  let best=Infinity,last=-1,entry=0,direct=false,b=nearest
  const finish=new Map()
  for(const q of ends.values()){
-  const E=g.edges[q.edge],w=COST[E.road.c],add=(n,c,at)=>{if(!finish.has(n))finish.set(n,[]);finish.get(n).push([c,at,q])}
+  const E=g.edges[q.edge],w=COST_(E.road),add=(n,c,at)=>{if(!finish.has(n))finish.set(n,[]);finish.get(n).push([c,at,q])}
   if(E.road.one!==2)add(E.a,q.s*w,0)
   if(E.road.one!==1)add(E.b,(E.len-q.s)*w,E.len)
   if(a.edge===q.edge){const sign=q.s>=a.s?1:-1,c=abs(q.s-a.s)*w+turned(sign);if((E.road.one===0||E.road.one===(sign>0?1:2))&&c<best){best=c;direct=true;b=q}}
@@ -152,7 +156,7 @@ export function route(g,from,to){
   if(f-left(n)>cost[n]+1e-6)continue
   for(const [c,at,q] of finish.get(n)||[])if(cost[n]+c<best){best=cost[n]+c;last=n;entry=at;b=q;direct=false}
   for(const [t,e] of g.out[n]){
-   const edge=g.edges[e],c=cost[n]+edge.len*COST[edge.road.c]
+   const edge=g.edges[e],c=cost[n]+edge.len*COST_(edge.road)
    if(c<cost[t]){cost[t]=c;came[t]=e;prev[t]=n;open.push(t,c+left(t))}
   }
  }
