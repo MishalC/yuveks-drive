@@ -88,7 +88,7 @@ export function createDuel({choices,shown,ready,start}){
    return asked
   },
   gone:a=>!(cars?cars.map(c=>[floor(c.x/160),floor(c.z/160)]):[[floor(at(0).x/160),floor(at(0).z/160)]]).some(([i,j])=>abs(a.i-i)<3&&abs(a.j-j)<3),
-  run(w){cells=w.cells;world=createWorld(w);return world.prepare().then(worldReady)}
+  run(w){if(!w.look)throw Error('this browser cannot draw it. Try Chrome or Edge.');cells=w.cells;world=createWorld(w);return world.prepare().then(worldReady)}
  }
 
  function createWorld(w){
