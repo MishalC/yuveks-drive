@@ -116,26 +116,28 @@ export function createNav({ready,atlas}){
   catch{t.busy=false;t.wait=performance.now()+5000}
  }
  // Nearest segment of the route: close to where the car was last time, or anywhere if that is far off.
- function locate(R,x,z,start,end){
+ // not: leaves out stretches on another level, such as the flyover above the car.
+ function locate(R,x,z,start,end,not){
   const p=R.pts;let best=1e9,at=start,s=0
   for(let i=start;i<end;i++){
    const ax=p[i*2],az=p[i*2+1],dx=p[i*2+2]-ax,dz=p[i*2+3]-az,f=max(0,min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1))),d=hypot(x-ax-dx*f,z-az-dz*f)
-   if(d<best){best=d;at=i;s=R.dist[i]+(R.dist[i+1]-R.dist[i])*f}
+   if(d<best&&!(not&&d<35&&not(ax+dx*f,az+dz*f,dx,dz))){best=d;at=i;s=R.dist[i]+(R.dist[i+1]-R.dist[i])*f}
   }
   return {d:best,i:at,s}
  }
- function tick(x,z,yaw,v){
+ // road: in the new look, which roads lie on another level than the car, and the middle of the road it is on.
+ function tick(x,z,yaw,v,road){
   const now=performance.now()
   if(!trip){if(hideAt&&now>hideAt){hideAt=0;quiet()}return}
   const R=trip.route,last=R.dist.length-1
-  let at=locate(R,x,z,max(0,trip.i-8),min(last,trip.i+40))
-  if(at.d>30)at=locate(R,x,z,0,last)
+  let at=locate(R,x,z,max(0,trip.i-8),min(last,trip.i+40),road?.apart)
+  if(at.d>30)at=locate(R,x,z,0,last,road?.apart)
   const left=R.length-at.s
   if(hypot(x-trip.to.x,z-trip.to.z)<25||left<20&&at.d<30){say('done','You have arrived',trip.to.name);trip=null;dirty=true;hideAt=now+7000;return}
   if(trip.busy)return
   if(at.d<35){trip.i=at.i;trip.off=0;trip.far=max(trip.far,at.s)}else trip.off||=now
   // Left the route, or driving back along it.
-  if(now>trip.wait&&(trip.off&&now-trip.off>1200||at.d<35&&at.s<trip.far-90)){reroute(x,z,yaw);return}
+  if(now>trip.wait&&(trip.off&&now-trip.off>1200||at.d<35&&at.s<trip.far-90)){reroute(...road?road.middle():[x,z],yaw);return}
   const turn=R.turns.find(t=>t.s>at.s+4),togo=distanceWords(left)+' to '+trip.to.name
   if(trip.off)say('on','Off the route',togo)
   else if(turn)say(turn.kind,turnWords(turn),'In '+distanceWords(turn.s-at.s)+' · '+togo)

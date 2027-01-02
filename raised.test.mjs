@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import RBush from 'rbush'
-import {cut,nearAt,heightOn,margin,CLEAR,STEP} from './photo/levels.js'
+import {cut,nearAt,heightOn,margin,floorOf,apart,CLEAR,STEP} from './photo/levels.js'
+import {decode,graph,snap,route} from './route.js'
 const {hypot,abs,min,max,floor,sin,cos}=Math,read=f=>fs.readFileSync(new URL(f,import.meta.url)),json=f=>JSON.parse(read(f))
 const ranges=json('docs/map/ranges.json'),raised=json('docs/map/raised.json'),roads=[],rails=[],rows=new Map(),houses=new Map(),files={}
 for(const [n,start,len] of Object.values(ranges))for(const r of JSON.parse(gunzipSync((files[n]??=read('docs/map/area'+n+'.dat')).subarray(start,start+len))))if(r[1]==='r'||r[1]==='t')rows.set(r[0],r);else if(r[1]==='b'&&r[2].length>2)houses.set(r[0],r[2])
@@ -21,10 +22,10 @@ const up=roads.filter(t=>t.h0!==undefined);assert.ok(up.length>15000,'raised pie
 console.log('roads on the ground',same,'of them narrower beside a raised road',slim,'| raised pieces',up.length,'highest',up.reduce((m,t)=>max(m,t.h0,t.h1),0).toFixed(1)+' m')
 
 // One height at every shared point.
-const nodes=new Map();let apart=0
+const nodes=new Map();let split=0
 for(const t of roads)for(const [x,z,h] of [[t.x,t.z,t.h0||0],[t.u,t.v,t.h1||0]]){const k=x+','+z;if(!nodes.has(k))nodes.set(k,[h,h]);const q=nodes.get(k);q[0]=min(q[0],h);q[1]=max(q[1],h)}
-for(const [a,b] of nodes.values())if(b-a>.011)apart++
-assert.equal(apart,0,'points where two roads disagree')
+for(const [a,b] of nodes.values())if(b-a>.011)split++
+assert.equal(split,0,'points where two roads disagree')
 
 // Slopes. Short links that have to climb fast are counted, and none is steeper than a vehicle park ramp.
 const fast=t=>/^motorway/.test(t.type||''),grade=t=>abs(t.h1-t.h0)/t.d,over=up.filter(t=>t.d>1&&grade(t)>(fast(t)?.041:.061)),worst=up.reduce((m,t)=>t.d>1?max(m,grade(t)):m,0)
@@ -94,3 +95,24 @@ let climbs=0;for(const r of ramps){const path=along((r.x+r.u)/2,(r.z+r.v)/2,t=>t
 drive('The elevated highway itself',along(-901,-5275,named(/Port Access Elevated/),3000),SIDES,{top:6,metres:2000})
 drive('3 km of the Southern Expressway',along(13963,11753,named(/Southern Expressway/),3000),SIDES,{top:4,metres:3000})
 for(const t of new Set(told.map(q=>q[0]))){const q=told.filter(q=>q[0]===t),top=i=>q.reduce((m,a)=>max(m,a[i]),0),at=q.find(a=>a[5]===top(5));console.log(t+':',Math.round(top(2))+' m, up to',top(4).toFixed(1)+' m high, largest step',(top(5)*100).toFixed(1)+' cm at '+at[6]+' ('+at[1]+'), off its road',(top(7)*100).toFixed(0)+' cm, walls',top(8),at[9])}
+
+// Route guidance. A drive along a route stays on the route's own level, over the flyover and under it, and being on the other level counts as off the route.
+{const g=graph(decode(new Uint8Array(gunzipSync(read('docs/map/net.dat'))))),hits=(x,z)=>index.search({minX:x-4,minY:z-4,maxX:x+4,maxY:z+4})
+ // Drives along R and returns the height at every metre, and where the route lay on another level than the car.
+ const follow=R=>{let y,lost=[];const line=[];for(let i=2;i<R.pts.length;i+=2){const ax=R.pts[i-2],az=R.pts[i-1],dx=R.pts[i]-ax,dz=R.pts[i+1]-az,d=hypot(dx,dz);for(let s=.1;s<d;s+=.5){const x=ax+dx*s/d,z=az+dz*s/d;y=look(x,z,y??floorOf(hits(x,z),x,z)).y;line.push([x,z,y,dx,dz]);if(apart(hits(x,z),x,z,dx,dz,y))lost.push([floor(x),floor(z)])}}return {line,lost}}
+ const way=along(4684,-2143,named(/Rajagiriya Flyover/)),over=route(g,{x:way[0].x,z:way[0].z},{x:way.at(-1).u,z:way.at(-1).v}),under=route(g,{x:4712,z:-2000},{x:4760,z:-2330}),A=follow(over),B=follow(under)
+ const top=A.line.reduce((a,b)=>b[2]>a[2]?b:a),low=B.line.reduce((a,b)=>max(a,b[2]),0);console.log('route over the Rajagiriya flyover',Math.round(over.length)+' m, highest',top[2].toFixed(1),'| under it',Math.round(under.length)+' m, highest',low.toFixed(1),'| lost',A.lost.length,B.lost.length)
+ assert.equal(A.lost.length+B.lost.length,0);assert.ok(top[2]>6);assert.ok(low<.3)
+ const below=A.line.filter(q=>q[2]>5),off=below.filter(([x,z,,dx,dz])=>apart(hits(x,z),x,z,dx,dz,0)).length;assert.equal(off,below.length,'a car on the ground below is off the route over the flyover')
+ for(const [x,z,,dx,dz] of B.line){const q=look(x,z,0);assert.ok(!apart(hits(x,z),x,z,dx,dz,0));if(q.R)assert.ok(heightOn(q.R,x,z)<.5)}
+ // A new route starts from the road the car is on, not from the one above or below it.
+ let checked=0;for(let i=0;i<below.length;i+=20){const [x,z]=below[i];for(const y of [0,below[i][2]]){const q=look(x,z,y);if(!q.R||q.best>1)continue;const s=snap(g,q.X,q.Z);if(!s||s.d>.7)continue;const h=look(s.x,s.z,y).y;assert.ok(!apart(hits(s.x,s.z),s.x,s.z,s.dx,s.dz,h),'new route from the wrong level at '+floor(x)+','+floor(z)+' '+y);checked++}}assert.ok(checked>10)
+ // Wherever the route network joins roads, they lie at one height: no route steps from a deck to the road below.
+ {const ends=new Map(),put=(n,x,z,u,v)=>{const d=hypot(u-x,v-z)||1,hs=hits(x,z).filter(({t})=>{const ux=(t.u-t.x)/t.d,uz=(t.v-t.z)/t.d,s=(x-t.x)*ux+(z-t.z)*uz;return s>-1&&s<t.d+1&&abs((x-t.x)*uz-(z-t.z)*ux)<.8&&abs(ux*(u-x)+uz*(v-z))>.97*d}).map(({t})=>heightOn(t,x,z));if(hs.length)(ends.get(n)||ends.set(n,[x,z,[]]).get(n))[2].push(hs)}
+ for(const e of g.edges){if(!e.ok)continue;const p=e.road.p,a=e.from*2,b=e.to*2;put(e.a,p[a],p[a+1],p[a+2],p[a+3]);put(e.b,p[b],p[b+1],p[b-2],p[b-1])}
+ const torn=[];for(const [x,z,list] of ends.values())if(list.length>1&&!list[0].some(h=>list.every(hs=>hs.some(k=>abs(k-h)<STEP))))torn.push([floor(x),floor(z),...list.map(hs=>hs.map(h=>+h.toFixed(1)).join('/'))])
+ console.log('junctions of the route network',ends.size,'| torn between two levels',torn.length,JSON.stringify(torn.slice(0,20)));if(process.argv[2]!=='-v')assert.equal(torn.length,0)}
+ // Trips all over the map never step from one level to another.
+ let seed=11,km=0;const rand=()=>(seed=seed*16807%2147483647)/2147483647,spot=()=>{for(;;){const s=snap(g,-2000+rand()*18000,-22000+rand()*42000,300);if(s)return s}},bad=new Map()
+ for(let i=0;i<25;i++){const R=route(g,spot(),spot());if(!R)continue;km+=R.length/1000;for(const p of follow(R).lost)bad.set(floor(p[0]/30)+','+floor(p[1]/30),p)}
+ console.log('25 trips,',Math.round(km),'km, places where the route changes level',bad.size,JSON.stringify([...bad.values()].slice(0,12)));if(process.argv[2]!=='-v')assert.equal(bad.size,0)}

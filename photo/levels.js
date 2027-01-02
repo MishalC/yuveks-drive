@@ -62,6 +62,8 @@ export function nearAt(hits,x,z,y){
 export function floorOf(hits,x,z){let y=1e6;for(const {t} of hits){const f=clamp(((x-t.x)*(t.u-t.x)+(z-t.z)*(t.v-t.z))/t.d**2,0,1);if(hypot(x-t.x-f*(t.u-t.x),z-t.z-f*(t.v-t.z))<t.w/2+.5)y=min(y,heightOn(t,x,z))}return y<1e6?y:0}
 // The underside of the lowest deck above a point that is higher than y.
 export function roofOf(hits,x,z,y,room=1){let top=1e6;for(const {t} of hits){if(!t.deck)continue;const f=clamp(((x-t.x)*(t.u-t.x)+(z-t.z)*(t.v-t.z))/t.d**2,0,1);if(hypot(x-t.x-f*(t.u-t.x),z-t.z-f*(t.v-t.z))>t.w/2+room)continue;const h=heightOn(t,x,z)-DECK;if(h>y+1.2)top=min(top,h)}return top}
+// Is the road that runs in direction dx, dz through a point of its own centre line on another level than y? The route guidance asks this: a flyover and the road below it are one line on the map.
+export function apart(hits,x,z,dx,dz,y){let off=1e6;const D=hypot(dx,dz)||1;for(const {t} of hits){const ux=(t.u-t.x)/t.d,uz=(t.v-t.z)/t.d,s=(x-t.x)*ux+(z-t.z)*uz;if(s<-1||s>t.d+1||abs((x-t.x)*uz-(z-t.z)*ux)>.8||abs(ux*dx+uz*dz)<.97*D)continue;off=min(off,abs(heightOn(t,x,z)-y))}return off<1e6&&off>2.2}
 // How steep piece t climbs towards its far end, as a part of its length.
 export const grade=t=>t.h0===undefined?0:(t.h1-t.h0)/t.d
 // How far inside the edge a vehicle stays: a barrier stands on a raised road, a kerb on the ground.
