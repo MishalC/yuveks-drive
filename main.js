@@ -751,7 +751,7 @@ function queue(dt){
   if(c.t&&m.visible)for(let o of traffic){
    if(o===c||!o.t||!o.m.visible)continue
    let u=o.m.position.x-m.position.x,w=o.m.position.z-m.position.z,on=u*sin(a)+w*cos(a)
-   if(on<0||on>12)continue
+   if(on<0||on>12||abs(o.m.position.y-m.position.y)>2)continue // behind, far ahead, or on the bridge above
    const his=fleet.bulk(o.m),side=abs(u*cos(a)-w*sin(a)),same=cos(o.m.rotation.y-a)
    if(on<near&&on<mine.z+his.z+1.8&&side<1.7&&same>.5){near=on;c.lead=o}
    else if(abs(same)<=.5&&o.across!==c){ // someone crosses in front: wait, but not for ever, and not once already among them
