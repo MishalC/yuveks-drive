@@ -82,7 +82,7 @@ export function* layStalls(i,j,around){
     let deep=0;for(const q of [2.7+.6*r(4),2.2,1.7,1.2,.8])if(fits(s,w,q)){deep=q;break}
     if(!deep){s+=.9;continue}
     // With a building close behind, its shops should be seen: there people sell from sheets and boxes on the ground, with gaps between them.
-    const open=deep>1.6&&!near.some(q=>q[5]===.35&&q[6]<s+w&&q[7]>s&&q[8]<7.5),kind=open?'stall':'mat';if(!open&&r(7)<.24){s+=w+.4;continue}
+    const open=deep>1.6&&!near.some(q=>q[5]===.35&&q[6]<s+w&&q[7]>s&&q[8]<7.5),kind=open?'stall':'mat';if(!open&&r(7)<.13){s+=w+.4;continue}
     const [x,z]=at(s+w/2,FRONT)
     if(floor(x/160)===i&&floor(z/160)===j&&inMarket(x,z))out.push({kind,x,z,turn:side>0?t.a-PI/2:t.a+PI/2,w,deep,key:Math.imul(t.id|0,73856093)^Math.imul(t.i*64+n,19349663)^side,under:R.some(q=>fast(q)&&away(x,z,q.x,q.z,q.u,q.v)<q.w/2+8),road:t,side,s:s+w/2})
     s+=w+(r(5)<.07?1.1+r(6):.05+.14*r(6)) // now and then an alley
