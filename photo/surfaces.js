@@ -79,13 +79,13 @@ export async function createSurfaces(r){
   diffuseColor.rgb=c;`)
 
  // Tint comes from the vertex colour. The height of the roof edge tells the rain where to run from.
- const plaster=make('plaster',`
-  vec3 tc=texture2D(pCol,vM/2.3).rgb;vec4 pk=texture2D(pNor,vM/2.3);tilt=(pk.xy*2.-1.)*.75;rough=.94;
+ const plaster=make('painted',`
+  vec3 tc=texture2D(pCol,vM/2.7).rgb,mould=texture2D(pStain,vM.yx*vec2(1.,-1.)/3.3).rgb*vec3(4.02,4.39,5.32);vec4 pk=texture2D(pNor,vM/2.7);tilt=(pk.xy*2.-1.)*.75;rough=.94;
   float blot=texture2D(pWear,vM*.043+.3).g,run=texture2D(pWear,vec2(vM.x*.23+vTop*.1,vM.y*.031)).b,fall=max(vTop-vW.y,0.);
   float stain=smoothstep(.47,.74,run+.24*exp(-fall*.6))*(.16+.62*exp(-fall*.3));
   stain=max(stain,smoothstep(.42,.74,blot+.34*exp(-vW.y*1.1))*exp(-vW.y*.75)*.7);
-  vec3 c=pow(tc/vec3(.277,.251,.201),vec3(.55));c*=.83+.32*blot;c*=mix(vec3(1.),vec3(.33,.31,.27),stain);
-  diffuseColor.rgb=c;`,{options:{vertexColors:true},attributes:'attribute float top;varying float vTop;',pass:'vTop=top;'})
+  vec3 c=pow(tc*vec3(2.4,2.67,2.79),vec3(1.2));c*=.8+.32*blot;c*=mix(vec3(1.),clamp(mould,0.,1.3)*vec3(.62,.62,.55),clamp(stain*1.35,0.,1.));
+  diffuseColor.rgb=c;`,{options:{vertexColors:true},attributes:'attribute float top;varying float vTop;',pass:'vTop=top;',extra:'uniform sampler2D pStain;',uniforms:{pStain:{value:maps.stained[0]}}})
 
  const concrete=make('concrete',`
   vec3 tc=texture2D(pCol,vM/2.71).rgb;vec4 pk=texture2D(pNor,vM/2.71);float blot=texture2D(pWear,vW.xz*.061+vW.y*.05).g,run=texture2D(pWear,vec2(vM.x*.4,vM.y*.05)).b;
@@ -95,10 +95,10 @@ export async function createSurfaces(r){
   if(lies>.5){tc=mix(vec3(.272,.241,.163),texture2D(pCol,vM.yx/1.3+blot*.1).rgb,.3);tilt*=.35;vec2 j=abs(fract(vM/2.4)-.5)*2.4,w=fwidth(vM)+.004;float seam=max(1.-smoothstep(.006,.006+w.x,1.2-j.x),1.-smoothstep(.006,.006+w.y,1.2-j.y));float spot=texture2D(pWear,vW.zx*.27).g;tc*=(1.-.45*seam)*(1.-.3*smoothstep(.55,.72,spot));}
   vec3 c=pow(tc/vec3(.272,.241,.163),vec3(.8));c=mix(vec3(dot(c,vec3(.333))),c,.5);diffuseColor.rgb=c*(.7+.56*blot)*(1.-.3*smoothstep(.55,.8,run));`,{options:{vertexColors:true}})
 
- const shutter=make('shutter',`
-  vec3 tc=texture2D(pCol,vM/2.).rgb;vec4 pk=texture2D(pNor,vM/2.);tilt=(pk.xy*2.-1.)*1.1;rough=pk.b*.95;
+ const shutter=make('roller',`
+  vec3 tc=texture2D(pCol,vM/2.1).rgb*vec3(3.79,5.2,8.06);vec4 pk=texture2D(pNor,vM/2.1);tilt=(pk.xy*2.-1.)*1.1;rough=.5+.35*pk.b;
   float blot=texture2D(pWear,vM*.13).g,run=texture2D(pWear,vec2(vM.x*.3,vM.y*.06)).b;
-  vec3 c=tc/vec3(.221,.235,.246);c*=.75+.45*blot;diffuseColor.rgb=mix(c,c*vec3(.75,.5,.32),.55*smoothstep(.58,.78,run));`,{options:{vertexColors:true}})
+  vec3 c=mix(tc,vec3(dot(tc,vec3(.333))),.5)*(.7+.45*blot);diffuseColor.rgb=mix(c,c*vec3(.75,.5,.32),.55*smoothstep(.58,.78,run));`,{options:{vertexColors:true}})
 
  const bark=make('bark',`
   vec3 tc=texture2D(pCol,vM).rgb;vec4 pk=texture2D(pNor,vM);tilt=(pk.xy*2.-1.)*1.5;rough=.95;
