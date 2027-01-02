@@ -537,6 +537,7 @@ function hall(x,z,span){
  piece(x,18,z,span*.74,8,22,0x9b5846,new T.CylinderGeometry(.36,1,1,4,1,false,Math.PI/4))
 }
 hall(1473,-1578,60);hall(-1195,-4517,90)
+if(city.buildings)landmarks.visible=false // photo/landmarks.js draws them in the photo look
 const distantColor=new T.Color()
 landmarks.children.forEach(p=>p.userData.tint=p.material.color.clone())
 const player=new T.Group(),chassis=new T.Group(),axles=new T.Group()

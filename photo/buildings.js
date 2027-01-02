@@ -4,23 +4,9 @@
 // around the car. Work is spread over frames: build() only notes the outlines, update() does a slice of it each frame.
 import * as T from 'three'
 import {createFacades,dice} from './facade.js'
+import {hex,list,PAINT,WALL,GROUND,SKIN,MARK,BOX,bytes,near5,plane,crate,panel,wallFace,written,full,clear,cut} from './pen.js'
+import {createLandmarks,taken} from './landmarks.js'
 const {hypot,sin,cos,abs,min,max,floor,round,ceil,atan2,PI}=Math
-
-// Packed colours. The shader squares them, which is close enough to sRGB.
-const hex=h=>{const v=parseInt(h.slice(1),16);return v>>16|(v>>8&255)<<8|(v&255)<<16},list=s=>s.split(' ').map(c=>hex('#'+c))
-const PAINT={
- shop:list('d9c596 c9b184 e2d6bd d8b58a b7c6bd a9bfc4 e0cfae cf9f7e c8cdb0 e4dccb d6a98c b9c4d0 dfd2a2 cabfae'),
- bright:list('d9b45f 86b0a8 cf8a62 9fb77c d48f8a 7fa3bd e0c46d b8a0b8 c7744f'),
- house:list('e6dfcd ece7da e3d6b6 dccdaf e8d9c4 d9d9cc d6c6a8 e0d0b4 cfd6c6 dfc7ae e9e3d3 d3cbb9 e5cfa4 c9d2d2'),
- pale:list('e9e5da e2ddd0 eeeae0 dcd8cc e5dcc6 d9d6cd'),stone:list('d8cdb6 cfc4ae e1d9c6 c8bda6 d5cbb9'),
- brick:list('9a5440 a25c46'),bare:list('a5a096 aba69b 9b968c b0aa9d'),
- trim:list('f0ebdf e8e1d0 b9a68a 8d5d45 7f8b8c a98c6a 6d7a70 efe9dc f1ede2'),
- clay:list('a65c41 9a5138 b06a4a 8c4b37 a8644a'),tin:list('9ba3a4 8f9899 7d8b86 5f7d6e 6c87a0 96564a a9a59a 848a8a'),fibre:list('a7a59c 9c9a92 b0aea4'),
- glass:list('9fb4bd 8fa9a8 a7b2b8 8b9fb0 b0b8b4'),tank:list('25282b 1f2224 2d5f94 2b2e31'),gate:list('3a4a4c 6b3f2c 2f3b46 7a7f7e 40503f 54504a')
-}
-const WALL={none:0,window:1,balcony:2,loggia:3,strip:4,curtain:5,arch:6,corridor:7},GROUND={same:0,shops:1,lobby:2,house:3,open:4,shutters:5,arcade:6}
-const SKIN={clay:16,tin:17,fibre:18,deck:19,plain:20,fence:21,gate:22,tank:23,cement:24},MARK={grille:4,surround:8,sparse:16,ledge:32,patch:64,dado:128}
-const BOX={plaster:0,cooler:1,bars:2,sign:3,awning:4,metal:5,glass:6,crate:7,tin:8,blade:9}
 
 // What kind of place this is. Positions follow the map: x east and z south of 79.854 E, 6.89 N.
 function zone(x,z,shore){
@@ -33,33 +19,9 @@ function zone(x,z,shore){
  return 'suburb'
 }
 
-// ---- One shared set of arrays collects a cell, then is cut to length.
-const CAP=120000,pos=new Float32Array(CAP*3),span=new Float32Array(CAP*4),turnOf=new Uint32Array(CAP),pack=new Uint32Array(CAP*5)
-const order=(A=>{for(let i=0,v=0;i<A.length;i+=6,v+=4){A[i]=v;A[i+1]=v+1;A[i+2]=v+2;A[i+3]=v;A[i+4]=v+2;A[i+5]=v+3}return A})(new Uint32Array(CAP/4*6)),order16=new Uint16Array(order.subarray(0,16384*6))
-let n=0,sNormal=0,sGrid=0,sOpen=0,sLook=0,sTint=0,sTrim=0
-const bytes=(a,b,c,d)=>(a&255|(b&255)<<8|(c&255)<<16|(d&255)<<24)>>>0,near5=v=>min(255,max(0,round(v*20))),facing=(x,y,z)=>{sNormal=bytes(round(x*127),round(y*127),round(z*127),0)}
-function put(x,y,z,a,b,c,d){
- const p=n*3,q=n*4,k=n*5;pos[p]=x;pos[p+1]=y;pos[p+2]=z;span[q]=a;span[q+1]=b;span[q+2]=c;span[q+3]=d
- turnOf[n]=sNormal;pack[k]=sGrid;pack[k+1]=sOpen;pack[k+2]=sLook;pack[k+3]=sTint;pack[k+4]=sTrim;n++
-}
-// Plain surface. Corners run anticlockwise seen from the front. a to b is the lower edge.
-function plane(kind,tint,seed,age,ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz){
- let ux=bx-ax,uy=by-ay,uz=bz-az,vx=dx-ax,vy=dy-ay,vz=dz-az,l=hypot(ux,uy,uz)||1;ux/=l;uy/=l;uz/=l
- if(hypot(vx,vy,vz)<.01){vx=cx-ax;vy=cy-ay;vz=cz-az}
- let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,m=hypot(nx,ny,nz)||1;nx/=m;ny/=m;nz/=m
- const wx=ny*uz-nz*uy,wy=nz*ux-nx*uz,wz=nx*uy-ny*ux,S=(x,y,z)=>(x-ax)*ux+(y-ay)*uy+(z-az)*uz,R=(x,y,z)=>(x-ax)*wx+(y-ay)*wy+(z-az)*wz,t=max(R(cx,cy,cz),R(dx,dy,dz))
- facing(nx,ny,nz);sGrid=bytes(0,0,kind,0);sOpen=0;sLook=bytes(seed,0,age,0);sTint=tint;sTrim=0
- put(ax,ay,az,0,0,l,t);put(bx,by,bz,l,0,l,t);put(cx,cy,cz,S(cx,cy,cz),R(cx,cy,cz),l,t);put(dx,dy,dz,S(dx,dy,dz),R(dx,dy,dz),l,t)
-}
-// An upright box without a base. ux,uz runs along its length w, and its depth d is centred on x,z.
-function crate(kind,tint,seed,age,x,z,ux,uz,w,d,y,Y,under){
- const a=ux*w/2,b=uz*w/2,c=-uz*d/2,e=ux*d/2,A=[x-a+c,z-b+e],B=[x+a+c,z+b+e],C=[x+a-c,z+b-e],D=[x-a-c,z-b-e]
- for(const [p,q] of [[A,B],[B,C],[C,D],[D,A]])plane(kind,tint,seed,age,p[0],y,p[1],q[0],y,q[1],q[0],Y,q[1],p[0],Y,p[1])
- plane(kind,tint,seed,age,A[0],Y,A[1],B[0],Y,B[1],C[0],Y,C[1],D[0],Y,D[1]);if(under)plane(kind,tint,seed,age,D[0],y,D[1],C[0],y,C[1],B[0],y,B[1],A[0],y,A[1])
-}
-
 export function createBuildings({s,cam,surf,street,near,shore}){
- const {wall,fit,shade,uniforms}=createFacades(surf)
+ const {wall,hush,fit,shade,uniforms}=createFacades(surf)
+ createLandmarks({s},wall,hush)
  const homes=new Map(),buckets=new Map(),claims=new Map(),queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
  let seed=1,settled=false,seen=0
  const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[floor(rnd()*a.length)],odds=(...w)=>{let r=rnd();for(let i=0;i<w.length;i+=2){if(r<w[i+1])return w[i];r-=w[i+1]}return w.at(-2)}
@@ -107,7 +69,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   h.long=max(a1-a0,b1-b0);h.short=min(a1-a0,b1-b0);h.fill=size/(h.long*h.short);h.size=size
   h.front??=l;const road=h.front.road,gap=h.front.gap,main=road>=9&&gap<11,mapped=parseInt(q.n)||0,slab=h.long/h.short
   let kind
-  if(mapped>=9||size>520&&!mapped&&(Z==='fort'||Z==='coast')&&rnd()<.42)kind=rnd()<(Z==='coast'?.3:.7)?'office':'flats'
+  if(mapped>=6||size>520&&!mapped&&(Z==='fort'||Z==='coast')&&rnd()<.42)kind=rnd()<(Z==='coast'?.3:.7)?'office':'flats'
   else if(size>700)kind=Z==='fort'?odds('office',.5,'colonial',.5):Z==='pettah'?odds('shop',.5,'shed',.3,'office',.2):slab>2.1?odds('public',.7,'shed',.3):main?odds('office',.45,'shop',.35,'shed',.2):odds('public',.4,'shed',.35,'flats',.25)
   else if(Z==='pettah')kind=size<30?'hut':odds('shop',.86,'colonial',.08,'office',.06)
   else if(Z==='fort')kind=odds('colonial',.5,'office',.3,'shop',.2)
@@ -133,7 +95,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   let marks=h.frame,upper=WALL.window,ground=GROUND.same,bay=3.1,a=.85,d=.95,D=2.25,deep=.2,cols=3,G=3.05,F=3.05,roof='flat',tint=pick(PAINT.house),side=null
   if(kind==='shop'){
    tint=pick(rnd()<(Z==='pettah'?.45:.2)?PAINT.bright:PAINT.shop);ground=GROUND.shops;G=3.95;marks|=(rnd()<.55?MARK.ledge:0)|(rnd()<.3?MARK.grille:0);upper=floors<2?WALL.window:odds(WALL.window,.66,WALL.balcony,.12,WALL.strip,.12,WALL.loggia,.1);bay=odds(2.6,.4,3.1,.4,3.8,.2);a=odds(.6,.35,.9,.45,1.15,.2)
-   if(h.front.L>8.5&&Z==='pettah'||rnd()<.12)marks|=MARK.patch;if(rnd()<.45)side=pick(PAINT.bare);if(floors<3&&rnd()<.5)roof=odds('tin',.6,'fibre',.4);h.cool=Z==='pettah'?.3:.24
+   if(floors<5&&(h.front.L>8.5&&Z==='pettah'||rnd()<.12))marks|=MARK.patch;if(rnd()<.45)side=pick(PAINT.bare);if(floors<3&&rnd()<.5)roof=odds('tin',.6,'fibre',.4);h.cool=Z==='pettah'?.3:.24
   }else if(kind==='house'){
    ground=GROUND.house;G=F=2.95;marks|=(rnd()<.62?MARK.ledge:0)|(rnd()<.6?MARK.grille:0)|(rnd()<.14?MARK.surround:0)|(rnd()<.1?MARK.dado:0);bay=3.3;a=odds(.6,.4,.85,.45,1.1,.15);cols=a>1?4:a>.7?3:2;h.age=floor(h.age*.8)
    roof=Z==='garden'?odds('clay',.72,'flat',.28):odds('clay',.4,'fibre',.24,'tin',.16,'flat',.2);if(floors===1&&roof==='flat'&&rnd()<.5)h.stubs=true;h.cool=.12;if(rnd()<.18)side=pick(PAINT.bare);if(Z==='garden')tint=pick(PAINT.pale);if(floors>1&&rnd()<.3)upper=WALL.balcony
@@ -155,7 +117,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    const show=f===h.front||f.road&&f.gap<9&&!f.hidden;f.k=max(1,round(f.L/bay));f.seed=S+round(f.ux*40)+round(f.uz*23)*3&255;f.marks=marks;f.tint=tint;f.ground=GROUND.same;f.up=upper;f.a=a;f.d=d;f.D=D;f.deep=deep;f.cols=cols
    if(show)f.ground=ground===GROUND.house&&f!==h.front?GROUND.same:ground
    else{
-    f.marks=f.marks&~(MARK.patch|MARK.ledge)|(kind==='house'||kind==='public'?0:MARK.sparse);if(kind==='house')f.marks|=marks&MARK.ledge;if(side)f.tint=side
+    f.marks=f.marks&~(MARK.patch|MARK.ledge)|(kind==='house'||kind==='public'||kind==='flats'&&!f.hidden||h.size>330&&!f.hidden?0:MARK.sparse);if(kind==='house')f.marks|=marks&MARK.ledge;if(side)f.tint=side
     if(kind!=='office'&&kind!=='public'&&upper!==WALL.arch){f.up=WALL.window;f.a=min(a,.7);f.d=1;f.D=2.15;f.deep=.2;f.cols=2;f.k=max(1,round(f.L/(kind==='house'?3.5:4.4)))}
     if(kind==='shed')f.up=WALL.none
     if(ground===GROUND.shutters&&f.L>h.short*.8&&!h.front.road)f.ground=ground
@@ -170,8 +132,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  function raise(h,X,Z){
   const {H,G,S,age}=h,top=H+h.parapet,P=h.clear
   for(const f of h.faces){
-   facing(f.nx,0,f.nz);sGrid=bytes(f.k,h.floors,f.up,f.ground);sOpen=bytes(near5(f.a),near5(f.d),near5(f.D),near5(f.deep));sLook=bytes(f.seed,f.marks,age,near5(h.over));sTint=(f.tint|near5(h.parapet)<<24)>>>0;sTrim=(h.trim|f.cols<<24)>>>0
-   const ax=f.A[0]-X,az=f.A[1]-Z,bx=f.B[0]-X,bz=f.B[1]-Z,g=f.ground||h.floors>1?G:H;put(ax,-.12,az,0,f.L,H,g);put(bx,-.12,bz,f.L,f.L,H,g);put(bx,top,bz,f.L,f.L,H,g);put(ax,top,az,0,f.L,H,g)
+   wallFace(f.A[0]-X,f.A[1]-Z,f.B[0]-X,f.B[1]-Z,-.12,top,f.nx,f.nz,f.L,H,f.ground||h.floors>1?G:H,bytes(f.k,h.floors,f.up,f.ground),bytes(near5(f.a),near5(f.d),near5(f.D),near5(f.deep)),bytes(f.seed,f.marks,age,near5(h.over)),f.tint|near5(h.parapet)<<24,h.trim|f.cols<<24)
   }
   const Q=P.map(([x,z])=>[x-X,z-Z])
   if(h.roof==='flat')deck(h,Q,top);else pitched(h,Q)
@@ -246,6 +207,13 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   else{const k=h.roof;plane(SKIN[k],PAINT[k][S%PAINT[k].length],S,h.age,A[0],y,A[1],B[0],y,B[1],C[0],y+.38,C[1],E[0],y+.38,E[1]);plane(SKIN.plain,hex('#857c6c'),S,h.age,E[0],y+.28,E[1],C[0],y+.28,C[1],B[0],y-.1,B[1],A[0],y-.1,A[1]);plane(SKIN.plain,h.trim,S,h.age,A[0],y-.1,A[1],B[0],y-.1,B[1],B[0],y,B[1],A[0],y,A[1]);for(const [p,q] of [[B,C],[E,A]])plane(SKIN.plain,h.trim,S,h.age,p[0],y-.1,p[1],q[0],y-.1,q[1],q[0],q===C?y+.38:y,q[1],p[0],p===E?y+.38:y,p[1])}
   const p=at(0,D/2);crate(SKIN.cement,hex('#9a958a'),S,h.age,p[0],p[1],f.ux,f.uz,W,D,-.1,.14)
  }
+ // Paved ground between a shop or office and the pavement.
+ const paved=(h,a,b,c,d,X,Z)=>{const y=.004+(h.q.id%9)*.0017;plane(SKIN.paving,hex(['#a39c8e','#948e83','#aaa08c','#8c8880'][h.S%4]),h.S,h.age,a[0]-X,y,a[1]-Z,b[0]-X,y,b[1]-Z,c[0]-X,y,c[1]-Z,d[0]-X,y,d[1]-Z)}
+ function apron(h,X,Z){
+  const f=h.front;if(!f.R||f.gap>11||h.kind==='house'||h.kind==='hut'||h.kind==='public')return
+  const m=verge(f.R.w)-.25,out=p=>{const g=f.gap*.5,k=near(p[0]+f.nx*g,p[1]+f.nz*g);return max(0,min(10,(k.R?k.best+g:f.gap)-m))},a=out(f.A),b=out(f.B);if(a+b<.5)return
+  paved(h,[f.A[0]+f.nx*a,f.A[1]+f.nz*a],[f.B[0]+f.nx*b,f.B[1]+f.nz*b],f.B,f.A,X,Z)
+ }
  // Garden wall and gate along the road in front of a house. Each stretch of verge belongs to the first house that asks for it.
  function fence(h,X,Z,cell){
   const f=h.front;if(!f.R||f.gap<2.4||f.gap>13||!['house','public','flats'].includes(h.kind)||h.kind==='house'&&rnd()<.12)return
@@ -262,14 +230,11 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    if(!g)while(j<N&&j!==gate&&line[j+1]&&abs((line[j][0]-a[0])*(line[j+1][1]-a[1])-(line[j][1]-a[1])*(line[j+1][0]-a[0]))<.12)j++
    const b=line[j],l=hypot(b[0]-a[0],b[1]-a[1]);if(l<.6||l>40){i=j;continue}
    const vx=(b[0]-a[0])/l,vz=(b[1]-a[1])/l,x=(a[0]+b[0])/2-X,z=(a[1]+b[1])/2-Z,s1=vx*f.nz-vz*f.nx // keep the face turned to the road
-   if(g){panel(SKIN.gate,metal,h.S,age,0,x,z,vx,vz,l-.5,.05,min(tall+.15,1.9));for(const p of [a,b]){crate(SKIN.fence,tint,h.S,age,p[0]-X,p[1]-Z,vx,vz,.42,.42,-.1,tall+.3);crate(SKIN.plain,h.trim,h.S,age,p[0]-X,p[1]-Z,vx,vz,.54,.54,tall+.3,tall+.4)}}
+   if(g){const d=p=>(p[0]-f.A[0])*f.nx+(p[1]-f.A[1])*f.nz,o=(p,t)=>[p[0]+f.nx*t,p[1]+f.nz*t],[e,w]=s1>0?[a,b]:[b,a];if(d(a)>.5&&d(b)>.5)paved(h,o(e,.9),o(w,.9),o(w,-d(w)),o(e,-d(e)),X,Z)
+    panel(SKIN.gate,metal,h.S,age,0,x,z,vx,vz,l-.5,.05,min(tall+.15,1.9));for(const p of [a,b]){crate(SKIN.fence,tint,h.S,age,p[0]-X,p[1]-Z,vx,vz,.42,.42,-.1,tall+.3);crate(SKIN.plain,h.trim,h.S,age,p[0]-X,p[1]-Z,vx,vz,.54,.54,tall+.3,tall+.4)}}
    else{panel(SKIN.fence,tint,h.S,age,block,x,z,vx,vz,l,.15,tall);crate(SKIN.plain,block?pick(PAINT.bare):h.trim,h.S,age,x,z,vx,vz,l+.04,.24,tall,tall+.07)}
    i=j
   }
- }
- function panel(kind,tint,S,age,block,x,z,ux,uz,l,thick,tall){
-  const post=max(1.8,l/max(1,round(l/3)))
-  for(const s of [1,-1]){const a=ux*s,b=uz*s,nx=-b,nz=a;facing(nx,0,nz);sGrid=bytes(0,0,kind,0);sOpen=0;sLook=bytes(S,block,age,0);sTint=tint;sTrim=0;const g=kind===SKIN.gate?l:post,A=[x-a*l/2+nx*thick/2,z-b*l/2+nz*thick/2],B=[x+a*l/2+nx*thick/2,z+b*l/2+nz*thick/2],y=kind===SKIN.gate?.08:-.12;put(A[0],y,A[1],0,0,g,tall);put(B[0],y,B[1],l,0,g,tall);put(B[0],tall,B[1],l,0,g,tall);put(A[0],tall,A[1],0,0,g,tall)}
  }
 
  // ---- Parts that stand proud of the walls. Written once per building when the car first comes near it.
@@ -294,7 +259,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
       const c=(i+.5)*w,r=dice(i,0,f.seed),state=(r>>>8&255)/255,tile=r&255;far(BOX.sign,tile%48,160,0,c,2.93,0,w-.2,G-3.06,.15)
       close(BOX.plaster,0,70,trim,i*w+.1,0,0,.2,2.9,.1);if(i===k-1)close(BOX.plaster,0,70,trim,f.L-.1,0,0,.2,2.9,.1)
       const q=rnd();if(q<.42)far(BOX.awning,0,140,pick(list('9b2f27 27604f 2b4f7d b98a35 3d6a8c a8552c')),c,2.84,.16,w-.15,.05,1.5+rnd()*.4,.5)
-      else if(q<.6)far(BOX.blade,floor(rnd()*48),150,0,i*w+.08,2.1+rnd()*.3+G*.5,.1,1.15,.8,.1)
+      else if(q<.6)far(BOX.blade,floor(rnd()*48),150,0,i*w+.1,G+.18+rnd()*.3,.12,.1,.62,1.5)
       if(state>=.6){let u=c-w/2+.5;for(let b=0;b<4&&u<c+w/2-.5;b++){const s=.4+rnd()*.4,t=.3+rnd()*.7;if(rnd()<.75)close(BOX.crate,0,65,pick(list('b38a55 4b6f8c a8452f c9b48a 5c7a48 d8d2c2 8a5a3a')),u+s/2,.1,.1+rnd()*.2,s,t,.35+rnd()*.25);u+=s+.08+rnd()*.3}}
       close(BOX.plaster,0,60,hex('#a7a195'),c,-.05,0,w-.3,.16,.45)
      }
@@ -328,7 +293,8 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  }
 
  // ---- The boxes around the car, drawn in one go.
- const MOST=14000,cube=new T.BoxGeometry().translate(0,.5,.5),pool=new T.InstancedBufferGeometry();pool.index=cube.index;for(const k of ['position','normal','uv'])pool.setAttribute(k,cube.attributes[k])
+ const MOST=14000,cube=new T.BoxGeometry().translate(0,.5,.5),pool=new T.InstancedBufferGeometry();pool.setIndex(Array.from(cube.index.array.subarray(0,30))); // the last face lies against the wall
+ for(const k of ['position','normal','uv'])pool.setAttribute(k,cube.attributes[k])
  const A=new T.InstancedInterleavedBuffer(new Float32Array(MOST*9),9),B=new T.InstancedInterleavedBuffer(new Uint8Array(MOST*8),8),BU=new Uint32Array(B.array.buffer);A.setUsage(T.DynamicDrawUsage);B.setUsage(T.DynamicDrawUsage)
  pool.setAttribute('spot',new T.InterleavedBufferAttribute(A,4,0));pool.setAttribute('size',new T.InterleavedBufferAttribute(A,3,4));pool.setAttribute('push',new T.InterleavedBufferAttribute(A,2,7));pool.setAttribute('hue',new T.InterleavedBufferAttribute(B,4,0,true));pool.setAttribute('sort',new T.InterleavedBufferAttribute(B,4,4));pool.instanceCount=0
  const fittings=new T.Mesh(pool,fit);fittings.customDepthMaterial=shade;fittings.castShadow=fittings.receiveShadow=true;fittings.frustumCulled=false;s.add(fittings)
@@ -350,15 +316,14 @@ export function createBuildings({s,cam,surf,street,near,shore}){
 
  // ---- Cells
  function finish(cell){
-  const g=new T.BufferGeometry(),v=n,index=v/4*6,P=pos.slice(0,v*3);let x0=1e9,x1=-1e9,y1=0,z0=1e9,z1=-1e9;for(let i=0;i<P.length;i+=3){const x=P[i],y=P[i+1],z=P[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
-  const bits=new T.InterleavedBuffer(new Uint8Array(pack.slice(0,v*5).buffer),20)
-  g.setIndex(new T.BufferAttribute(v<=65532?order16.slice(0,index):order.slice(0,index),1));g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(new Int8Array(turnOf.slice(0,v).buffer),4,true));g.setAttribute('span',new T.BufferAttribute(span.slice(0,v*4),4))
-  for(const [i,k] of ['grid','open','look','tint','trim'].entries())g.setAttribute(k,new T.InterleavedBufferAttribute(bits,4,i*4,i>2))
-  g.boundingBox=new T.Box3(new T.Vector3(x0,-.2,z0),new T.Vector3(x1,y1,z1));g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
+  if(!written()){if(cell.mesh){cell.root.remove(cell.mesh);cell.mesh.geometry.dispose();cell.mesh=null}return}
+  const g=cut()
   const o=new T.Mesh(g,wall);o.custom=true;o.castShadow=o.receiveShadow=true;o.position.set(cell.X,0,cell.Z);o.updateMatrix();o.matrixAutoUpdate=false
-  if(cell.mesh){cell.root.remove(cell.mesh);cell.mesh.geometry.dispose()}cell.mesh=v?o:null;if(v)cell.root.add(o)
+  // The same triangles are laid down in depth first, so the costly wall surface is worked out once for each pixel.
+  const under=new T.Mesh(g,hush);under.renderOrder=-1;under.raycast=()=>{};under.matrixAutoUpdate=false;o.add(under)
+  if(cell.mesh){cell.root.remove(cell.mesh);cell.mesh.geometry.dispose()}cell.mesh=o;cell.root.add(o)
  }
- const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);porch(h,c.X,c.Z);fence(h,c.X,c.Z,c)}
+ const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);apron(h,c.X,c.Z);porch(h,c.X,c.Z);fence(h,c.X,c.Z,c)}
  function forget(c){for(const h of c.list)each(h,k=>{const l=buckets.get(k);if(l){const i=l.indexOf(h);if(i>=0)l.splice(i,1);if(!l.length)buckets.delete(k)}});for(const k of c.claims)claims.delete(k);if(homes.get(c.key)===c)homes.delete(c.key)}
  let job=null
  function work(x,z,until){
@@ -366,8 +331,8 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const ci=floor(x/160),cj=floor(z/160)
   for(const c of homes.values()){if(!c.root.parent&&c.added){forget(c);if(job===c)job=null}else if(c.rim&&c.done&&max(abs(c.i-ci),abs(c.j-cj))<2&&!queue.includes(c)){c.rim=false;queue.push(c)}}
   while(job||queue.length){
-   if(!job){queue.sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z));job=queue.shift();if(!homes.has(job.key)){job=null;continue}job.at=0;job.rim=max(abs(job.i-ci),abs(job.j-cj))>1;n=0;for(const h of job.list)h.record=null}
-   while(job.at<job.list.length){open(job.list[job.at++],job);if(n>CAP-2500)break;if(job.at%4===0&&performance.now()>until)return}
+   if(!job){queue.sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z));job=queue.shift();if(!homes.has(job.key)){job=null;continue}job.at=0;job.rim=max(abs(job.i-ci),abs(job.j-cj))>1;clear();for(const h of job.list)h.record=null}
+   while(job.at<job.list.length){open(job.list[job.at++],job);if(full())break;if(job.at%4===0&&performance.now()>until)return}
    finish(job);job.done=true;stats.cells++;job=null;if(performance.now()>until)return
   }
  }
@@ -375,7 +340,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   stats,
   build(cell){
    const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],done:false,rim:false,added:false}
-   for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)){const h=note(q);if(h){c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
+   for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)&&!taken.has(q.id)){const h=note(q);if(h){c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
    homes.set(c.key,c);queue.push(c);seen++;return true
   },
   // Called every frame with the car's place. Keeps to about a millisecond and a half once the game is running.
