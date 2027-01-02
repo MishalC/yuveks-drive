@@ -1,7 +1,7 @@
 // Standard Gamepad input. USB trigger output is opt-in and separate from rumble.
 export function controller({pause,camera,reset,paused,recentre=()=>{}}){
  const button=document.querySelector('#adaptive'), status=document.querySelector('#padStatus')
- let device=null,active=null,last=0,next=0,prevForce='',busy=false,pending=null,impact=0
+ let device=null,active=null,last=0,next=0,prevForce='',busy=false,pending=null,impact=0,beat=0
  const pad={gas:0,brake:0,steer:0,hand:false,lookX:0,lookY:0,read,feedback,stop,hit:s=>impact=Math.max(impact,Math.min(1,Math.abs(s)/13))}
  button.hidden=!navigator.hid
  function clear(){pad.gas=pad.brake=pad.steer=pad.lookX=pad.lookY=0;pad.hand=false}
@@ -60,18 +60,23 @@ export function controller({pause,camera,reset,paused,recentre=()=>{}}){
   pad.steer=-Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-.12)/.88),1.35)
   pad.gas=val(7);pad.brake=val(6);pad.hand=down(5)||down(0)
  }
- function feedback(now,speed,shift,slide){
+ // v is the speed in metres a second, forwards positive. ground runs from 0, smooth, to 1, off the edge of the road.
+ function feedback(now,speed,shift,slide,{v=0,ground=0}={}){
   if(!active||now<next)return
-  next=now+95
-  if(device&&/054c|dualsense|wireless controller/i.test(active.id)){
-   const gas=shift?68:18+Math.round(speed*5)*5,brake=38+Math.round(pad.brake*4)*13
+  // Anti-lock brakes: a hard stop pulses about ten times a second and fades as the car slows.
+  const lock=pad.brake>.8&&v>3?Math.min(1,(v-3)/14):0,triggers=device?.opened&&/054c|dualsense|wireless controller/i.test(active.id)
+  next=now+(lock?48:95);beat=lock?1-beat:0
+  if(triggers){
+   const gas=shift?68:18+Math.round(speed*5)*5,brake=Math.round((38+Math.round(pad.brake*4)*13)*(lock?beat?1+lock:1-.8*lock:1)/5)*5
    const code=gas+':'+brake
    if(prevForce!==code){prevForce=code;output(gas,brake)}
   }
-  const strength=Math.max(impact,shift?.28:0,slide?.34:0,pad.brake*speed*.24)
+  // Rough ground is felt in the slow, heavy motor and never repeats evenly. The pulse goes there too when the trigger cannot do it.
+  const pulse=lock&&!triggers&&beat?.2+.4*lock:0,rough=ground*Math.min(1,Math.abs(v)/16)*(.3+.3*Math.random())
+  const strength=Math.max(impact,shift?.28:0,slide?.34:0,pad.brake*speed*(lock?.1:.24),pulse,rough),light=strength===rough?rough*.5:strength*1.3
   const a=active.vibrationActuator
   if(a?.playEffect&&strength>.05){
-   try{a.playEffect('dual-rumble',{duration:impact?155:92,startDelay:0,strongMagnitude:strength,weakMagnitude:Math.min(1,strength*1.3)})?.catch(()=>{})}catch{}
+   try{a.playEffect('dual-rumble',{duration:impact?155:lock?46:92,startDelay:0,strongMagnitude:strength,weakMagnitude:Math.min(1,light)})?.catch(()=>{})}catch{}
   }
   impact=0
  }

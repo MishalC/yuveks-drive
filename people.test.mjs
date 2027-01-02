@@ -29,7 +29,7 @@ for(const [name,X,Z,A] of atlas.starts){
    else assert.ok(b>.3,`${name}: ${p.mode} stands ${b.toFixed(2)} m from the road edge`)
   }
   if(k===1199)for(const p of places.list)if(p.mode==='walk'&&was.has(p.key)){walked++;const [u,w]=was.get(p.key);if(hypot(p.x-u,p.z-w)<1&&p.step<9)stuck++}
-  assert.ok(places.list.length<=28)
+  assert.ok(places.list.length<=places.limit(x,z))
  }
  console.log(name.padEnd(16),String(people).padStart(2),'people out to',String(Math.round(reach)).padStart(3)+' m','busy',places.busy(X,Z).toFixed(2),JSON.stringify(modes),'crossing',(on/seen*100).toFixed(1)+'%','stuck',stuck+'/'+walked,began.toFixed(0)+' ms')
 }

@@ -13,7 +13,13 @@ const hash=s=>{let h=2166136261;s=String(s);for(let i=0;i<s.length;i++)h=Math.im
 const left=u=>[u[1],-u[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],turn=(a,b)=>atan2(dot(b,left(a)),dot(a,b)),unit=a=>{const l=hypot(a[0],a[1])||1;return [a[0]/l,a[1]/l]},spin=(v,t)=>{const l=left(v),c=cos(t),s=sin(t);return [v[0]*c+l[0]*s,v[1]*c+l[1]*s]}
 
 // How an edge is finished. wide: paving or verge beside the road. rise: height of the kerb.
-const PAVED={name:'paved',raised:3,wide:1.9,rise:KERB},NARROW={name:'paved',raised:3,wide:1.55,rise:KERB},STONE={name:'stone',raised:2,wide:.17,rise:.13},SLAB={name:'slab',raised:1,wide:.62,rise:.035},VERGE={name:'verge',raised:0,wide:.95,rise:0},ISLE={name:'isle',raised:2,wide:.17,rise:KERB}
+const PAVED={name:'paved',raised:3,wide:1.9,rise:KERB},NARROW={name:'paved',raised:3,wide:1.55,rise:KERB},STONE={name:'stone',raised:2,wide:.17,rise:.13},SLAB={name:'slab',raised:1,wide:.62,rise:.035},VERGE={name:'verge',raised:0,wide:1.5,rise:0},SHOULDER={name:'shoulder',raised:0,wide:2.6,rise:0},ISLE={name:'isle',raised:2,wide:.17,rise:KERB}
+// Main roads in the middle of the city have kerbs and block paving nearly everywhere. Further out the asphalt often just breaks off into dirt.
+const inTown=(x,z)=>x<4200&&z>-6100&&z<5300
+// Undivided main roads that are known to have two lanes each way.
+const WIDE=/^(High Level|Galle|Kandy|Negombo|Baseline|Marine|New Galle|New Kandy)\b/
+// The raised strip between two halves of a divided road: half its width, and its height.
+const STRIP={half:.5,rise:.14}
 // Surface and lane layout, as the shader knows them. Adding .5 clears the markings.
 const PLAIN=0,DASHED=1,DOUBLE=2,ONEWAY=3,CONCRETE=4,DUSTY=5
 // Where things are painted, in metres out from the mouth of a junction.
@@ -65,7 +71,7 @@ class Batch{
 
 export function createRoads({surf,street}){
  if(!surf)return null
- const looks=roadSurfaces(surf),wrapped=new WeakMap(),B={road:new Batch({uv:2,edge:4,lane:4,junc:4}),kerb:new Batch({stone:3}),paver:new Batch({uv:2}),verge:new Batch({uv:2})}
+ const looks=roadSurfaces(surf),wrapped=new WeakMap(),B={road:new Batch({uv:2,edge:4,lane:4,junc:4}),kerb:new Batch({stone:3}),paver:new Batch({uv:2,part:3}),verge:new Batch({uv:2}),rail:new Batch({uv:2})}
  let index,cells,nodes=new Map(),hoods=new Map(),sides=new Map(),rims=new Map(),rings=new Map(),loaded=null,waiting=false
  // What is worked out about a road holds until the next part of the map arrives.
  const fresh=()=>{if(index.data===loaded)return;loaded=index.data;for(const m of [nodes,hoods,sides,rims,rings])m.clear()}
@@ -74,9 +80,12 @@ export function createRoads({surf,street}){
  const wrap=t=>{let g=wrapped.get(t);if(g)return g
   const h=t.w/2,e=[(t.u-t.x)/t.d,(t.v-t.z)/t.d],rank=t.w<6?0:t.w<8?1:t.w<9.5?2:t.w<11?3:t.w<13?4:5,main=rank>1,name=t.n||t.id,roll=hash(name),way=t.id
   // Named streets are kept up better than the small lanes behind them.
-  const edge=rank>2?PAVED:main?(roll<.62?NARROW:STONE):t.n?(roll<.34?SLAB:roll<.5?STONE:VERGE):roll<.2?SLAB:VERGE
-  const style=main?(t.one==='yes'?ONEWAY:rank>4?DOUBLE:DASHED):t.n||t.one==='yes'?PLAIN:t.w<6&&roll>.66?CONCRETE:roll>.4?DUSTY:PLAIN
-  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one:t.one==='yes',way,i:t.i,edge,style,tone:hash(name+'~'),line:rank>2||rank===2&&roll<.3?1:0,own:!!street?.ownsRoad(t)}
+  const town=inTown((t.x+t.u)/2,(t.z+t.v)/2),seed=k=>hash(name+k)
+  const edge=rank>2?(town||roll<.72?PAVED:SHOULDER):main?(roll<(town?.62:.35)?NARROW:town||roll<.5?STONE:SHOULDER):t.n?(roll<(town?.34:.2)?SLAB:roll<(town?.5:.26)?STONE:VERGE):roll<(town?.2:.08)?SLAB:VERGE
+  const tone=seed('~'),age=seed('@338640'),one=t.one==='yes',style=main?(one?ONEWAY:rank>4||rank>3&&(WIDE.test(t.n)||town&&tone>.6)?DOUBLE:DASHED):t.n||one?PLAIN:t.w<6&&roll>.66?CONCRETE:roll>.4?DUSTY:PLAIN
+  // open: no kerb, the asphalt ends in dirt. line: 1 yellow by the kerb, 2 white along an open verge. solid: an unbroken centre line.
+  const open=!main||edge.raised<2,line=rank>3?(open?2:1):rank>2?(open?(tone<.5?2:0):1):rank===2&&roll<.3?1:0
+  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone:age,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55,block:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t)}
   // Wider roads lie over narrower ones, and no two crossing ways share a level, so nothing flickers where they overlap.
   g.y=.004+rank*.0024+(Math.abs(way)%5)*.0004
   wrapped.set(t,g);return g}
@@ -127,7 +136,7 @@ export function createRoads({surf,street}){
  const beside=g=>hood(g).filter(o=>o.w===g.w&&g.main&&abs(dot(o.n,g.e))<.3).filter(o=>{for(const i of [0,1])for(const j of [0,1]){const [x,z]=at(g,i),[u,v]=at(o,j);if(abs(x-u)<.03&&abs(z-v)<.03&&dot(g.e,o.e)*(i?-1:1)*(j?-1:1)<0)return false}return true})
  function shared(g,list,s,k){ // k: 1 left, -1 right
   const x=g.x+g.e[0]*s,z=g.z+g.e[1]*s,n=[g.n[0]*k,g.n[1]*k];let best=null
-  for(const o of list){const c=dot(n,o.n),w=[o.x-x,o.z-z],D=dot(w,o.n)/c,r=(n[0]*D-w[0])*o.e[0]+(n[1]*D-w[1])*o.e[1];if(D>0&&D<g.w+.5&&r>-.5&&r<o.d+.5&&(!best||D/2<best.lim))best={lim:D/2,kind:g.one&&o.one&&dot(g.e,o.e)>0?-2:-1}}
+  for(const o of list){const c=dot(n,o.n),w=[o.x-x,o.z-z],D=dot(w,o.n)/c,r=(n[0]*D-w[0])*o.e[0]+(n[1]*D-w[1])*o.e[1];if(D>0&&D<g.w+.5&&r>-.5&&r<o.d+.5&&(!best||D/2<best.lim))best={o,lim:D/2,kind:g.one&&o.one&&dot(g.e,o.e)>0?-2:-1}}
   return best
  }
  // Some side roads stop in the middle of the road they meet, without a shared point. How far does that round end stick out
@@ -146,8 +155,40 @@ export function createRoads({surf,street}){
   return out
  }
 
+ // ---- The raised strip down the middle of a divided road, where the two halves lie so close that they overlap.
+ // It stands where the space is shared, and leaves a gap wherever another road runs through. 1: laid with this half, 2: with the other, 0: none.
+ function between(g,list,a,b,style){
+  if(style!==ONEWAY)return 0
+  const p=shared(g,list,a+.01,-1),q=shared(g,list,b-.01,-1);if(p?.kind!==-1||q?.kind!==-1||p.lim<2.4||q.lim<2.4)return 0
+  for(const s of [a,(a+b)/2,b]){const lim=p.lim+(q.lim-p.lim)*(s-a)/(b-a),x=g.x+g.e[0]*s-g.n[0]*lim,z=g.z+g.e[1]*s-g.n[1]*lim
+   for(const o of hood(g)){if(list.includes(o)||abs(dot(o.e,g.e))>.97)continue
+    const u=(o.x-x)*g.n[0]+(o.z-z)*g.n[1],v=(o.X-x)*g.n[0]+(o.Z-z)*g.n[1];if(min(u,v)>.8||max(u,v)<-.8)continue
+    const t=clamp((x-o.x)*o.e[0]+(z-o.z)*o.e[1],0,o.d);if(hypot(x-o.x-o.e[0]*t,z-o.z-o.e[1]*t)<o.h+1.2)return 0}}
+  return order(g,p.o)<0?1:2
+ }
+ function strip(g,list,run,ends,{kerb,paver,rail}){
+  const {half,rise}=STRIP,cap=.14,paint=g.painted?1:0,last=run.s.length-1;let was=null
+  const at_=run.s.map(s=>{let n=g.n,k=1;const end=s<.01?0:s>g.d-.01?1:-1,mate=end>=0&&ends[end].b
+   if(mate){const o=mate.o,e=end?o:[-o[0],-o[1]],l=left(e);n=unit([g.n[0]+l[0],g.n[1]+l[1]]);k=1/max(dot(n,g.n),.6)}
+   const lim=(shared(g,list,clamp(s,.01,g.d-.01),-1)?.lim??g.h)*k;return {x:g.x+g.e[0]*s-n[0]*lim,z:g.z+g.e[1]*s-n[1]*lim,n,s}})
+  const stone=(x,z,a,b,L)=>[kerb.add(x,-.02,z,a,0,b,L,0,paint),kerb.add(x,rise-.03,z,a,0,b,L,rise-.02,paint),kerb.add(x,rise-.03,z,a*.7,.7,b*.7,L,rise-.02,paint),kerb.add(x-a*.035,rise,z-b*.035,a*.7,.7,b*.7,L,rise+.03,paint),kerb.add(x-a*.035,rise,z-b*.035,0,1,0,L,.25,paint),kerb.add(x-a*cap,rise,z-b*cap,0,1,0,L,.36,paint)]
+  const join=(p,q)=>{for(let k=0;k<6;k+=2)kerb.quad(p[k],q[k],q[k+1],p[k+1])}
+  at_.forEach((p,i)=>{
+   const [a,b]=p.n,w=half-cap,l=stone(p.x+a*half,p.z+b*half,a,b,p.s),r=stone(p.x-a*half,p.z-b*half,-a,-b,p.s),u=paver.add(p.x+a*w,rise,p.z+b*w,0,1,0,p.s,w,g.block,0,w*2),v=paver.add(p.x-a*w,rise,p.z-b*w,0,1,0,p.s,-w,g.block,w*2,0)
+   const f=g.rail?[rail.add(p.x,rise,p.z,a,0,b,p.s,0),rail.add(p.x,rise+1,p.z,a,0,b,p.s,1)]:null
+   if(was){join(was.l,l);join(was.r,r);paver.quad(was.u,u,v,was.v);if(f)rail.quad(was.f[0],f[0],f[1],was.f[1])}was={l,r,u,v,f}
+   // Ends: round where the strip stops, flat where the next piece carries it on.
+   const first=!i;if(!first&&i<last)return
+   const t=first?[-g.e[0],-g.e[1]]:g.e
+   if(first?run.head:run.tail){const q=(k,y)=>kerb.add(p.x+a*half*k,y,p.z+b*half*k,t[0],0,t[1],p.s+k*half,y,paint);kerb.quad(q(1,0),q(-1,0),q(-1,rise),q(1,rise));return}
+   const c=paver.add(p.x,rise,p.z,0,1,0,p.s,0,g.block,.3,.3);let old
+   for(let k=0;k<=6;k++){const A=PI*k/6,x=a*cos(A)+t[0]*sin(A),z=b*cos(A)+t[1]*sin(A),row=stone(p.x+x*half,p.z+z*half,x,z,p.s+k*.26),o=paver.add(p.x+x*w,rise,p.z+z*w,0,1,0,p.s+(x*g.e[0]+z*g.e[1])*w,(x*g.n[0]+z*g.n[1])*w,g.block,0,.5);if(old){join(old.row,row);paver.i.push(c,old.o,o)}old={row,o}}
+  })
+ }
+
  // ---- Road surface
- function ribbon(g,B){
+ function ribbon(g,all){
+  const B=all.road
   const c=covers(g),list=beside(g),ends=[0,1].map(end=>{const [x,z]=at(g,end),N=node(x,z),a=N.arms.find(q=>q.g===g&&q.end===end);return {N,a,b:a?.mate}}),lo=[0,0],hi=[g.d,g.d],pies=[]
   let y=g.y;if(hood(g).touching.some(o=>o.y===g.y&&o.way!==g.way&&ahead(o,g)))y+=.0002
   const mates=[];for(const end of [0,1]){let p=g,e=end,far=0;while(far<g.w*1.3){const [x,z]=at(p,e),a=node(x,z).arms.find(q=>q.g===p&&q.end===e);if(!a?.mate||a.mate.g===g)break;p=a.mate.g;e=1-a.mate.end;mates.push(p);far+=p.d}}
@@ -168,16 +209,23 @@ export function createRoads({surf,street}){
   if(list.length)for(let s=4;s<g.d;s+=4)stops.push(s)
   const S=[...new Set(stops.filter(s=>s>=0&&s<=g.d).map(s=>round(s*1000)/1000))].sort((a,b)=>a-b)
   const n=round(g.d/6.5),Q=s=>n?s/g.d*n:g.i%2*.5,shift=(g.i*17.3+g.way%97)%400
-  const put=(s,x,zone,mid,ss=s)=>{const [l,kl]=rim(mid===undefined?clamp(ss,.01,g.d-.01):clamp(ss+Math.sign(mid-ss)*.01,0,g.d),0),[r,kr]=rim(mid===undefined?clamp(ss,.01,g.d-.01):clamp(ss+Math.sign(mid-ss)*.01,0,g.d),1);return [x,s+shift,l-x,kl,r+x,kr,zone.style,zone.solid?.5:Q(s),g.h,g.tone,zone.f?J(zone.f,s):99,zone.f?.side??0,zone.f?.kind??0,g.line]}
+  const put=(s,x,zone,mid,ss=s)=>{const [l,kl]=rim(mid===undefined?clamp(ss,.01,g.d-.01):clamp(ss+Math.sign(mid-ss)*.01,0,g.d),0),[r,kr]=rim(mid===undefined?clamp(ss,.01,g.d-.01):clamp(ss+Math.sign(mid-ss)*.01,0,g.d),1);return [x,s+shift,l-x,kl,r+x,kr,zone.style,zone.solid||g.solid?.5:Q(s),g.h,g.tone,zone.f?J(zone.f,s):99,zone.f?.side??0,zone.f?.kind??0,g.line]}
   const zoneAt=m=>{let f=null,style=look,solid=false;for(const q of near_)if(q){const j=J(q,m);if(j<SOLID&&(!f||j<J(f,m)))f=q}
    if(f){const j=J(f,m);if(j<(f.kind>1?CLEAR:.6)||f.kind<1)style+=.5;else if(look!==ONEWAY)solid=true;if(f.side===null||f.kind<1)f=j<CLEAR&&f.kind>1?{...f,side:9}:null}
    return {style,solid,f}}
+  const runs=[];let state=0
   for(let i=1;i<S.length;i++){const a=S[i-1],b=S[i],m=(a+b)/2;if(b-a<.002)continue
+   const now=look===ONEWAY&&list.length?between(g,list,a,b,zoneAt(m).style):0
+   if(now===1){if(state===1)runs.at(-1).s.push(b);else runs.push({s:[a,b],head:state===2||a<.01&&!!ends[0].b,tail:false})}
+   else if(state===1)runs.at(-1).tail=now===2
+   state=now
    const zone=zoneAt(m),v=(s,k)=>{const ss=clamp(s,lo[k],hi[k]),[l]=rim(clamp(s+Math.sign(m-s)*.01,0,g.d),k),x=(k?-1:1)*min(g.h,l<g.h?l+.3:l);return B.add(g.x+g.e[0]*ss+g.n[0]*x,y,g.z+g.e[1]*ss+g.n[1]*x,0,1,0,...put(ss,x,zone,m,s))}
    B.quad(v(a,0),v(b,0),v(b,1),v(a,1))}
+  if(state===1)runs.at(-1).tail=!!ends[1].b
+  for(const r of runs)strip(g,list,r,ends,all)
   for(const p of pies){const zone={...zoneAt(clamp(p.s,.01,g.d-.01)),f:null};if(!p.sign)zone.style=Math.floor(zone.style)+.5
-   const X=p.N.x,Z=p.N.z,c=p.sign?B.add(g.x+g.e[0]*p.si+g.n[0]*p.xi,y,g.z+g.e[1]*p.si+g.n[1]*p.xi,0,1,0,...put(p.si,p.xi,zone)):B.add(X,y,Z,0,1,0,0,p.s+shift,g.h,+p.lone,9,0,zone.style,0,g.h,g.tone,99,0,0,0)
-   let was;p.arc.forEach((d,i)=>{const w=p.sign?B.add(X+d[0]*g.h,y,Z+d[1]*g.h,0,1,0,...put(p.s,p.sign*g.h,zone)):B.add(X+d[0]*g.h,y,Z+d[1]*g.h,0,1,0,dot(d,g.n)*g.h,p.s+dot(d,g.e)*g.h+shift,0,+p.lone,9,0,zone.style,0,g.h,g.tone,99,0,0,0);if(i)B.i.push(c,was,w);was=w})}
+   const X=p.N.x,Z=p.N.z,c=p.sign?B.add(g.x+g.e[0]*p.si+g.n[0]*p.xi,y,g.z+g.e[1]*p.si+g.n[1]*p.xi,0,1,0,...put(p.si,p.xi,zone)):B.add(X,y,Z,0,1,0,0,p.s+shift,g.h,+p.lone,9,0,zone.style,0,g.h,g.tone,99,0,0,g.open)
+   let was;p.arc.forEach((d,i)=>{const w=p.sign?B.add(X+d[0]*g.h,y,Z+d[1]*g.h,0,1,0,...put(p.s,p.sign*g.h,zone)):B.add(X+d[0]*g.h,y,Z+d[1]*g.h,0,1,0,dot(d,g.n)*g.h,p.s+dot(d,g.e)*g.h+shift,0,+p.lone,9,0,zone.style,0,g.h,g.tone,99,0,0,g.open);if(i)B.i.push(c,was,w);was=w})}
  }
 
  // ---- The outline: every stretch of road edge that is not inside another road, walked with the land on the left.
@@ -243,7 +291,7 @@ export function createRoads({surf,street}){
   // One run of edge: F holds points from the road outwards, each with its back point b, kerb height y and paint.
   function sweep(F,look,frame,closed){
    if(F.length<2)return
-   const fu=frame.u,fn=frame.n,fp=frame.p,run=(x,z)=>(x-road.ox)*fu[0]+(z-road.oz)*fu[1],out=(x,z)=>(x-fp[0])*fn[0]+(z-fp[1])*fn[1],slab=look.name==='slab',R=look.raised;let length=run(F[0].x,F[0].z),was=null
+   const fu=frame.u,fn=frame.n,fp=frame.p,run=(x,z)=>(x-road.ox)*fu[0]+(z-road.oz)*fu[1],out=(x,z)=>(x-fp[0])*fn[0]+(z-fp[1])*fn[1],slab=look.name==='slab',R=look.raised,block=frame.g.block;let length=run(F[0].x,F[0].z),was=null
    for(let i=0;i<F.length;i++){
     const f=F[i],a=f.n[0],b=f.n[1],x=f.x,z=f.z,y=f.y,deep=max(0,(f.b[0]-x)*a+(f.b[1]-z)*b),w=min(slab?look.wide:.16,deep),e=min(.035,w),top=max(y-.03,0),paint=f.paint?1:0,row=[];if(i)length+=hypot(x-F[i-1].x,z-F[i-1].z)
     let bx=f.b[0],bz=f.b[1]
@@ -253,10 +301,10 @@ export function createRoads({surf,street}){
      row.push(kerb.add(x,-.02,z,-a,0,-b,length,0,paint),kerb.add(x,top,z,-a,0,-b,length,top+.02,paint),kerb.add(x,top,z,-a*.7,.7,-b*.7,length,top+.02,paint),kerb.add(x+a*e,y,z+b*e,-a*.7,.7,-b*.7,length,top+.05,paint))
      const v=slab?2:.25;row.push(kerb.add(x+a*e,y,z+b*e,0,1,0,length,v,paint),kerb.add(x+a*w,y,z+b*w,0,1,0,length,v+w,paint))
     }
-    let p0=0,p1=0;if(R>2){const X=x+a*w,Z=z+b*w;p0=paver.add(X,y,Z,0,1,0,run(X,Z),out(X,Z));p1=paver.add(f.b[0],y,f.b[1],0,1,0,run(f.b[0],f.b[1]),out(f.b[0],f.b[1]))}
-    const v0=R?verge.add(bx,y,bz,0,1,0,.45,0):verge.add(x,.0035,z,0,1,0,0,0),v1=R?verge.add(bx+a*.5,-.115,bz+b*.5,0,1,0,1,0):verge.add(bx,.0035-.1*min(1,deep*2),bz,0,1,0,1,0)
-    if(was){for(let k=0;k<row.length;k+=2)kerb.quad(was.row[k],row[k],row[k+1],was.row[k+1]);if(R>2)paver.quad(was.p0,p0,p1,was.p1);if(!R||!f.shut&&!F[i-1].shut)verge.quad(was.v0,v0,v1,was.v1)}
-    was={row,p0,p1,v0,v1}
+    let p0=0,p1=0;if(R>2){const X=x+a*w,Z=z+b*w,D=max(0,deep-w);p0=paver.add(X,y,Z,0,1,0,run(X,Z),out(X,Z),block,0,D);p1=paver.add(f.b[0],y,f.b[1],0,1,0,run(f.b[0],f.b[1]),out(f.b[0],f.b[1]),block,D,f.shut?D:0)}
+    const vi=R?0:verge.add(x-a*.55,.021,z-b*.55,0,1,0,-.55,look.wide),v0=R?verge.add(bx,y,bz,0,1,0,.45,0):verge.add(x,.0205,z,0,1,0,0,look.wide),v1=R?verge.add(bx+a*.5,-.115,bz+b*.5,0,1,0,1,0):verge.add(bx,.0035-.1*min(1,deep*2),bz,0,1,0,deep,look.wide)
+    if(was){for(let k=0;k<row.length;k+=2)kerb.quad(was.row[k],row[k],row[k+1],was.row[k+1]);if(R>2)paver.quad(was.p0,p0,p1,was.p1);if(!R)verge.quad(was.vi,vi,v0,was.v0);if(!R||!f.shut&&!F[i-1].shut)verge.quad(was.v0,v0,v1,was.v1)}
+    was={row,p0,p1,vi,v0,v1}
    }
   }
   const lift=(look,x,z)=>look.rise>.05&&rails.length&&onRail(x,z)?.02:look.rise
@@ -281,7 +329,7 @@ export function createRoads({surf,street}){
      if(A&&t<=m0+.002)b=A.join?[x+A.join[0]*D,z+A.join[1]*D]:mine(A)||look.raised?A.M&&!A.round?A.M:b:[x,z]
      if(Z&&t>=m1-.002)b=Z.join?[x+Z.join[0]*D,z+Z.join[1]*D]:mine(Z)||look.raised?Z.M&&!Z.round?Z.M:b:[x,z]
      let y=lift(look,x,z);if(look.raised>1&&(A?.join&&!A.same&&t<from+.5||Z?.join&&!Z.same&&t>to-.5))y=.03
-     const paint=near(A,t0,t)||near(Z,t1,t)||look.raised>1&&shut&&D<3.6&&s.g.rank>2?1:0
+     const paint=near(A,t0,t)||near(Z,t1,t)||look.raised>1&&(s.g.striped||shut&&D<3.6&&s.g.rank>2&&s.g.painted)?1:0
      F.push(spot(t,b,y,paint,shut))
     }
     // Paint changes at a stone joint, not along it.
@@ -290,10 +338,10 @@ export function createRoads({surf,street}){
    }
    if(Z?.arc){const lead=Z.lead||s,L=finish(lead);sweep(Z.arc.map(q=>({...q,y:lift(L,q.x,q.z),paint:Z.paint,shut:isle(s)?1:0})),L,lead)
     // Asphalt between the rounded kerb and the corner.
-    const g=s.g.rank>=s.next.g.rank?s.g:s.next.g,y=.0032,corner_=(x,z,d)=>road.add(x,y,z,0,1,0,2.2,(x+z)%50,d,1,9,0,PLAIN,0,g.h,g.tone,99,0,0,0),c=corner_(Z.C[0],Z.C[1],.5);let was;Z.arc.forEach((q,i)=>{const v=corner_(q.x,q.z,0);if(i)road.i.push(c,was,v);was=v})}
+    const g=s.g.rank>=s.next.g.rank?s.g:s.next.g,y=.0032,corner_=(x,z,d)=>road.add(x,y,z,0,1,0,2.2,(x+z)%50,d,1,9,0,PLAIN,0,g.h,g.tone,99,0,0,g.open),c=corner_(Z.C[0],Z.C[1],.5);let was;Z.arc.forEach((q,i)=>{const v=corner_(q.x,q.z,0);if(i)road.i.push(c,was,v);was=v})}
    // Islands are filled in one go: paved when small, planted when large.
    const I=isle(s);if(I?.first===s){const P=[];for(const q of I.list){const c=corner(q);if(c.arc)for(const a of c.arc)P.push(new T.Vector2(a.x,a.z));else P.push(new T.Vector2(...c.C))}
-    const flat=P.filter((v,i)=>v.distanceTo(P[(i+1)%P.length])>.004),top=ISLE.rise-.004,green=I.area>30,v=flat.map(q=>green?verge.add(q.x,top,q.y,0,1,0,1,0):paver.add(q.x,top,q.y,0,1,0,(q.x-s.p[0])*s.u[0]+(q.y-s.p[1])*s.u[1],(q.x-s.p[0])*s.n[0]+(q.y-s.p[1])*s.n[1]))
+    const flat=P.filter((v,i)=>v.distanceTo(P[(i+1)%P.length])>.004),top=ISLE.rise-.004,green=I.area>30,v=flat.map(q=>green?verge.add(q.x,top,q.y,0,1,0,.5,0):paver.add(q.x,top,q.y,0,1,0,(q.x-s.p[0])*s.u[0]+(q.y-s.p[1])*s.u[1],(q.x-s.p[0])*s.n[0]+(q.y-s.p[1])*s.n[1],s.g.block,.4,.4))
     for(const t of T.ShapeUtils.triangulateShape(flat,[]))(green?verge:paver).i.push(v[t[0]],v[t[1]],v[t[2]])}
   }
  }
@@ -315,7 +363,7 @@ export function createRoads({surf,street}){
    for(const b of Object.values(B))b.start(ox,oz)
    const rails=[];for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const c=cells.get((cell.i+i)+':'+(cell.j+j));if(c)for(const r of railsOf(c))if(abs(r.x-ox-SIZE/2)<140&&abs(r.z-oz-SIZE/2)<140)rails.push(r)}
    // Top layers first, so hidden layers below cost nothing.
-   for(const g of [...mine].sort((a,b)=>b.y-a.y||order(a,b)))ribbon(g,B.road)
+   for(const g of [...mine].sort((a,b)=>b.y-a.y||order(a,b)))ribbon(g,B)
    const rim=mine.flatMap(edges);borders(rim,B,rails);fittings(cell,rim,B)
    for(const k in B){const o=B[k].mesh(looks[k]||surf[k]);if(o)cell.root.add(o)}
   }

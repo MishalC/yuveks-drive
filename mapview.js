@@ -5,7 +5,7 @@ export const MINI={w:480,h:315,car:.68}
 const GOLD='#ffd047',LAND='#26343f',SEA='#14607f',PARK='#2c5440',RAIL='#b9a88f'
 const TOUCH=matchMedia('(pointer:coarse),(max-width:900px)')
 // Where the old drawing without WebGL puts the mini map on its one canvas.
-export const miniBox=(W,H)=>{const w=TOUCH.matches?180:300,h=w*MINI.h/MINI.w;return TOUCH.matches?[26,H<500?114:122,w,h]:[30,H-34-h,w,h]}
+export const miniBox=(W,H)=>{const w=TOUCH.matches?H<500?168:180:300,h=w*MINI.h/MINI.w;return TOUCH.matches?[26,H<500?116:122,w,h]:[30,H-34-h,w,h]}
 
 export function createNav({ready,atlas}){
  let game=null,open=false,from=null,to=null,picking=0,plan=null,trip=null,pending=null,ticket=0,dirty=true
