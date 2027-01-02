@@ -18,7 +18,7 @@ BODY_SPECS.hatch={...BODY_SPECS.minivan,name:'hatch',skin:'hatch',wheel:{rim:.17
  front:{lamp:{inner:[.33,.61,.71],outer:[.86,.64,.77],round:.03,drl:'none',projectors:[.45]},hood:.76,grille:{outline:[[0,.33],[.34,.33],[.4,.48],[0,.48]],round:.05,mesh:'bars',frame:.012},fogs:[.55,.38,.04,.028],lip:.29},
  rear:{lamp:{inner:[.55,.6,.96],outer:[.86,.6,.97],round:.022,turn:'amber'},shelf:[.53,.045],lid:[.5,.56],strip:[.2,.845],emblem:.93,badge:[.34,.64],valance:[[0,.24],[.62,.24],[.55,.4],[0,.4]],tips:[.42,.3],spoiler:.5,reflector:[.62,.46,.045,.01],crease:.46},
  plates:[.41,.715],interior:{seats:[.08,-.86]},privacyGlass:false}
-function threeWheeler(level){
+function threeWheeler(level,driven=true){
  const b=new Builder(),n=level>1?1:3,seg=level>1?8:14
  const PAINT=stuff(0xffffff,.1,{paint:1,metal:.004}),DARK=stuff(0x0b0b0c,.9),RUBBER=stuff(0x101011,.8),CANVAS=stuff(0x16171a,.78),STEEL=stuff(0x8f9499,.32,{metal:1}),CHROME=stuff(0xd4d8dc,.14,{metal:1}),TRIM=stuff(0xd9a62a,.3),SEAT=stuff(0x2a1a17,.6),INSIDE=stuff(0x3c3d40,.7),GLOSS=stuff(0x070809,.07,{metal:.004})
  const lamp=(hex,glow)=>stuff(hex,.1,{metal:.004,glow})
@@ -67,7 +67,7 @@ function threeWheeler(level){
  b.box([0,.9,.7],[.42,.05,.12],INSIDE,.03,1);b.tube([[0,.45,.72],[0,.96,.56]],.022,8,GLOSS);b.tube([[-.33,.99,.44],[-.2,.985,.52],[0,.97,.55],[.2,.985,.52],[.33,.99,.44]],.015,8,GLOSS)
  // Mudguard and fork over the front wheel.
  b.lathe([[.235,-.075],[.255,-.06],[.262,0],[.255,.06],[.235,.075]],seg*2,PAINT,{at:[0,.205,.98],from:-.25,arc:PI*.86,flip:true});for(const e of [1,-1])b.tube([[e*.075,.205,.98],[e*.08,.42,.9]],.016,6,GLOSS)
- sitter(b,level,{...DRIVER,hip:[.7,-.06],neck:[1.24,-.1],hand:[.3,1.01,.44],elbow:[.29,1.0,.12],knee:[.17,.66,.36],foot:[.16,.38,.4],bare:true})
+ if(driven)sitter(b,level,{...DRIVER,hip:[.7,-.06],neck:[1.24,-.1],hand:[.3,1.01,.44],elbow:[.29,1.0,.12],knee:[.17,.66,.36],foot:[.16,.38,.4],bare:true})
  const wheel=new Builder();buildWheel(wheel,.205,{rim:.115,width:.1,steel:true},level)
  const wheels=[[wheel,{y:.205,z:.98,wheel:1}],[wheel,{turned:true,y:.205,z:.98,wheel:1}],[wheel,{x:.56,y:.205,z:-.98,wheel:-1}],[wheel,{turned:true,x:-.56,y:.205,z:-.98,wheel:-1}]]
  const g=new Builder(),pane={tint:[0,0,0,0],finish:[.03,0,0,1]},P=(x,y)=>{const t=(y-.97)/.66;return [x,y,lerp(.905,.64,t)-.03*pow(x/.52,2)+.02]}
@@ -78,9 +78,10 @@ function threeWheeler(level){
 // Lines are cut where they really are, not where they would be if the distance ran straight across a large triangle, so thin gaps keep
 // their width. The doors are cut here: the generator puts off its cuts, and by then every door has the last one's place. Rows of edges
 // along the crease keep what the doors reflect in one clean line.
+// `still`, for the pictures of photo/garage.mjs, keeps everything that leaves out and cuts finer yet.
 const {cut,split,refine}=Surface.prototype
-function finer(kind,level,job){
- const s=BODY_SPECS[kind],doors=s?.cabin&&s.doors,size=level?.3:.2,half=level?.0035:.0024,skin=[0,'clad']
+function finer(kind,level,job,still){
+ const s=BODY_SPECS[kind],doors=s?.cabin&&s.doors,size=still?.07:level?.3:.2,half=level?.0035:.0024,skin=[0,'clad']
  function own(shell){
   const f=shell.f,glass=polygonDistance(sideGlass(s,f).outline),low=z=>f.sill(z)+.075,last=doors.length-2
   for(const t of [0,.06,.13])shell.cut((x,y,z)=>x<.4?1:y-lerp(f.shoulder(z),f.edge(z),t),undefined,skin)
@@ -94,7 +95,7 @@ function finer(kind,level,job){
    const g=(x,y,z)=>{if(x<.4)return 1
     const lower=Math.max(blend(blend(z-zf,zr-z,.06),low(z)-y,.06),y-f.edge(z)-.02),upper=Math.max(glass(z,y)-.03,zr-z,i?z-zf:-1)
     return Math.max(Math.min(lower,upper),i===last?f.archR+.035-Math.hypot(y-s.wheelRadius,z-wz):-1)}
-   shell.refine((x,y,z,d)=>{const k=corners.some(([a,b])=>Math.hypot(z-a,y-b)<.09)?level?.05:.045:size;return d>k&&abs(g(x,y,z))<d*.6?k:9},5)
+   shell.refine((x,y,z,d)=>{const k=corners.some(([a,b])=>Math.hypot(z-a,y-b)<.09)?still?.018:level?.05:.045:size;return d>k&&abs(g(x,y,z))<d*.6?k:9},5)
    shell.cut((x,y,z)=>g(x,y,z)-half,'gap',skin);shell.cut((x,y,z)=>g(x,y,z)+half,'door'+i,['gap'])
   })
  }
@@ -111,7 +112,8 @@ function finer(kind,level,job){
  // The player's car keeps the lamps of the closest level, with plain panels no denser than the traffic's and the lines of its
  // front, which the driving cameras hardly see, cut more simply.
  const dense={...DETAIL[0]}
- if(!level){
+ if(still)Object.assign(DETAIL[0],still)
+ else if(!level){
   Object.assign(DETAIL[0],DETAIL[1])
   Surface.prototype.refine=function(size,...rest){return refine.call(this,this.own?size:(x,y,z,d)=>{const k=size(x,y,z,d);return k<9?k*(z>-.3?2.4:1.6):k},...rest)}
  }
@@ -493,3 +495,5 @@ export function cabin(sel){
  mirrors.forEach((rows,m)=>{rows.forEach((row,j)=>row.forEach(([x,y,z,nx,ny,nz],i)=>{panes.position.set([-x,y,z],at*3);panes.normal.set([-nx,ny,nz],at*3);panes.which[at]=car&&m===2?1:0;if(i<12&&j<6){const a=at,b=at+1,c=at+13,d=at+14;panes.index.set([a,b,c,b,d,c],to);to+=6}at++}))})
  return {eye:E,hub:[0,E+hy,hz],axis:car?[0,ls,-lc]:[0,lc,ls],most:car?1.15:.42,calm:[1e3,1e3,6,14][sel],hold:leaned(set.hold),roll:set.roll,from:offset(set.from),mid:car?.34:0,flank:car?[0,.84,sel?-1.75:-2.35,E-.42]:[0,0,0,0],dial:[E+set.dial[0],...set.dial.slice(1)],roof:[E+set.roof[0],set.roof[1],set.roof[2],set.roof[3],E+set.roof[4]],body:pack([[b]],null,sky),turning:pack([[t]]),arm:pack([[a]]),mirrors:panes,reach:L+.025}
 }
+// For photo/garage-models.js, which adds to these for the pictures of the selection screen. The game does not use them from here.
+export {finer,threeWheeler,motorbike,spoked,skin,smooth,sitter,number,pair,lit,four}
