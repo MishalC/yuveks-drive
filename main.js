@@ -8,6 +8,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {carArrays} from './ny/car-models.js'
 import {createLook} from './photo/look.js'
 import {createTraffic} from './photo/traffic.js'
+import {createCabin} from './photo/cabin.js'
 import {createPeople} from './photo/people.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
@@ -575,13 +576,13 @@ for(let [parts,group] of [[bodyParts,chassis],[wheelParts,axles]])for(let [mater
  else for(let piece of geos)mesh(piece,material,group)
 }
 player.traverse(a=>{if(a.isMesh){a.castShadow=true;a.receiveShadow=true}})
-if(sel==3)label('WP  ABJ  0427','#ffc331','#151922',0,.605,1.389,.495,.136,0,chassis)
+if(sel==3&&!photo)label('WP  ABJ  0427','#ffc331','#151922',0,.605,1.389,.495,.136,0,chassis)
 const shadowMat=new T.MeshBasicMaterial({transparent:true,opacity:photo?.5:1,depthWrite:false,map:tex(64,64,c=>{let g=c.createRadialGradient(32,32,6,32,32,32);g.addColorStop(0,'#080a16cc');g.addColorStop(1,'#080a1600');c.fillStyle=g;c.fillRect(0,0,64,64)})})
-const body={object:chassis};if(photo){const b=new T.Box3().setFromObject(player).expandByScalar(.06);body.min=b.min;body.max=b.max}
+const body={object:chassis};let cab
 function shadow(obj,w,d){let a=mesh(new T.PlaneGeometry(w,d),shadowMat,obj);a.rotation.x=-PI/2;a.position.y=.05}
 shadow(player,sel==2?1.35:3.4,sel<2?6:3.4)
 const fleet=photo&&createTraffic(surf),people=photo&&createPeople(surf),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
-if(photo){s.add(...people.crowds);fleet.dust(player);fleet.shade(chassis);fleet.shade(axles)}
+if(photo){s.add(...people.crowds);fleet.own(sel,choices[sel][4],chassis,axles);const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06);body.min=b.min;body.max=b.max;cab=createCabin(fleet,sel,choices[sel][4],top);cab.object.visible=false;s.add(cab.object)}
 const traffic=[],models=[]
 for(let i=0;i<5&&!photo;i++){
  let m=new T.Group()
@@ -945,8 +946,8 @@ const instrument=dash.getContext('2d')
 let priorDash=''
 function cockpit(){
  let active=view===2
- player.visible=!active;dash.style.display=active?'block':'none'
- if(!active)return
+ player.visible=!active;dash.style.display=active&&!photo?'block':'none'
+ if(!active||photo)return
  let speed=Math.round(abs(v)*3.6),id=[speed,Math.round(turn*24),motor.gear,Math.sign(v)].join()
  if(priorDash===id)return
  priorDash=id
@@ -1011,7 +1012,7 @@ while(pending.length){
  do{pump()}while(pending.length&&performance.now()<deadline)
  if(pending.length&&gpu)await new Promise(resolve=>requestAnimationFrame(resolve))
 }
-if(photo){look.movers=[player,scenery,...people.shades,...traffic.map(c=>c.m),...parkedModels];await look.warm()}
+if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),...parkedModels];await look.warm()}
 let nextCull=0,lastCullYaw=99,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
 let fixed=gpu
@@ -1039,6 +1040,7 @@ function loop(now){
  chassis.rotation.set(suspension.pitch,0,suspension.bank,'YXZ')
  chassis.position.y=suspension.lift
  axles.rotation.z=sel===2?suspension.bank:0
+ if(photo)fleet.ride(player.position,v,keys.Space||pad.hand||v>0&&(keys.KeyS||keys.ArrowDown||pad.brake))
  player.visible=view!==2
  pump();cityLife();cockpit()
  rig=cameraRig(suspension,view,sel)
@@ -1049,6 +1051,7 @@ function loop(now){
  for(let m of parkedModels)if(m.visible&&between(m,false,rig.distance,.3))m.visible=false
  cam.lookAt(rx-8*sin(heading),rig.aim,rz-8*cos(heading))
  cam.rotateZ(suspension.bank*(view===2?.22:.05))
+ if(photo&&(cab.object.visible=view===2))cab.sit(cam,{yaw:player.rotation.y,pitch:suspension.pitch,bank:suspension.bank,turn,v,mode:motor.gear,way:near(rx,rz).R,others:traffic})
  if(gpu&&(time>=nextCull||abs(lastCullYaw-follow)>.08||lastView!==view)){
   updateVisibility();nextCull=time+.1;lastCullYaw=follow;lastView=view
  }
@@ -1082,7 +1085,7 @@ function loop(now){
  if(!photo&&!fixed&&fps>0&&fps<31&&ratio>(gpu?.74:.51)){ratio=max(gpu?.7:.5,ratio*.78);resize()}
  }
  frameCount++
- if(photo)look.render(view===2?null:body);else r.render(s,cam)
+ if(photo)look.render(view===2?cab:body);else r.render(s,cam)
  if(gpu){renderCalls=r.info.render.calls;triangles=r.info.render.triangles}spent+=performance.now()-before
 }
 // A timer can advance physics between draws. The clock consumes each interval only once.
