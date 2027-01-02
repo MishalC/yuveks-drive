@@ -59,7 +59,7 @@ const wallBody=`
   float a=vOpen.x,d=vOpen.y,D=vOpen.z,r=vOpen.w,type=kind,cols=max(1.,vTrim.a);
   bool low=j<.5&&ground>.5;
   if(low&&ground!=3.)k=max(1.,floor(L/(ground==6.?3.6:4.6)+.5));
-  float w=L/k,i=clamp(floor(u/w),0.,k-1.);vec2 p=vec2(u-(i+.5)*w,y-y0);vec4 h=dice(i,j,seed),h2=dice(i+31.,j,seed);
+  float w=L/k,i=clamp(floor(u/w),0.,k-1.);vec2 p=vec2(u-(i+.5)*w,y-y0);vec4 h=dice(i,j,seed),h2=h.wzyx;
   float tile=0.,band=0.;
   if(low){
    if(ground==1.){type=h.y<.34?10.:h.y<.6?8.:12.;a=w*.5-.19;d=.12;D=2.85;r=type==10.?.16:type==8.?.3:.02;band=1.;tile=floor(h.x*255.+.5);}
@@ -75,11 +75,11 @@ const wallBody=`
   if((marks&64)!=0){float q=dice(floor(u/(L/max(1.,floor(L/4.6+.5)))),77.,seed).x;c=mix(c,patchwork(q),step(.3,fract(q*7.3))*.85);}
   if((marks&128)!=0&&j<.5&&y<1.05)c=mix(c,vTrim.rgb,.8);
   vec3 bare=vec3(.3,.29,.265)*(.75+.5*blot);
-  float fall=max(top-y,0.),sheltered=step(.1,over),stain=smoothstep(.47,.74,run+.24*exp(-fall*.6)*(1.-sheltered))*(.12+.66*exp(-fall*.3)*(1.-.75*sheltered));
-  stain=max(stain,smoothstep(.42,.74,blot+.34*exp(-y*1.1))*exp(-y*.75)*.7)*(.35+1.1*age);
+  float fall=exp(-.3*max(top-y,0.)),low_=exp(-.75*max(y,0.)),foot=low_*low_*low_*low_,sheltered=step(.1,over),stain=smoothstep(.47,.74,run+.24*fall*fall*(1.-sheltered))*(.12+.66*fall*(1.-.75*sheltered));
+  stain=max(stain,smoothstep(.42,.74,blot+.34*low_*low_)*low_*.7)*(.35+1.1*age);
   if(type>.5&&type<3.5&&d>.5){float b=max(d-p.y,0.);stain=max(stain,step(p.y,d)*exp(-b*1.6)*smoothstep(.16,.0,abs(abs(p.x)-a))*smoothstep(.3,.6,run+.15)*(.25+.5*age));}
-  vec3 flake=mix(c,bare*1.5,smoothstep(.62,.7,fine*.55+blot*.45+.12*exp(-y))*age*.9);
-  c=flake*grain*(.7+.3*blot);c*=mix(vec3(1.),vec3(.33,.31,.27),clamp(stain,0.,1.));c=mix(c,vec3(.2,.125,.075),.5*exp(-y*3.2)*smoothstep(.3,.7,fine+.2));
+  vec3 flake=mix(c,bare*1.5,smoothstep(.62,.7,fine*.55+blot*.45+.12*low_)*age*.9);
+  c=flake*grain*(.7+.3*blot);c*=mix(vec3(1.),vec3(.33,.31,.27),clamp(stain,0.,1.));c=mix(c,vec3(.2,.125,.075),.5*foot*smoothstep(.3,.7,fine+.2));
   vec3 skin=c;
   // Ledges: the slab over the opening throws shade and keeps light off the wall under it.
   float ys=D+.1,hs=a+.22,dp=(marks&32)!=0?.55:.0;
@@ -195,11 +195,11 @@ const ambient=sh=>{const h=sh.envMapCubeUVHeight;if(!h)return ['',''];const most
 uniform sampler2D envMap;uniform mat3 envMapRotation;uniform float envMapIntensity;
 ${T.ShaderChunk.cube_uv_reflection_fragment}
 `,'vAir=PI*textureCubeUV(envMap,envMapRotation*normal,1.).rgb*envMapIntensity;']}
-const corners=['#include <lights_fragment_maps>',T.ShaderChunk.lights_fragment_maps.replace('getIBLIrradiance( geometryNormal )','vAir*max(.35,1.+.6*(gN.y-vN.y))')]
+const corners=['#include <lights_fragment_maps>',T.ShaderChunk.lights_fragment_maps.replace('getIBLIrradiance( geometryNormal )','vAir*max(.35,1.+.6*(gN.y-vN.y))').replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );','if(material.roughness>.8)radiance+=iblIrradiance*RECIPROCAL_PI;else radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);')]
 // A mirror picks up the houses across the street, not the open sky, when it looks level.
 const after=`#include <lights_fragment_end>
  reflectedLight.directDiffuse*=lit;reflectedLight.directSpecular*=lit;reflectedLight.indirectDiffuse*=open_;
- {vec3 R=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);reflectedLight.indirectSpecular*=mirror*open_*mix(.3,1.,smoothstep(.0,.3,R.y+.1*sin(R.x*23.+R.z*17.)));}
+ if(mirror>1.01){vec3 R=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);reflectedLight.indirectSpecular*=mirror*open_*mix(.3,1.,smoothstep(.0,.3,R.y+.1*sin(R.x*23.+R.z*17.)));}else reflectedLight.indirectSpecular*=open_*.7;
  totalEmissiveRadiance+=glow;`
 
 export function createFacades(surf){
