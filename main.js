@@ -374,7 +374,7 @@ function storefronts(cell){
  }
 }
 function build(cell){
- let {items,root}=cell;cell.sprites=[];storefronts(cell);seed=1+abs(131*cell.i+7919*cell.j)
+ let {items,root}=cell;cell.sprites=[];if(!city.buildings)storefronts(cell);seed=1+abs(131*cell.i+7919*cell.j)
  for(let q of items){
  if(q.k=='b'){
  let [X,Z]=q.p[0];q.levels=clamp(parseInt(q.n)||pick(hypot(X,Z+3100)<2500?[2,3,4,5,6,9]:[1,1,2,2,2,3,4]),1,46)
@@ -405,18 +405,20 @@ function build(cell){
  let u=X-2.4*off*cos(a),v=Z+2.4*off*sin(a)
  if(w>=9&&near(u,v).best>4)cell.sprites.push([u,v,0,2+Math.floor(rand()*4),pick(['#ece3ca','#c5d5d4','#e6b783']),pick(signs)])
  }
- else if(city.plants?.roadside(X,Z,q,cell)){}
+ // The plain trees drew these random numbers. Drawing them still keeps every roadside shop where it has always stood.
+ else if(city.plants?.roadside(X,Z,q,cell)){for(let i=n=='Marine Drive'||n.includes('Galle Face')||rand()<.17?4:1;i--;)rand()}
  else if(n=='Marine Drive'||n.includes('Galle Face')||rand()<.17)palm(X,Z)
  else if(photo)tree(X,Z,.85+rand()*.5)
  else{box(X,2.6,Z,.39,5.2,.39,0x705441);for(let i=0;i<4;i++)box(X+rand()*3-1.5,5+rand()*3,Z+rand()*3-1.5,2.65,2.54,2.51,pick([0x588444,0x638b42,0x427148]),0,solid,0,0,leaf)}
  if(!gpu||w<9)continue
  let U=X-2*off*cos(a),V=Z+2*off*sin(a)
- if(near(U,V).best<1||city.furniture?.roadside(U,V,side,q,cell))continue
+ if(near(U,V).best<1)continue
+ if(!city.furniture?.roadside(U,V,side,q,cell)){
  box(U,3.6,V,.105,7.2,.105,0x515961)
  box(U+side*cos(a),7.24,V-side*sin(a),2.1,.13,.13,0x4c5155,a)
- box(U+side*2*cos(a),7.22,V-side*2*sin(a),.83,.19,.38,0xe2e4df,a)
+ box(U+side*2*cos(a),7.22,V-side*2*sin(a),.83,.19,.38,0xe2e4df,a)}
  if(n!=="Marine Drive"&&rand()<.55&&near(U-side*4*cos(a),V+side*4*sin(a)).best>3){
- let fx=U-side*2.8*cos(a),fz=V+side*2.8*sin(a)
+ let fx=U-side*2.8*cos(a),fz=V+side*2.8*sin(a);if(city.buildings?.stall(fx,fz,a,cell)){rand();continue} // rand() keeps the next places the same as before
  box(fx,1.8,fz,3.25,3.72,8.5,0xefe2ce,a)
  box(fx+side*1.63*cos(a),1.42,fz-side*1.63*sin(a),.12,2.8,7.94,0x30505d,a)
  let sign=mesh(signPlane,pick(plates),root);sign.scale.set(8.35,1.38,1);sign.rotation.y=a+side*PI/2;sign.position.set(fx+side*1.72*cos(a),3.28,fz-side*1.72*sin(a))
@@ -510,6 +512,7 @@ function pump(){
  request()
  if(pending.length)build(pending.shift())
  else city.roads?.refine()
+ city.buildings?.update(x,z)
  ground.position.set(x,-.09,z);grass.offset.set(x*110/1500,-z*110/1500)
 }
 const landmarks=new T.Group();s.add(landmarks)
@@ -536,6 +539,7 @@ function hall(x,z,span){
  piece(x,18,z,span*.74,8,22,0x9b5846,new T.CylinderGeometry(.36,1,1,4,1,false,Math.PI/4))
 }
 hall(1473,-1578,60);hall(-1195,-4517,90)
+if(city.buildings)landmarks.visible=false // photo/landmarks.js draws them in the photo look
 const distantColor=new T.Color()
 landmarks.children.forEach(p=>p.userData.tint=p.material.color.clone())
 const player=new T.Group(),chassis=new T.Group(),axles=new T.Group()
