@@ -145,7 +145,7 @@ export function createPlants({s,cam,surf,street,near,shore}){
  function sow(name,x,z,r,k=1,more=0){
   if(!name||name==='nothing')return false
   const [road,wall]=ROOM[name],w=wall*k;if(!free(x,z,road+more,w,{rain:5.5,mango:2.2,almond:2.2}[name]||.8))return false
-  grow[name](x,z,r,k,{road:road-.3,wall:w*.6});plot.spots.push([x,z,{rain:5,mango:1.8,almond:1.8}[name]||.7])
+  grow[name](x,z,r,k,{road:min(road,road+more)-.3,wall:w*.6});plot.spots.push([x,z,{rain:5,mango:1.8,almond:1.8}[name]||.7])
   if(name==='areca')for(let i=0,n=floor(r()*3.4);i<n;i++){const a=r()*6.3,X=x+cos(a)*(.9+r()),Z=z+sin(a)*(.9+r());if(free(X,Z,road,wall))grow.areca(X,Z,r,k*(.65+r()*.4),{road:road-.3,wall:.4})}
   return true
  }
