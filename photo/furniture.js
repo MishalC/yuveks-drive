@@ -107,7 +107,7 @@ export function createFurniture(env){
  const kinds=Object.entries(KINDS).map(([name,[reach,radius]])=>{const far=parts.FAR.indexOf(name),small=parts.SMALL.indexOf(name);return {name,reach,radius,far:far>=0&&[far,far],pick:far>=0?parts.NEAR[name]:small>=0?[small,small]:null,mesh:groups[far>=0?'poles':small>=0?'small':name]}}),byName=Object.fromEntries(kinds.map(k=>[k.name,k])),shared=[...Object.values(groups),plain]
  const towns=(atlas.starts||[]).filter(q=>TOWNS[q[0]]),sheet=createSheet(r,[...new Set(towns.map(q=>q[0]))]),CARDS=320,cards=stock(s,new T.PlaneGeometry(1,1),pictureSurface(sheet.map),CARDS,false)
  cards.patch=new T.InstancedBufferAttribute(new Float32Array(CARDS*4),4).setUsage(T.DynamicDrawUsage);cards.geometry.setAttribute('patch_',cards.patch)
- const rules=createRules({near,street,towns}),wireLook=wireSurface(),laid=new Map(),stops=[],stats={cells:0,slowest:0,total:0}
+ const rules=createRules({near,street,towns}),wireLook=wireSurface(),laid=new Map(),stops=[],stats={cells:0,slowest:0,total:0,longest:0}
  const M=new T.Matrix4(),N=new T.Matrix4(),E=new T.Euler(),V=new T.Vector3(),box=new T.Sphere(),sight=new T.Frustum(),seen=new T.Vector3(1e9,0,0),facing=new T.Vector3(),now=new T.Vector3()
  let tick=0,again=true
  // Every wire is one draw. The set is rebuilt only when a cell comes or goes.
@@ -119,12 +119,19 @@ export function createFurniture(env){
   strands.instanceCount=n;net.visible=n>0;for(const q of ends){q.clearUpdateRanges();q.addUpdateRange(0,n*3);q.needsUpdate=true}strung=true
  }
 
- function lay(h){
-  const began=performance.now(),things=[],boards=[],wires=[]
-  rules.layout(h,{floorAt,wires,stops,
+ // Lays out one cell, a little each frame. It starts again if the loaded cells change half way.
+ let job=null
+ function begin(h){
+  const things=[],boards=[],wires=[],found=[]
+  job={h,spent:0,things,boards,wires,found,steps:rules.layout(h,{floorAt,wires,stops:found,
    put(kind,x,y,z,turn,{tall=1,tint}={}){M.makeRotationY(turn).setPosition(x,y,z);if(tall!==1)M.scale(V.set(1,tall,1));things.push({kind:byName[kind],x,y,z,m:M.toArray(),c:tint||[1,1,1]})},
-   board(p,y,turn,a,b,c,yaw,w,hh,tile,tilt=0){M.makeRotationY(turn).setPosition(p.x,y,p.z);M.multiply(N.makeTranslation(a,b,c)).multiply(N.makeRotationFromEuler(E.set(tilt,yaw,0,'YXZ'))).multiply(N.makeScale(w,hh,1));const name=tile.startsWith('name:')&&tile.slice(5);boards.push({x:p.x,z:p.z,m:M.toArray(),name,rect:name?null:sheet.rects[tile],reach:name?70:w>1.5?140:85})}})
-  laid.set(h.cell.key,{cell:h.cell,things,boards,wires});strung=false;const took=performance.now()-began;stats.cells++;stats.total+=took;stats.slowest=max(stats.slowest,took);again=true
+   board(p,y,turn,a,b,c,yaw,w,hh,tile,tilt=0){M.makeRotationY(turn).setPosition(p.x,y,p.z);M.multiply(N.makeTranslation(a,b,c)).multiply(N.makeRotationFromEuler(E.set(tilt,yaw,0,'YXZ'))).multiply(N.makeScale(w,hh,1));const name=tile.startsWith('name:')&&tile.slice(5);boards.push({x:p.x,z:p.z,m:M.toArray(),name,rect:name?null:sheet.rects[tile],reach:name?70:w>1.5?140:85})}})}
+ }
+ function work(until){
+  const began=performance.now();let now=began,done=false
+  do{done=job.steps.next().done;now=performance.now()}while(!done&&now-began<until)
+  job.spent+=now-began;stats.longest=max(stats.longest,laid.size?now-began:0);if(!done)return false
+  const {h,things,boards,wires,found}=job;laid.set(h.cell.key,{cell:h.cell,things,boards,wires});stops.push(...found);stats.cells++;stats.total+=job.spent;stats.slowest=max(stats.slowest,job.spent);job=null;strung=false;again=true;return true
  }
 
  // Chooses what to draw. Things close by are kept even behind the camera, because their shadows can fall into view.
@@ -153,10 +160,12 @@ export function createFurniture(env){
   const {x,z}=cam.position;tick++
   if(max(abs(x-centre.x),abs(z-centre.z))>200){centre.x=round(x/64)*64;centre.z=round(z/64)*64;changed=again=true;strung=false;for(const m of [close,distant,cards,net,...shared]){m.position.set(centre.x,0,centre.z);m.updateMatrix();m.matrixWorldNeedsUpdate=true}}
   showSignals();asked=0
-  if(rules.survey(cells)){for(const [k,h] of laid)if(cells.get(k)!==h.cell){laid.delete(k);again=true;strung=false;for(let i=stops.length;i--;)if(stops[i].cell===k)stops.splice(i,1)}}
-  // One new cell per frame, nearest first. All of them at once when the drive begins.
-  for(let n=laid.size?1:25;n--;){let best=null,far=1e9;for(const [k,h] of rules.held)if(!laid.has(k)&&rules.ready(h.cell.i,h.cell.j)){const d=hypot((h.cell.i+.5)*160-x,(h.cell.j+.5)*160-z);if(d<far){far=d;best=h}}
-   if(!best)break;lay(best)}
+  if(rules.survey(cells)){job=null;for(const [k,h] of laid)if(cells.get(k)!==h.cell){laid.delete(k);again=true;strung=false;for(let i=stops.length;i--;)if(stops[i].cell===k)stops.splice(i,1)}}
+  // Nearest cell first, half a millisecond a frame. Everything at once when the drive begins, behind the loading screen.
+  const first=!laid.size;do{
+   if(!job){let best=null,far=1e9;for(const [k,h] of rules.held)if(!laid.has(k)&&rules.ready(h.cell.i,h.cell.j)){const d=hypot((h.cell.i+.5)*160-x,(h.cell.j+.5)*160-z);if(d<far){far=d;best=h}}if(best)begin(best)}
+   if(!job||!work(first?1e9:.5))break
+  }while(first)
   if(!strung)string()
   wireLook.uniforms.pixel.value=2*tan(cam.fov*PI/360)/r.domElement.height
   cam.updateMatrixWorld();cam.getWorldDirection(now)

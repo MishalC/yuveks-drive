@@ -1,5 +1,6 @@
 // Words on boards, and the picture sheet they are drawn on. English names come from the map. Sinhala and Tamil are added only for
-// names in these lists: a local reader should check them. A name that is not listed stays in English, or in Sinhala where the map has that.
+// names in these lists: a local reader should check them. Tamil is left empty where its spelling was not certain.
+// A name that is not listed stays in English, or in Sinhala where the map has that.
 import * as T from 'three'
 
 // Towns: English, Sinhala, Tamil.
@@ -13,13 +14,13 @@ Gampaha|ගම්පහ|கம்பஹா
 Ja-Ela|ජා ඇල|ஜா-எல
 Piliyandala|පිළියන්දල|பிலியந்தலை
 Biyagama|බියගම|பியகம
-Pannipitiya|පන්නිපිටිය|பன்னிப்பிட்டிய
+Pannipitiya|පන්නිපිටිය|
 Kaduwela|කඩුවෙල|கடுவெல
-Athurugiriya|අතුරුගිරිය|அத்துருகிரிய
-Kadawatha|කඩවත|கடவத்த
-Hanwella|හංවැල්ල|ஹங்வெல்ல
-Malwana|මල්වාන|மல்வானை
-Maharagama|මහරගම|மகரகம
+Athurugiriya|අතුරුගිරිය|
+Kadawatha|කඩවත|
+Hanwella|හංවැල්ල|
+Malwana|මල්වාන|
+Maharagama|මහරගම|மஹரகம
 Kottawa|කොට්ටාව|கொட்டாவ
 Homagama|හෝමාගම|ஹோமாகம
 Malabe|මාලබේ|மாலபே
@@ -61,10 +62,10 @@ Janadhipathi Mawatha|ජනාධිපති මාවත|ஜனாதிபத
 R. A. de Mel Mawatha|ආර්. ඒ. ද මැල් මාවත|ஆர். ஏ. டி மெல் மாவத்தை
 D. R. Wijewardene Mawatha|ඩී. ආර්. විජේවර්ධන මාවත|டி. ஆர். விஜேவர்தன மாவத்தை
 Elvitigala Mawatha|ඇල්විටිගල මාවත|எல்விட்டிகல மாவத்தை
-Vihara Mawatha|විහාර මාවත|விகாரை மாவத்தை
-Samagi Mawatha|සමගි මාවත|சமகி மாவத்தை
-Jayanthi Mawatha|ජයන්ති මාවත|ஜயந்தி மாவத்தை
-Suhada Mawatha|සුහද මාවත|சுஹத மாவத்தை
+Vihara Mawatha|විහාර මාවත|
+Samagi Mawatha|සමගි මාවත|
+Jayanthi Mawatha|ජයන්ති මාවත|
+Suhada Mawatha|සුහද මාවත|
 Rajasinghe Mawatha|රාජසිංහ මාවත|ராஜசிங்க மாவத்தை`.split('\n').map(l=>{const [e,s,t]=l.split('|');return [e,[s,t]]}))
 
 // Gives [Sinhala, Tamil, English]. Parts that are not known are empty.
@@ -74,7 +75,7 @@ export function wording(name){
  if(ROADS[n])return [...ROADS[n],n]
  const lane=/^(\d+)(st|nd|rd|th) Lane$/.exec(n);if(lane)return [lane[1]+' වන පටුමග',lane[1]+'ஆம் ஒழுங்கை',n]
  const road=/^(Old |New )?(.+) Road$/.exec(n)
- if(road){const list=road[2].split(/\s*[-–]\s*(?!Ela)/).map(w=>TOWNS[w.trim()]);if(list.every(Boolean))return [(road[1]==='Old '?'පැරණි ':road[1]?'නව ':'')+list.map(w=>w[0]).join(' - ')+' පාර',(road[1]==='Old '?'பழைய ':road[1]?'புதிய ':'')+list.map(w=>w[1]).join(' - ')+' வீதி',n]}
+ if(road){const list=road[2].split(/\s*[-–]\s*(?!Ela)/).map(w=>TOWNS[w.trim()]);if(list.every(Boolean))return [(road[1]==='Old '?'පැරණි ':road[1]?'නව ':'')+list.map(w=>w[0]).join(' - ')+' පාර',list.every(w=>w[1])?(road[1]==='Old '?'பழைய ':road[1]?'புதிய ':'')+list.map(w=>w[1]).join(' - ')+' வீதி':'',n]}
  return ['','',n]
 }
 

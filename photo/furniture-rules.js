@@ -73,8 +73,8 @@ export function createRules({near,street,towns}){
   return best
  }
 
- // ---- One cell. put(kind, x, y, z, turn, options) places a shape, board() a picture on it, and wires collects spans.
- function layout(h,{put,board,wires,floorAt,stops}){
+ // ---- One cell, a road at a time, so the work can be spread over many frames. put(kind, x, y, z, turn, options) places a shape, board() a picture on it, and wires collects spans.
+ function* layout(h,{put,board,wires,floorAt,stops}){
   const {cell,roads}=h,taken=[];gather(cell)
   const open=(x,z,r)=>taken.every(q=>hypot(q[0]-x,q[1]-z)>q[2]+r),take=(x,z,r)=>taken.push([x,z,r])
   const houses=solid.length/3.5 // buildings in a square of 160 m, roughly
@@ -90,7 +90,7 @@ export function createRules({near,street,towns}){
   const dress=p=>{if(p.y===undefined){p.y=floorAt(p.x,p.z);p.tall=.97+.07*chance(round(p.x),round(p.z),5)}return p}
 
   for(const t of roads){
-   const u=unitOf(t);if(u.first!==t||street?.ownsRoad(t))continue
+   yield;const u=unitOf(t);if(u.first!==t||street?.ownsRoad(t))continue
    const big=main(t),P=polesOf(u).map(dress),plan=big?LINES.main:LINES.lane,wide=t.w>=12&&t.n!=='Marine Drive'
    P.forEach((p,k)=>{
     const c=chance(t.id,t.i,k+11),heavy=big&&chance(t.id,t.i,k+71)<.075&&clear(p.x+sin(p.a),p.z+cos(p.a),.3,.25)&&clear(p.x-sin(p.a),p.z-cos(p.a),.3,.25),lamp=big?!wide:c<.55
@@ -149,7 +149,7 @@ export function createRules({near,street,towns}){
   // Name boards at junctions, and direction boards before the big ones.
   const {i,j}=cell,seen=new Set()
   for(const t of roads)for(const [X,Z] of ends(t)){
-   const k=spotKey(X,Z);if(seen.has(k)||floor(X/160)!==i||floor(Z/160)!==j)continue;seen.add(k)
+   yield;const k=spotKey(X,Z);if(seen.has(k)||floor(X/160)!==i||floor(Z/160)!==j)continue;seen.add(k)
    const arms=nodes.get(k);if(!arms||arms.length<3||street?.covers(X,Z))continue
    const big=max(...arms.map(a=>a.w)),names=new Set(),salt=round(X)*31+round(Z)
    for(const a of arms){
