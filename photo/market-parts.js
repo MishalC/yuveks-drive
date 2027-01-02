@@ -24,7 +24,8 @@ const shadeOf=(hex,k)=>{const v=parseInt(hex.slice(1),16),f=c=>max(0,min(255,rou
 // Goods have faded, dusty colours. Only signs are bright.
 const DUSTY=['#a8383a','#c9a24a','#3d5f8c','#4f7a58','#b0724a','#96527a','#d9d3c4','#3a3b3e','#5a8a90','#8a7a6a','#c9b8a4','#6d5a78']
 // stock: the picture of shop goods the buildings already use. Its fronts are laid over each other here, on a dark ground.
-// Drawing it takes a while, mostly the lettering, so it is a list of small jobs: what needs no stock is done in idle moments in the garage.
+// Drawing it takes about a second, mostly the lettering, so it is a list of small jobs. What needs no stock is done in idle moments in the
+// garage, and the rest only once buildings of Pettah are near, so a start in another area does not wait for it.
 function makeSheet(){
  const jobs=[],late=[];let src=null
  const c=document.createElement('canvas');c.width=WIDE;c.height=TALL;const g=c.getContext('2d');let seed=90210;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[floor(rnd()*a.length)],R=(a,b)=>a+rnd()*(b-a)
@@ -76,14 +77,21 @@ function makeSheet(){
  for(let n=0;n<3;n++)at(PIC.poster(n),(w,h)=>{const k=LOUD[(n*3+2)%9],k2=LOUD[(n*5+4)%9];rect(k,0,0,w,h);g.fillStyle=k2;g.beginPath();g.ellipse(w*.5,h*.9,w*.7,h*.5,-.3,0,7);g.fill();for(let i=0;i<9;i++)thing(R(40,w-40),R(h*.5,h*.9),R(18,46));g.fillStyle='#ffffff';g.textAlign='center';g.font='900 64px Arial';g.fillText(['BIG SALE','NEW','OFFER'][n],w/2,86,w-30);g.font='bold 36px LocalSI, LocalTA, Arial';g.fillText(['අඩු මිලට','අලුත්','விசேட விலை'][n],w/2,140,w-30);worn(w,h)})
  // Fruit in rows on sloping trays, each kind beside the next.
  for(let n=0;n<3;n++)at(PIC.fruit(n),(w,h)=>{rect('#2a1810',0,0,w,h);const kinds=[['#b3161e','#e07a14','#7a1220','#e8b020'],['#d8641a','#8fa832','#b81e28','#e6c43a'],['#5a9a2a','#d8d0a0','#a01a3a','#e08a1a']][n];for(let y=h+4;y>-8;y-=13)for(let x=-6+(y%2)*6;x<w+8;x+=13){const k=kinds[min(3,floor((x+R(-5,5))/w*4+.001+(y<h*.5?.25:0))%4)]||kinds[0];g.fillStyle=shadeOf(k,R(.8,1.08));g.beginPath();g.arc(x,y,7.4,0,7);g.fill();g.fillStyle='#ffffff38';g.beginPath();g.arc(x-2,y-3,2.4,0,7);g.fill();g.fillStyle='#00000030';g.beginPath();g.arc(x+1,y+4,5,0,7);g.fill()}})
- const run=(list,more)=>{while(list.length&&more())list.shift()()}
- return {work:more=>{run(jobs,more);return !jobs.length},done:stock=>{src=stock?.width?stock:null;run(jobs,()=>true);run(late,()=>true);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=6;return t}}
+ const run=(list,more)=>{while(list.length){list.shift()();if(!more())break}return !list.length}
+ return {canvas:c,early:more=>run(jobs,more),all(more,stock){if(!run(jobs,more))return false;src=stock?.width?stock:null;return run(late,more)}}
 }
-let sheet=null
-export const drawSheet=stock=>{const t=(sheet||makeSheet()).done(stock);sheet=null;return t}
+let sheet=null,resting=false
+export const picture=new T.Texture();picture.colorSpace=T.SRGBColorSpace;picture.anisotropy=6 // empty until the sheet is drawn
+export const ready=()=>picture.version>0,rest=on=>{resting=on}
+// Draws on for as long as more() allows, at least one job. True once the picture is there.
+export function draw(more,stock){
+ if(ready())return true
+ sheet||=makeSheet();if(!sheet.all(more,stock))return false
+ picture.image=sheet.canvas;picture.needsUpdate=true;sheet=null;return true
+}
 export function warm(){
- const idle=window.requestIdleCallback?f=>requestIdleCallback(f):f=>setTimeout(()=>f({timeRemaining:()=>6}),40),go=d=>{if(sheet&&!sheet.work(()=>d.timeRemaining()>2))idle(go)}
- setTimeout(()=>Promise.allSettled([document.fonts.load('27px LocalSI','ක'),document.fonts.load('27px LocalTA','க')]).then(()=>{sheet=makeSheet();idle(go)}),900)
+ const idle=window.requestIdleCallback?f=>requestIdleCallback(f):f=>setTimeout(()=>f({timeRemaining:()=>6}),40),go=d=>{if(ready()||!sheet)return;if(resting)return void setTimeout(()=>idle(go),300);if(d.timeRemaining()<3||!sheet.early(()=>d.timeRemaining()>3))idle(go)}
+ setTimeout(()=>Promise.allSettled([document.fonts.load('27px LocalSI','ක'),document.fonts.load('27px LocalTA','க')]).then(()=>{if(ready())return;sheet||=makeSheet();idle(go)}),900)
 }
 
 // ---- The surface. Colours are packed as square roots, and dirt gathers near the ground.
