@@ -3,7 +3,7 @@
 // same on every visit. Walls and roofs of a cell are one mesh. Parts that stand proud of a wall come from one shared set of boxes
 // around the car. Work is spread over frames: build() only notes the outlines, update() does a slice of it each frame.
 import * as T from 'three'
-import {createFacades,dice} from './facade.js'
+import {createFacades,dice,STOCK} from './facade.js'
 import {hex,list,PAINT,WALL,GROUND,SKIN,MARK,BOX,bytes,near5,plane,crate,panel,wallFace,written,full,clear,cut,only} from './pen.js'
 import {createLandmarks,taken} from './landmarks.js'
 import {createFences} from './fences.js'
@@ -61,17 +61,22 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  // Parks: those of the streamed cells, and the large ones kept in the map of all Colombo.
  const ground=(id,P)=>{if(P.length<3||parks.has(id))return;let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of P){x0=min(x0,x);x1=max(x1,x);z0=min(z0,z);z1=max(z1,z)}if((x1-x0)*(z1-z0)>900)parks.set(id,{P,x0,x1,z0,z1})}
  ;(surf.map?.areas||[]).forEach(([k,v],n)=>{if(k!=='g')return;let x=0,z=0;const P=[];for(let i=0;i<v.length;i+=2)P.push([(x+=v[i])/2,(z+=v[i+1])/2]);ground('large'+n,P)})
- function inPark(x,z,far){
-  for(const g of parks.values()){if(x<g.x0-far||x>g.x1+far||z<g.z0-far||z>g.z1+far)continue;if(inside(g.P,x,z))return true
+ function inPark(x,z,far,some){
+  for(const g of some||parks.values()){if(x<g.x0-far||x>g.x1+far||z<g.z0-far||z>g.z1+far)continue;if(inside(g.P,x,z))return true
    if(far>1)for(let i=0,j=g.P.length-1;i<g.P.length;j=i++){const a=g.P[j],b=g.P[i],u=b[0]-a[0],v=b[1]-a[1],t=max(0,min(1,((x-a[0])*u+(z-a[1])*v)/(u*u+v*v||1)));if(hypot(x-a[0]-u*t,z-a[1]-v*t)<far)return true}}
   return false
  }
- // How many mapped buildings stand within r metres. A shopping street has them packed close.
- function crowd(x,z,r,me){let n=0;const seen_=new Set();for(let i=floor((x-r)/16);i<=floor((x+r)/16);i++)for(let j=floor((z-r)/16);j<=floor((z+r)/16);j++){const l=buckets.get(key(i,j));if(l)for(const h of l)if(h!==me&&!seen_.has(h)&&hypot(h.x-x,h.z-z)-h.r<r){seen_.add(h);n++}}return n}
+ // How many mapped buildings stand within r metres. A shopping street has them packed close. Only the building's own map cell is
+ // counted, scaled up at its edges, so the answer never depends on which cells happen to be loaded.
+ function crowd(h,r){
+  const c=h.cell,wide=min(h.x+r,c.X+160)-max(h.x-r,c.X),deep=min(h.z+r,c.Z+160)-max(h.z-r,c.Z);if(wide<r*.7||deep<r*.7)return 0
+  let n=0;for(const o of c.list)if(o!==h&&!o.q.stall&&abs(o.x-h.x)<r+o.r&&abs(o.z-h.z)<r+o.r&&hypot(o.x-h.x,o.z-h.z)-o.r<r)n++
+  return n*4*r*r/(wide*deep)
+ }
  // Shops need a through road, neighbours, and no park or big public building beside them.
  function trades(h,Z,road){
   if(Z==='pettah')return true;if(road<6||inPark(h.x,h.z,Z==='garden'?70:38))return false
-  const n=crowd(h.x,h.z,42,h);return n>=(Z==='garden'?15:Z==='suburb'?road>=9?4:7:road>=9?6:10)
+  const n=crowd(h,42);return n>=(Z==='garden'?15:Z==='suburb'?road>=9?4:7:road>=9?6:10)
  }
 
  // ---- Kind, height and colours
@@ -92,7 +97,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    const score=f.gap-(f.road>=9?6:0)-min(L,8)*.2+(f.hidden?8:0);if(f.road&&score<best){best=score;h.front=f}
    h.faces.push(f)
   })
-  h.trade=false;if(q.stall&&(Z==='garden'||Z==='fort'||inPark(h.x,h.z,45)||crowd(h.x,h.z,30,h)<5))return false // a roadside shop joins a row of real buildings, and never stands alone
+  h.trade=false;if(q.stall&&(Z==='garden'||Z==='fort'||inPark(h.x,h.z,45)||crowd(h,30)<5))return false // a roadside shop joins a row of real buildings, and never stands alone
   if(h.faces.length<3||q.stall&&h.faces.some(f=>[0,.5,1].some(k=>[-.3,1].some(o=>occupied(f.A[0]+f.ux*f.L*k+f.nx*o,f.A[1]+f.uz*f.L*k+f.nz*o,h)))))return false
   // Long and short side of the outline, along its longest wall.
   const l=h.faces.reduce((a,b)=>b.L>a.L?b:a);let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const [x,z] of P){const a=x*l.ux+z*l.uz,b=x*l.nx+z*l.nz;a0=min(a0,a);a1=max(a1,a);b0=min(b0,b);b1=max(b1,b)}
@@ -258,7 +263,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const m=verge(f.R.w)-.25,out=p=>{const g=f.gap*.5,k=near(p[0]+f.nx*g,p[1]+f.nz*g);return max(0,min(10,(k.R?k.best+g:f.gap)-m))},a=out(f.A),b=out(f.B);if(a+b<.5)return
   paved(h,[f.A[0]+f.nx*a,f.A[1]+f.nz*a],[f.B[0]+f.nx*b,f.B[1]+f.nz*b],f.B,f.A,X,Z)
  }
- const fences=createFences({near,occupied,street,verge,inPark,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
+ const fences=createFences({near,occupied,street,verge,inPark,parks,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
   const v=draw(h,31),w=draw(h,32),base=kind===2?'white':choose({cream:28,white:24,yellow:9,green:9,brick:9,grey:7,peach:6,bare:8},v);return {tint:kind===2?one(list('b9b5a8 aba799 c2beb2'),w):kind===3?one(PAINT.tin,w):draw(h,33)<.3&&!h.side?h.tint:one(TONE[base],w),cope:one(TONE[base==='bare'||draw(h,34)<.4?'bare':one(MATE[base]||['white'],w)],v)}}}})
 
  // ---- Parts that stand proud of the walls. Written once per building when the car first comes near it.
@@ -281,7 +286,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
      const k=max(1,floor(f.L/4.6+.5)),w=f.L/k;far(BOX.plaster,0,160,one(TONE.bare,rnd()),mid,G-.02,0,f.L+.04,.14,1.1)
      const tin=list('8f9899 7c807f 6a5a4c 5f7d6e 4d6c8c 84503f'),canvas=list('8f2b26 24594a 27486f a07a2f 2f5f7c 94492a 6b6f72 b9b3a2')
      for(let i=0;i<k;i++){
-      const c=(i+.5)*w,r=dice(i,0,f.seed),state=(r>>>8&255)/255,tile=r&255,v=rnd()
+      const c=(i+.5)*w,r=dice(i,0,f.seed),tile=r&255,sells=+STOCK[tile%48],state=sells===4?0:sells===5?min(.5,(r>>>8&255)/255):(r>>>8&255)/255,v=rnd()
       // Boards: one under the slab, and often a second on top of it for the business upstairs. They are never all one size.
       far(BOX.sign,tile%48,160,0,c,2.93,0,w-.1-rnd()*.25,G-3.06,.1+rnd()*.2);if(v>.5&&!h.big){const tall=.7+rnd()*.8,W=w*(.55+rnd()*.42);far(BOX.sign,(tile+7+floor(rnd()*30))%48,160,0,c+(w-W)*(rnd()-.5)*.9,G+.12+rnd()*.12,.06+rnd()*.3,W,min(tall,h.floors>1?1.5:.9),.1)}
       close(BOX.plaster,0,70,trim,i*w+.1,0,0,.2,2.9,.1);if(i===k-1)close(BOX.plaster,0,70,trim,f.L-.1,0,0,.2,2.9,.1)
@@ -369,14 +374,15 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    finish(job);job.done=true;stats.cells++;job=null;if(performance.now()>until)return
   }
  }
+ stats.walls=fences.claims
  return {
   stats,
   build(cell){
    const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],done:false,rim:false,added:false}
    for(const q of cell.items)if(q.k==='g')ground(q.id,q.p)
-   for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)&&!taken.has(q.id)){const h=note(q);if(h){c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
+   for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)&&!taken.has(q.id)){const h=note(q);if(h){h.cell=c;c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
    // Roadside shops are not put in the buckets, so real buildings take no notice of them.
-   for(const q of cell.stalls||[]){const h=note(q);if(h)c.list.push(h)}cell.stalls=null
+   for(const q of cell.stalls||[]){const h=note(q);if(h){h.cell=c;c.list.push(h)}}cell.stalls=null
    homes.set(c.key,c);queue.push(c);seen++;return true
   },
   // A small roadside shop, where main.js used to set a plain box. Left out where a mapped building already stands.
