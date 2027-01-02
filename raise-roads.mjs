@@ -127,19 +127,20 @@ for(const n of N){n.h=n.base;n.floor=0;n.tied=false}fit.clear();for(const s of S
 // ---- Heights, one level after the other. A crossing lifts the upper road, and the lift runs down along every road that leads to it.
 // It has to be gone before it reaches a road that stays low: the one underneath, and a junction on the ground if that leaves a slope a car can climb.
 const blend=(a,b)=>{const k=min(.9,a,b);if(k<=0)return max(a,b);const q=max(k-abs(a-b),0)/k;return max(a,b)+q*q*k/4}
-const limit=t=>t.fast?[.035,.05,60]:[.053,.085,34],lows=new Map();for(const c of crossings)for(const n of [c.low.a,c.low.b])lows.set(n,c)
+const limit=t=>t.fast?[.035,.05,60]:[.053,.078,34],lows=new Map();for(const c of crossings)for(const n of [c.low.a,c.low.b])lows.set(n,c)
 const reach=new Map();for(const n of N)if(grounded(n)){let w=0;for(const a of n.arms)if(!plain(a))for(const o of n.arms)if(plain(o)){const t=other(a,n),u=other(o,n),f=((t.x-n.x)*(u.x-n.x)+(t.z-n.z)*(u.z-n.z))/(a.d*o.d);if(f>.7)w=max(w,min(60,(a.w+o.w)/2/max(.12,Math.sqrt(1-f*f))))}reach.set(n,w)}
 for(const q of humps){const g=min(.06,max(.045,q.H/max(8,q.room-8))),L=min(14,q.H/g);flow(q.tips.map(([,n])=>[n,0]),(n,d)=>{const h=ramp(q.H,g,L,d);if(h<=0)return false;n.h=max(n.h,h)},s=>!q.list.includes(s));for(const s of q.list)for(const n of [s.a,s.b])n.h=max(n.h,q.H)}
 function plan(c){
  const {top}=c,[g0,g1,L0]=limit(top),H=c.H=min(17,NEEDS(c)+max(0,high(c.low,c.lo))),S0=c.e+4,list=[],caps=[[],[]];let hit=[999,999]
  flow([[top.a,c.at,0],[top.b,top.d-c.at,1]],(n,d,k)=>{if(d>460)return false;list.push([n,d,k]);const l=lows.get(n);if(l&&l.top!==top&&n.h<H-2&&d>S0)hit[k]=min(hit[k],d-10);if(reach.has(n))caps[k].push(d-reach.get(n))})
- c.list=list;c.room=caps.map((ds,k)=>{const most=hit[k];ds=ds.filter(d=>d<most).sort((a,b)=>a-b);for(const d of ds){const D=d-S0;if(D>8&&H/(D*.8)<=g1)return D}return max(H/.1,most-S0)})
+ c.list=list;c.room=caps.map((ds,k)=>{const most=hit[k];ds=ds.filter(d=>d<most).sort((a,b)=>a-b);for(const d of ds){const D=d-S0;if(D>8&&H/(D*.86)<=g1)return D}return max(H/.085,most-S0)})
 }
 // No slope a car cannot climb, whatever the map says: the lower end comes up. Roads that stay low below another one are left alone as long as they can be.
-function ease(fast,road){const q=new Heap(),done=new Set();for(const n of N)if(n.h>.3)q.push([-n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n)||-h<n.h-1e-6)continue;done.add(n);for(const s of n.arms){const o=other(s,n),need=-h-s.d*(s.fast?fast:road);if(!done.has(o)&&need>o.h+.001){o.h=need;q.push([-need,o])}}}}
+// A road that meets one road level and passes below another close by may be steeper.
+function ease(fast,road){const sharp=new Set(ties.map(q=>q.o.id).filter(id=>crossings.some(c=>c.low.id===id)));const q=new Heap(),done=new Set();for(const n of N)if(n.h>.3)q.push([-n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n)||-h<n.h-1e-6)continue;done.add(n);for(const s of n.arms){const o=other(s,n),need=-h-s.d*(s.fast?fast:sharp.has(s.id)?road*1.3:road);if(!done.has(o)&&need>o.h+.001){o.h=need;q.push([-need,o])}}}}
 // A flyover does not sag between two crossings: a dip that never comes near the ground is filled up to the lower of its two sides.
 function fill(){const q=new Heap(),done=new Set(),open=n=>n.h>1.6&&!grounded(n)&&!lows.has(n)&&n.arms.length>1&&!n.arms.some(s=>s.fast);for(const n of N)if(n.h>1.6&&!open(n)||n.h<=1.6&&n.h>0)q.push([n.h,n]);while(q.size){const [h,n]=q.pop();if(done.has(n))continue;done.add(n);for(const s of n.arms){const o=other(s,n);if(done.has(o)||!open(o))continue;o.h=max(o.h,h);q.push([o.h,o])}}}
-const how=(H,D,[g0,g1,L0])=>{let L=min(L0,H/g0),g=g0;if(H/g+L>D){L=min(L,D*.25);g=H/max(1,D-L)}return [g,min(L,H/g)]}
+const how=(H,D,[g0,g1,L0])=>{let L=min(L0,H/g0),g=g0;if(H/g+L>D){L=min(L,D*.15);g=H/max(1,D-L)}return [g,min(L,H/g)]}
 for(let pass=0;pass<4;pass++){for(const r of [...new Set(crossings.map(c=>c.rank))].sort((a,b)=>a-b)){
  const now=crossings.filter(c=>c.rank===r&&(!pass||gap(c)<NEEDS(c)-.03));now.forEach(plan)
  // Both halves of a divided road climb alike.
@@ -147,10 +148,10 @@ for(let pass=0;pass<4;pass++){for(const r of [...new Set(crossings.map(c=>c.rank
   if(abs(a.top.ux*(b.top.a.z-a.top.a.z)-a.top.uz*(b.top.a.x-a.top.a.x))<26)for(const i of [0,1])a.room[i]=b.room[i^k]=min(a.room[i],b.room[i^k])}
  const lift=new Map();for(const c of now){const w=c.room.map(D=>how(c.H,D,limit(c.top)));for(const [n,d,k] of c.list){const h=ramp(c.H,...w[k],d-c.e-4);if(h<=0)continue;lift.set(n,max(lift.get(n)||0,h));if(d<=c.e+PIECE+2)n.floor=max(n.floor,min(c.H,h))}}
  for(const [n,h] of lift)n.h=blend(n.h,h)
-}fill();ease(.05,.095)}
+}fill();ease(.05,.075)}
 
 // ---- Smoothing. Kinks are worn down, overlapping roads on one level are drawn together, and what a crossing needs is kept.
-level_();ease(.05,.095)
+level_();ease(.05,.075)
 const held=n=>n.h<.02&&reach.has(n),up=N.filter(n=>n.h>.02||n.arms.some(s=>s.fast)&&!held(n)),crossed=new Set();for(const c of crossings)for(const o of [c.top,c.low])crossed.add(o)
 const pairs=[],split=(s,o)=>crossings.some(c=>c.top===s&&c.low===o||c.top===o&&c.low===s)
 const clash=new Map();for(const c of crossings){const k=c.top.id+'/'+c.low.id;clash.has(k)?clash.get(k).push(c):clash.set(k,[c])}
@@ -163,9 +164,9 @@ for(let k=0;k<160;k++){
  for(const n of up){if(n.arms.length<2)continue;let a=0,w=0;for(const s of n.arms){const o=other(s,n);a+=(o.h-o.was)/s.d;w+=1/s.d}n.next=a/w}
  for(const n of up)if(n.next!==undefined){n.h=max(n.floor,0,n.h+(n.next-(n.h-n.was))*.4);n.next=undefined}
 }
-ease(.055,.1)
-for(let k=0;k<6;k++){for(const c of crossings){const g=NEEDS(c)-gap(c);if(g>.01)for(const n of [c.top.a,c.top.b])n.h+=g+.02}level_();ease(.055,.1)}
-for(let k=0;k<12&&level_();k++)ease(.055,.1)
+ease(.055,.078)
+for(let k=0;k<6;k++){for(const c of crossings){const g=NEEDS(c)-gap(c);if(g>.01)for(const n of [c.top.a,c.top.b])n.h+=g+.02}level_();ease(.055,.078)}
+for(let k=0;k<12&&level_();k++)ease(.055,.078)
 for(const n of N)if(n.h<.02)n.h=0
 
 // ---- Widths. The map makes every main road 12 m wide. Where a flyover and the road beside it would run into each other, both get the width of their lanes.
@@ -184,7 +185,8 @@ function open(){let more=0;const seen=new Map()
   for(let i=0,k=ceil(t.d/2);i<=k;i++){const e=t.d*i/k,h=high(t,e);let run_=0,best=0,go=0,way=0;const hits=new Map()
    for(let c=-t.w/2+.25;c<t.w/2;c+=.5){const x=t.a.x+t.ux*e+t.uz*c,z=t.a.z+t.uz*e-t.ux*c;let hit=0;for(const o of list){const f=min(o.d,max(0,(x-o.a.x)*o.ux+(z-o.a.z)*o.uz)),e=hypot(x-o.a.x-o.ux*f,z-o.a.z-o.uz*f)-o.w/2;if(e>.95)continue;const dh=high(o,f)-h;if(dh>.38&&dh<CLEAR+DECK-.35){hit=max(hit,e<.4?2:1);if(!hits.has(o)||abs(c)<hits.get(o)[0])hits.set(o,[abs(c),f,dh])}}
     if(hit>1)run_=0;else best=max(best,run_+=.5);if(abs(c)<t.w/2-.6){if(hit)go=0;else way=max(way,go+=.5)}}
-   if(best>=2.4&&way>=.5||!hits.size)continue
+   if(!hits.size)continue
+   if(best>=2.4&&way>=.5)continue
    const [o,[,f,dh]]=[...hits].sort((a,b)=>a[1][0]-b[1][0])[0],id=o.id+'/'+t.id+'/'+round(t.a.x/40)+'/'+round(t.a.z/40);if(seen.has(id))continue;seen.set(id,1)
    const c=crossings.find(c=>c.top===o&&c.low===t);if(c)continue
    if(dh>4.1&&o.fast&&t.fast)continue
