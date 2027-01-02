@@ -616,3 +616,8 @@ Real buildings missing from OpenStreetMap: docs/map/more*.dat and more.json
 Google Open Buildings v3, Google Research. Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 https://sites.research.google/gr/open-buildings/
 File 3af_buildings.csv.gz (987 MB), filtered by more-buildings.mjs: outlines near a road that touch nothing in the map, rounded to half a metre.
+
+Building heights (map/tall0.dat, map/tall.json)
+Google Open Buildings 2.5D Temporal, 2023, Google Research. Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Source: https://sites.research.google/gr/open-buildings/temporal/
+Changed: one height per building, taken from the height layer inside its outline, rounded to half a metre.

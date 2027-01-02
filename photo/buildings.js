@@ -103,9 +103,9 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   // Long and short side of the outline, along its longest wall.
   const l=h.faces.reduce((a,b)=>b.L>a.L?b:a);let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const [x,z] of P){const a=x*l.ux+z*l.uz,b=x*l.nx+z*l.nz;a0=min(a0,a);a1=max(a1,a);b0=min(b0,b);b1=max(b1,b)}
   h.long=max(a1-a0,b1-b0);h.short=min(a1-a0,b1-b0);h.fill=size/(h.long*h.short);h.size=size
-  h.front??=l;const road=h.front.road,gap=h.front.gap,main=road>=9&&gap<11,mapped=parseInt(q.n)||0,slab=h.long/h.short
+  h.front??=l;const road=h.front.road,gap=h.front.gap,main=road>=9&&gap<11,measured=(q.tall||0)/2,mapped=parseInt(q.n)||(measured>19?round((measured-1.5)/3.3):0),slab=h.long/h.short
   let kind
-  if(mapped>=6||size>520&&!mapped&&(Z==='fort'||Z==='coast')&&rnd()<.42)kind=rnd()<(Z==='coast'?.3:.7)?'office':'flats'
+  if(mapped>=6||size>520&&!mapped&&!measured&&(Z==='fort'||Z==='coast')&&rnd()<.42)kind=rnd()<(Z==='coast'?.3:.7)?'office':'flats'
   else if(size>700)kind=Z==='fort'?odds('office',.5,'colonial',.5):Z==='pettah'?odds('shop',.5,'shed',.3,'office',.2):slab>2.1?odds('public',.7,'shed',.3):main?odds('office',.45,'shop',.35,'shed',.2):odds('public',.4,'shed',.35,'flats',.25)
   else if(Z==='pettah')kind=size<30?'hut':odds('shop',.86,'colonial',.08,'office',.06)
   else if(Z==='fort')kind=odds('colonial',.5,'office',.3,'shop',.2)
@@ -120,7 +120,11 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   h.kind=kind
   const tall={shop:()=>Z==='pettah'?h.short<3.4?1:odds(2,.16,3,.42,4,.3,5,.12):main?odds(1,.16,2,.42,3,.28,4,.1,5,.04):odds(1,.5,2,.42,3,.08),house:()=>size<62?odds(1,.85,2,.15):Z==='suburb'?odds(1,.56,2,.42,3,.02):odds(1,.3,2,.58,3,.12),hut:()=>1,
    flats:()=>size>420?odds(5,.3,6,.2,8,.25,11,.15,14,.1):odds(3,.35,4,.4,5,.2,6,.05),office:()=>size>600&&(Z==='fort'||Z==='coast')?odds(7,.3,10,.3,14,.25,19,.15):odds(3,.3,4,.35,5,.2,7,.15),colonial:()=>odds(2,.45,3,.4,4,.15),public:()=>odds(1,.2,2,.42,3,.28,4,.1),shed:()=>1}
-  h.floors=min(46,mapped||tall[kind]());if(mapped>4&&(kind==='house'||kind==='hut'||kind==='shed'))h.kind='flats'
+  // A floor count on the map wins, then the measured height, then a likely one for its kind. Ground floor and floor heights match style().
+  // Low buildings measure flatter than they are: mapped ones with 1, 2, 3 and 4 floors measure 5, 6, 7.5 and 11 m, so those have fixed limits.
+  const [G,F]={shop:[4.3,3.05],house:[3.3,2.95],hut:[3.2,2.7],flats:[4.1,3.05],office:[5.3,3.5],colonial:[5.4,4.1],public:[3.8,3.3]}[kind]||[6,3.3],counted=kind==='shed'?measured<13?1:round(measured/3.3):measured<13.5?measured<5.5?1:measured<6.8?2:measured<9?3:4:round((measured-G)/F)+1
+  h.floors=min(46,mapped||(measured?counted:tall[kind]()));if(h.floors>4&&(kind==='house'||kind==='hut'||kind==='shed'))h.kind='flats';else if(kind==='hut'&&h.floors>1)h.kind=h.trade?'shop':'house'
+  h.measured=measured
   style(h);return true
  }
  const imul=id=>Math.imul(id|0,2654435761)>>>0
@@ -142,7 +146,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
    const glass=rnd()<(floors>6?.62:.34);tint=pick(glass?PAINT.glass:PAINT.pale);upper=glass?WALL.curtain:odds(WALL.strip,.62,WALL.window,.38);ground=main&&rnd()<.4?GROUND.shops:GROUND.lobby;G=4.2;F=3.5;bay=glass?4.4:3.4;a=glass?1:upper===WALL.strip?bay/2-.02:1.2;d=glass?.75:.95;D=glass?3.3:2.55;deep=.22;h.age=floor(h.age*.5);h.cool=glass?0:.12;h.parapet=1.1;marks=(glass?2:h.frame)|(upper===WALL.window?MARK.ledge:0)
   }else if(kind==='colonial'){tint=pick(rnd()<.24?PAINT.brick:PAINT.stone);h.trim=hex('#ece5d4');upper=odds(WALL.arch,.55,WALL.window,.45);marks=(rnd()<.6?1:0)|MARK.surround;ground=main&&rnd()<.6?GROUND.arcade:GROUND.same;G=4.4;F=4.1;bay=3.3;a=.62;d=.85;D=upper===WALL.arch?2.5:3;deep=.32;cols=2;h.parapet=1;if(rnd()<.35)roof='clay';h.cool=.06}
   else if(kind==='public'){tint=pick(PAINT.pale);upper=odds(WALL.corridor,.68,WALL.window,.32);ground=GROUND.same;G=F=3.3;bay=3.3;a=upper===WALL.corridor?bay/2-.16:.95;d=.95;D=upper===WALL.corridor?2.85:2.3;deep=upper===WALL.corridor?2:.2;roof=odds('fibre',.45,'clay',.3,'tin',.25);h.cool=.06;h.trim=pick(PAINT.trim)}
-  else if(kind==='shed'){tint=pick(rnd()<.5?PAINT.pale:PAINT.bare);G=F=h.short>16?6:4.6;ground=GROUND.shutters;upper=WALL.none;roof=odds('tin',.7,'fibre',.3);h.cool=0}
+  else if(kind==='shed'){tint=pick(rnd()<.5?PAINT.pale:PAINT.bare);G=F=h.measured>4&&h.measured<13?h.measured:h.short>16?6:4.6;ground=GROUND.shutters;upper=WALL.none;roof=odds('tin',.7,'fibre',.3);h.cool=0}
   // Paint. Chosen from the building's own number, so a change here never moves a wall or a window.
   const coat=draw(h,11),glassy=upper===WALL.curtain,big=(kind==='shop'||kind==='office'&&!glassy)&&main&&h.size>150&&floors>1&&floors<6&&draw(h,12)<(h.size>330?.6:.34);let plan=0
   if(kind!=='colonial'&&kind!=='shed'&&!glassy){

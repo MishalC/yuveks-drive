@@ -3,7 +3,7 @@ import QuickLRU from 'quick-lru'
 import PQueue from 'p-queue'
 import {gunzipSync,strFromU8} from 'fflate'
 const tiles=new QuickLRU({maxSize:6}),queue=new PQueue({concurrency:2}),busy=new Map()
-let atlas,more,bytes=0,downloads=0
+let atlas,more,tall,bytes=0,downloads=0
 const ranges=fetch('map/ranges.json').then(r=>r.json())
 const bundles=new QuickLRU({maxSize:6})
 async function readSection([n,start,length],name){
@@ -20,7 +20,7 @@ function tile(k){
  if(tiles.has(k))return tiles.get(k)
  if(!busy.has(k))busy.set(k,queue.add(async()=>{
   // Real buildings missing from the map come from their own files. Without them the street still works.
-  let extra=(await more)?.[k],[data,add]=await Promise.all([ranges.then(r=>readSection(r[k],'area')),extra&&readSection(extra,'more').catch(()=>null)])
+  let extra=(await more)?.[k],high=(await tall)?.[k],[data,add,half]=await Promise.all([ranges.then(r=>readSection(r[k],'area')),extra&&readSection(extra,'more').catch(()=>null),high&&readSection(high,'tall').then(gunzipSync).catch(()=>null)]),nth=0
   let parse=d=>JSON.parse(strFromU8(gunzipSync(d))),rows=parse(data),tree=new RBush(),items=[]
   if(add)rows=rows.concat(parse(add))
   for(let [id,k,p,n='',type,one] of rows){
@@ -32,7 +32,7 @@ function tile(k){
     }
    }else{
     let [minX,minY]=p[0]
-    items.push({minX,minY,id,t:{id,k,p,n}})
+    items.push({minX,minY,id,t:{id,k,p,n,tall:k=='b'&&half?half[nth++]:0}}) // tall: measured height in half metres, 0 where unknown
    }
   }
   for(let it of items){it.maxX=it.minX;it.maxY=it.minY}
@@ -42,7 +42,7 @@ function tile(k){
 }
 self.onmessage=async({data:{cx,cz,keep,keys,full}})=>{
  try{
- if(keys){atlas=new Set(keys);more=full?fetch('map/more.json').then(r=>r.json()).catch(()=>null):null}
+ if(keys){atlas=new Set(keys);more=full?fetch('map/more.json').then(r=>r.json()).catch(()=>null):null;tall=full?fetch('map/tall.json').then(r=>r.json()).catch(()=>null):null}
  let req=[]
  for(let i=Math.floor((cx-2)*.16);i<=Math.floor((cx+3)*.16);i++)for(let j=Math.floor((cz-2)*.16);j<=Math.floor((cz+3)*.16);j++){let key=i+'_'+j;if(atlas.has(key))req.push(tile(key))}
  let trees=await Promise.all(req),cells=[]
