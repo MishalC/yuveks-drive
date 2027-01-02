@@ -66,6 +66,8 @@ let motor=powertrain(),suspension=rideState(),rig=cameraRig(suspension,view,sel)
 // The player's camera turn. camYaw is where the camera really faces, arm.room is how near a building has pushed it.
 const orbit=createOrbit();let camYaw=0,arm={room:20,hold:0},lookedAt=0,shadowYaw=0
 let oldX,oldZ,oldYaw,oldFollow,started=false,tick=0
+// How rough the ground is under the wheels, for the controller: 1 off the edge, a little on narrow broken lanes, 0 on a good road.
+let bumps=0;const wheels=[.95,.75,.3,.65][sel]
 const simulation=fixedClock(step)
 function sync(){
  if(!started||paused||document.hidden)return 0
@@ -938,13 +940,13 @@ function lite(){
  let height=H*(view?.225:.32),w=height*rear.naturalWidth/rear.naturalHeight;c.save();c.translate(W/2,H*.87);c.rotate(-suspension.bank);c.fillStyle='#10102195';c.beginPath();c.ellipse(0,-height*.028,w*.61,height*.086,0,0,7);c.fill();c.drawImage(rear,-w/2,-height,w,height);c.restore()}
 
  let touch=matchMedia('(pointer:coarse),(max-width:900px)').matches
- let rad=touch?67:86,Y=H-rad-(touch?125:34),R=W-30-rad
+ let rad=touch?H<500?50:67:86,Y=H-rad-(touch?125:34),R=W-30-rad
  const [mx,my,mw,mh]=miniBox(W,H)
  function arc(x,r,start=0,end=PI*2){c.beginPath();c.arc(x,Y,r,start,end)}
  c.save();c.beginPath();c.roundRect(mx,my,mw,mh,16);c.clip();c.drawImage(radar,mx,my,mw,mh)
  c.strokeStyle='#fff';c.lineWidth=6;c.stroke()
  c.restore()
- if(touch){if(W<=600&&H>W){R=W-rad-20;Y=rad+86}else{R=W/2;Y=H<500?rad+10:H-rad-14}} // the pedals have the bottom right
+ if(touch){if(W<=600&&H>W){R=W-rad-20;Y=rad+86}else if(H<500){R=W-rad-34;Y=rad+78}else{R=W/2;Y=H-rad-14}} // the pedals have the bottom right
  c.save();arc(R,rad);c.fillStyle='#0d1c2dee';c.fill()
  c.strokeStyle='#596573';c.lineWidth=7;c.lineCap='round';arc(R,rad-10,PI*.75,PI*2.25);c.stroke()
  c.strokeStyle='#ffd047';arc(R,rad-10,PI*.75,PI*(.75+1.5*abs(v)/top+.002));c.stroke()
@@ -1037,7 +1039,7 @@ function step(dt){
  let input=drive(motor,dt,v,turn,f,b,steer||touch.steer||pad.steer,hand,top,accel,steering,sel)
  v=input.v;turn=input.turn;yaw+=input.rate*dt
  let X=x-sin(yaw-motor.slip)*v*dt,Z=z-cos(yaw-motor.slip)*v*dt
- let edge=near(X,Z)
+ let edge=near(X,Z);bumps=edge.R?max(clamp((edge.best+wheels)/.6,0,1),edge.R.w<5.6?.35:0):0
  if(!edge.R||edge.best>4){pad.hit(v);v*=-.28;yaw+=Math.sign(turn||1)*dt*.9}
  else if(edge.best>.52){
  let dx=X-edge.X,dz=Z-edge.Z,f=(edge.best-.49)/hypot(dx,dz)
@@ -1079,7 +1081,7 @@ function loop(now){
  const blend=sync();pad.read();if(paused)return
  if(now>last)samples[sampleCount++%samples.length]=now-last
  last=now;clockSea.value=time
- pad.feedback(now,abs(v)/top,motor.delay>0,abs(motor.slip)>.09)
+ pad.feedback(now,abs(v)/top,motor.delay>0,abs(motor.slip)>.09,{v,ground:bumps})
  if(abs(v)>1&&!$('#hint').style.opacity)$('#hint').style.opacity=0
  const rx=oldX+(x-oldX)*blend,rz=oldZ+(z-oldZ)*blend,heading=oldFollow+(follow-oldFollow)*blend
  player.position.set(rx,.014,rz);player.rotation.y=oldYaw+(yaw-oldYaw)*blend
