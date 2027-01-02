@@ -33,7 +33,7 @@ function zone(x,z,shore){
 export function createBuildings({s,cam,surf,street,near,shore}){
  const {wall,hush,fit,shade,uniforms}=createFacades(surf)
  createLandmarks({s},wall,hush)
- const homes=new Map(),buckets=new Map(),parks=new Map(),queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
+ const homes=new Map(),buckets=new Map(),large=[],queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
  let seed=1,settled=false,seen=0
  const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[floor(rnd()*a.length)],odds=(...w)=>{let r=rnd();for(let i=0;i<w.length;i+=2){if(r<w[i+1])return w[i];r-=w[i+1]}return w.at(-2)}
 
@@ -58,11 +58,11 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  const each=(h,f)=>{for(let i=floor(h.x0/16);i<=floor(h.x1/16);i++)for(let j=floor(h.z0/16);j<=floor(h.z1/16);j++)f(key(i,j))}
 
  // ---- Where shops stand
- // Parks: those of the streamed cells, and the large ones kept in the map of all Colombo.
- const ground=(id,P)=>{if(P.length<3||parks.has(id))return;let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of P){x0=min(x0,x);x1=max(x1,x);z0=min(z0,z);z1=max(z1,z)}if((x1-x0)*(z1-z0)>900)parks.set(id,{P,x0,x1,z0,z1})}
- ;(surf.map?.areas||[]).forEach(([k,v],n)=>{if(k!=='g')return;let x=0,z=0;const P=[];for(let i=0;i<v.length;i+=2)P.push([(x+=v[i])/2,(z+=v[i+1])/2]);ground('large'+n,P)})
- function inPark(x,z,far,some){
-  for(const g of some||parks.values()){if(x<g.x0-far||x>g.x1+far||z<g.z0-far||z>g.z1+far)continue;if(inside(g.P,x,z))return true
+ // Parks: the small ones in the building's own map cell, and the large ones kept in the map of all Colombo.
+ const ground=(into,P)=>{if(P.length<3)return;let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of P){x0=min(x0,x);x1=max(x1,x);z0=min(z0,z);z1=max(z1,z)}if((x1-x0)*(z1-z0)>900)into.push({P,x0,x1,z0,z1})}
+ ;(surf.map?.areas||[]).forEach(([k,v])=>{if(k!=='g')return;let x=0,z=0;const P=[];for(let i=0;i<v.length;i+=2)P.push([(x+=v[i])/2,(z+=v[i+1])/2]);ground(large,P)})
+ function inPark(x,z,far,lists){
+  for(const list of lists)for(const g of list){if(x<g.x0-far||x>g.x1+far||z<g.z0-far||z>g.z1+far)continue;if(inside(g.P,x,z))return true
    if(far>1)for(let i=0,j=g.P.length-1;i<g.P.length;j=i++){const a=g.P[j],b=g.P[i],u=b[0]-a[0],v=b[1]-a[1],t=max(0,min(1,((x-a[0])*u+(z-a[1])*v)/(u*u+v*v||1)));if(hypot(x-a[0]-u*t,z-a[1]-v*t)<far)return true}}
   return false
  }
@@ -75,7 +75,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  }
  // Shops need a through road, neighbours, and no park or big public building beside them.
  function trades(h,Z,road){
-  if(Z==='pettah')return true;if(road<6||inPark(h.x,h.z,Z==='garden'?70:38))return false
+  if(Z==='pettah')return true;if(road<6||inPark(h.x,h.z,Z==='garden'?70:38,[h.cell.parks,large]))return false
   const n=crowd(h,42);return n>=(Z==='garden'?15:Z==='suburb'?road>=9?4:7:road>=9?6:10)
  }
 
@@ -97,7 +97,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    const score=f.gap-(f.road>=9?6:0)-min(L,8)*.2+(f.hidden?8:0);if(f.road&&score<best){best=score;h.front=f}
    h.faces.push(f)
   })
-  h.trade=false;if(q.stall&&(Z==='garden'||Z==='fort'||inPark(h.x,h.z,45)||crowd(h,30)<5))return false // a roadside shop joins a row of real buildings, and never stands alone
+  h.trade=false;if(q.stall&&(Z==='garden'||Z==='fort'||inPark(h.x,h.z,45,[h.cell.parks,large])||crowd(h,30)<5))return false // a roadside shop joins a row of real buildings, and never stands alone
   if(h.faces.length<3||q.stall&&h.faces.some(f=>[0,.5,1].some(k=>[-.3,1].some(o=>occupied(f.A[0]+f.ux*f.L*k+f.nx*o,f.A[1]+f.uz*f.L*k+f.nz*o,h)))))return false
   // Long and short side of the outline, along its longest wall.
   const l=h.faces.reduce((a,b)=>b.L>a.L?b:a);let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const [x,z] of P){const a=x*l.ux+z*l.uz,b=x*l.nx+z*l.nz;a0=min(a0,a);a1=max(a1,a);b0=min(b0,b);b1=max(b1,b)}
@@ -263,7 +263,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const m=verge(f.R.w)-.25,out=p=>{const g=f.gap*.5,k=near(p[0]+f.nx*g,p[1]+f.nz*g);return max(0,min(10,(k.R?k.best+g:f.gap)-m))},a=out(f.A),b=out(f.B);if(a+b<.5)return
   paved(h,[f.A[0]+f.nx*a,f.A[1]+f.nz*a],[f.B[0]+f.nx*b,f.B[1]+f.nz*b],f.B,f.A,X,Z)
  }
- const fences=createFences({near,occupied,street,verge,inPark,parks,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
+ const fences=createFences({near,occupied,street,verge,inPark,large,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
   const v=draw(h,31),w=draw(h,32),base=kind===2?'white':choose({cream:28,white:24,yellow:9,green:9,brick:9,grey:7,peach:6,bare:8},v);return {tint:kind===2?one(list('b9b5a8 aba799 c2beb2'),w):kind===3?one(PAINT.tin,w):draw(h,33)<.3&&!h.side?h.tint:one(TONE[base],w),cope:one(TONE[base==='bare'||draw(h,34)<.4?'bare':one(MATE[base]||['white'],w)],v)}}}})
 
  // ---- Parts that stand proud of the walls. Written once per building when the car first comes near it.
@@ -378,8 +378,8 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  return {
   stats,
   build(cell){
-   const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],done:false,rim:false,added:false}
-   for(const q of cell.items)if(q.k==='g')ground(q.id,q.p)
+   const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],parks:[],done:false,rim:false,added:false}
+   for(const q of cell.items)if(q.k==='g')ground(c.parks,q.p)
    for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)&&!taken.has(q.id)){const h=note(q);if(h){h.cell=c;c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
    // Roadside shops are not put in the buckets, so real buildings take no notice of them.
    for(const q of cell.stalls||[]){const h=note(q);if(h){h.cell=c;c.list.push(h)}}cell.stalls=null

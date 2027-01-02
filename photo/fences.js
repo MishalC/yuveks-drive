@@ -9,18 +9,18 @@ const KINDS={
  grand:[STONE,46,PLASTER,30,BARS,24],leafy:[PLASTER,66,TWO,10,BARS,18,STONE,6],town:[PLASTER,44,TWO,16,BARS,22,BLOCK,10,SHEETS,8],
  yard:[SHEETS,46,BLOCK,28,PLASTER,20,BRICK,6],home:[PLASTER,50,TWO,13,BLOCK,15,BARS,10,SHEETS,6,BRICK,6]}
 
-export function createFences({near,occupied,street,verge,inPark,parks,paints,tools}){
+export function createFences({near,occupied,street,verge,inPark,large,paints,tools}){
  const claims=new Map(),key=(i,j)=>i*100003+j,{rnd,pick,odds}=tools
  // One run of wall along the road in front of one side of a building.
  function run(h,f,X,Z,cell,kind,look){
   const big=h.size>500,R=f.R,o=R.w/2+verge(R.w)+.1+(kind===STONE?.5:0),mx=(f.A[0]+f.B[0])/2,mz=(f.A[1]+f.B[1])/2,dx=(R.u-R.x)/R.d,dz=(R.v-R.z)/R.d,flip=dx*f.ux+dz*f.uz<0?-1:1,ux=dx*flip,uz=dz*flip
   for(let t=3;t<f.gap-2;t+=4)if(occupied(mx+f.nx*t,mz+f.nz*t,h))return // another building stands between this one and the road
   const half=min(46,f.L/2+(big?7+rnd()*9:2.5+rnd()*3.5)),N=ceil(half*2/2),at=f.gap>4.4?floor(N*(.25+rnd()*.5)):-9,wide=2,line=[],{tall,tint,cope,metal,age}=look
-  const reach=half+f.gap+4,close=[];for(const g of parks.values())if(mx>g.x0-reach&&mx<g.x1+reach&&mz>g.z0-reach&&mz<g.z1+reach)close.push(g)
+  const reach=half+f.gap+4,close=[];for(const list of [cell.parks,large])for(const g of list)if(mx>g.x0-reach&&mx<g.x1+reach&&mz>g.z0-reach&&mz<g.z1+reach)close.push(g)
   for(let i=0;i<=N;i++){
    const t=-half+i*half*2/N,x=mx+ux*t,z=mz+uz*t;let p=null;const s=((x-R.x)*(R.u-R.x)+(z-R.z)*(R.v-R.z))/(R.d*R.d),k=s>=0&&s<=1?{R,X:R.x+s*(R.u-R.x),Z:R.z+s*(R.v-R.z)}:near(x+f.nx*(f.gap-3),z+f.nz*(f.gap-3)) // on the road's own straight piece no search is needed
    if(k.R&&abs(sin(k.R.a-R.a))<.5){const a=x-k.X,b=z-k.Z,d=hypot(a,b)||1,q=[k.X+a/d*o,k.Z+b/d*o],id=key(round(q[0]/1.7),round(q[1]/1.7)),own=claims.get(id);let n
-    if((own===undefined||own===h)&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&(n=near(q[0],q[1])).best>=verge(n.R?.w??R.w)-.25&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,close))){claims.set(id,h);cell.claims.push(id);p=q}}
+    if((own===undefined||own===h)&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&(n=near(q[0],q[1])).best>=verge(n.R?.w??R.w)-.25&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,[close]))){claims.set(id,h);cell.claims.push(id);p=q}}
    line.push(p)
   }
   // Where the wall ends it turns in towards the house, so it never stands about like a screen.
@@ -55,7 +55,7 @@ export function createFences({near,occupied,street,verge,inPark,parks,paints,too
   claims,
   // Walls round one plot: along the road in front, and along a second road where the plot has one.
   around(h,X,Z,cell){
-   h.rails=null;if(h.q.stall||h.kind==='shop'||h.trade&&h.kind!=='house')return
+   h.rails=null;if(h.q.stall||h.kind==='shop'||h.kind==='office'&&h.front.gap<6)return
    const big=h.size>500,Z_=h.zone,limit=big?Z_==='garden'?62:42:h.kind==='shed'?26:16;if(h.kind==='house'&&rnd()<.1||h.kind==='hut'&&rnd()<.5)return
    const kind=odds(...KINDS[Z_==='garden'&&(big||h.kind==='public')?'grand':Z_==='garden'?'leafy':h.kind==='shed'||h.kind==='hut'?'yard':Z_==='fort'||Z_==='pettah'||big?'town':'home'].map((v,i)=>i&1?v/100:v))
    const look={tall:kind===STONE?1.75:kind===SHEETS?odds(1.9,.5,2.2,.5):kind===BARS?1.75:odds(1.45,.2,1.7,.4,1.95,.4),age:min(255,90+floor(rnd()*150)),metal:pick(paints.gate),open:rnd()<.42,...paints.wall(h,kind)}
