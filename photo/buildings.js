@@ -71,7 +71,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
  // counted, scaled up at its edges, so the answer never depends on which cells happen to be loaded.
  function crowd(h,r){
   const c=h.cell,wide=min(h.x+r,c.X+160)-max(h.x-r,c.X),deep=min(h.z+r,c.Z+160)-max(h.z-r,c.Z);if(wide<r*.7||deep<r*.7)return 0
-  let n=0;for(const o of c.list)if(o!==h&&!o.q.stall&&abs(o.x-h.x)<r+o.r&&abs(o.z-h.z)<r+o.r&&hypot(o.x-h.x,o.z-h.z)-o.r<r)n++
+  let n=0;for(const o of c.list)if(o!==h&&abs(o.x-h.x)<r+o.r&&abs(o.z-h.z)<r+o.r&&hypot(o.x-h.x,o.z-h.z)-o.r<r)n++
   return n*4*r*r/(wide*deep)
  }
  // Shops need a through road, neighbours, and no park or big public building beside them.
@@ -98,8 +98,8 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
    const score=f.gap-(f.road>=9?6:0)-min(L,8)*.2+(f.hidden?8:0);if(f.road&&score<best){best=score;h.front=f}
    h.faces.push(f)
   })
-  h.trade=false;if(q.stall&&(Z==='garden'||Z==='fort'||inPark(h.x,h.z,45,[h.cell.parks,large])||crowd(h,30)<5))return false // a roadside shop joins a row of real buildings, and never stands alone
-  if(h.faces.length<3||q.stall&&h.faces.some(f=>[0,.5,1].some(k=>[-.3,1].some(o=>occupied(f.A[0]+f.ux*f.L*k+f.nx*o,f.A[1]+f.uz*f.L*k+f.nz*o,h)))))return false
+  h.trade=false
+  if(h.faces.length<3)return false
   // Long and short side of the outline, along its longest wall.
   const l=h.faces.reduce((a,b)=>b.L>a.L?b:a);let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const [x,z] of P){const a=x*l.ux+z*l.uz,b=x*l.nx+z*l.nz;a0=min(a0,a);a1=max(a1,a);b0=min(b0,b);b1=max(b1,b)}
   h.long=max(a1-a0,b1-b0);h.short=min(a1-a0,b1-b0);h.fill=size/(h.long*h.short);h.size=size
@@ -116,7 +116,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   else if((Z==='coast'||Z==='inner')&&size>150&&rnd()<.24)kind='flats'
   else kind='house'
   if(h.short<4.2&&kind!=='hut')kind=main||Z==='pettah'?'shop':'hut'
-  h.trade=q.stall||trades(h,Z,road);if(kind==='shop'&&!h.trade)kind=size<30?'hut':size>420?'public':'house'
+  h.trade=trades(h,Z,road);if(kind==='shop'&&!h.trade)kind=size<30?'hut':size>420?'public':'house'
   h.kind=kind
   const tall={shop:()=>Z==='pettah'?h.short<3.4?1:odds(2,.16,3,.42,4,.3,5,.12):main?odds(1,.16,2,.42,3,.28,4,.1,5,.04):odds(1,.5,2,.42,3,.08),house:()=>size<62?odds(1,.85,2,.15):Z==='suburb'?odds(1,.56,2,.42,3,.02):odds(1,.3,2,.58,3,.12),hut:()=>1,
    flats:()=>size>420?odds(5,.3,6,.2,8,.25,11,.15,14,.1):odds(3,.35,4,.4,5,.2,6,.05),office:()=>size>600&&(Z==='fort'||Z==='coast')?odds(7,.3,10,.3,14,.25,19,.15):odds(3,.3,4,.35,5,.2,7,.15),colonial:()=>odds(2,.45,3,.4,4,.15),public:()=>odds(1,.2,2,.42,3,.28,4,.1),shed:()=>1}
@@ -387,15 +387,10 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
    const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],parks:[],done:false,rim:false,added:false}
    for(const q of cell.items)if(q.k==='g')ground(c.parks,q.p)
    for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)&&!taken.has(q.id)){const h=note(q);if(h){h.cell=c;c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
-   // Roadside shops are not put in the buckets, so real buildings take no notice of them.
-   for(const q of cell.stalls||[]){const h=note(q);if(h){h.cell=c;c.list.push(h)}}cell.stalls=null
    homes.set(c.key,c);queue.push(c);seen++;return true
   },
-  // A small roadside shop, where main.js used to set a plain box. Left out where a mapped building already stands.
-  stall(x,z,a,cell){
-   if(zone(x,z,shore(z))==='pettah')return true // the market has stalls of its own
-   const u=Math.cos(a)*1.65,v=-Math.sin(a)*1.65,w=Math.sin(a)*4.25,t=Math.cos(a)*4.25;(cell.stalls??=[]).push({k:'b',id:Math.imul(round(x*8),73856093)^Math.imul(round(z*8),19349663),n:'1',stall:true,p:[[x-u-w,z-v-t],[x+u-w,z+v-t],[x+u+w,z+v+t],[x-u+w,z-v+t]]});return true
-  },
+  // main.js used to set plain roadside boxes here. The photo look has none: every building comes from the map, and only the Pettah market has stalls.
+  stall:()=>true,
   // Called every frame with the car's place. Keeps to about a millisecond and a half once the game is running.
   update(x,z){
    const from=performance.now();for(const c of homes.values())if(c.root.parent)c.added=true

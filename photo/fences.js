@@ -55,7 +55,7 @@ export function createFences({near,occupied,street,verge,inPark,large,paints,too
   claims,
   // Walls round one plot: along the road in front, and along a second road where the plot has one.
   around(h,X,Z,cell){
-   h.rails=null;if(h.q.stall||h.ground===GROUND.shops||h.ground===GROUND.arcade||h.kind==='shop'||h.kind==='office'&&h.front.gap<6)return
+   h.rails=null;if(h.ground===GROUND.shops||h.ground===GROUND.arcade||h.kind==='shop'||h.kind==='office'&&h.front.gap<6)return
    const big=h.size>500,Z_=h.zone,limit=big?Z_==='garden'?62:42:h.kind==='shed'?26:16;if(h.kind==='house'&&rnd()<.1||h.kind==='hut'&&rnd()<.5)return
    const kind=odds(...KINDS[Z_==='garden'&&(big||h.kind==='public')?'grand':Z_==='garden'?'leafy':h.kind==='shed'||h.kind==='hut'?'yard':Z_==='fort'||Z_==='pettah'||big?'town':'home'].map((v,i)=>i&1?v/100:v))
    const look={tall:kind===STONE?1.75:kind===SHEETS?odds(1.9,.5,2.2,.5):kind===BARS?1.75:odds(1.45,.2,1.7,.4,1.95,.4),age:min(255,90+floor(rnd()*150)),metal:pick(paints.gate),open:rnd()<.42,...paints.wall(h,kind)}
