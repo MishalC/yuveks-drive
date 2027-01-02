@@ -38,7 +38,7 @@ function maker(seed){
 
 // A dense tree. Its crown is a heap of uneven lobes: a dark core inside each, tufts of leaves over the outside, and tresses
 // hanging from the lower edge. Every lobe hangs on a limb. lobes: [x, y, z, radius, height]. airy: no core, so sky shows through.
-function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,trunk,fork,lean=.1,airy=false,skirt=.5,tufts=1,cards=8,rough=.16,old=.006,hole=.75,mains=5,drape=1}){
+function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,trunk,fork,lean=.1,airy=false,skirt=.5,tufts=1,cards=6,rough=.16,old=.006,hole=.75,mains=5,drape=1}){
  const m=maker(seed*31+level*7),s=chance(seed*17+3),few=level===2,L=lobes(s),all=L.reduce((v,l)=>v+l[3]**2,0),C=[0,1,2].map(k=>L.reduce((v,l)=>v+l[k]*l[3]**2,0)/all),low=min(...L.map(l=>l[1]-l[4])),high=max(...L.map(l=>l[1]+l[4])),R=max(...L.map(l=>hypot(l[0]-C[0],l[2]-C[2])+l[3]))
  const inside=(p,l)=>hypot((p[0]-l[0])/l[3],(p[1]-l[1])/l[4],(p[2]-l[2])/l[3])
  // The core goes first, so the chip skips whatever lies behind it.
@@ -56,14 +56,14 @@ function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,tr
   if(level===0)for(let k=0;k<(airy?5:3);k++){const b=list[3+k%3],a=s()*6.3,e=[l[0]+cos(a)*l[3]*.72,l[1]+(s()-.35)*l[4]*.8,l[2]+sin(a)*l[3]*.72];m.limb([[b[0],b[1],b[2],b[3]*.55],[(b[0]+e[0])/2,(b[1]+e[1])/2-.1,(b[2]+e[2])/2,b[3]*.38],[...e,.012]],4,inner,{ao:.3,sway:.3})}})
  const leaves=[],count=few?max(5,round(5.5*tufts)):0
  L.forEach((l,i)=>{
-  const [x,y,z,r,h]=l,n=few?count:max(5,round((r*r*2+r*h*4)*1.55*tufts)),turn=s()*6.3
+  const [x,y,z,r,h]=l,n=few?count:max(5,round((r*r*2+r*h*4)*1.3*tufts)),turn=s()*6.3
   for(let j=0;j<n;j++){
    const v=1-2*(j+.5)/n,g=j*2.39996+turn+(s()-.5)*.5,w=sqrt(1-v*v),d=[w*cos(g),v,w*sin(g)],k=(few?.72:.84)+rough*(s()-.5)*2+(s()<.14?.16:0),c=[x+d[0]*r*k,y+d[1]*h*k,z+d[2]*r*k]
    let first=9,second=9;L.forEach((q,e)=>{const f=inside(c,q);if(e===i||f<first){if(e!==i&&f<first)second=min(second,first);first=f}else second=min(second,f)})
    const shade=.72+.56*s(),young=s();if(first<hole&&s()<.9||c[1]<1.2)continue
    const up=d[1]*.5+.5,rise=(c[1]-low)/(high-low),way=unit([(c[0]-C[0])/R,(c[1]-C[1])/(high-low)*1.6,(c[2]-C[2])/R]),vol=unit([d[0]*.62+way[0]*.7,d[1]*.62+way[1]*.5+.22,d[2]*.62+way[2]*.7]),open=pow((airy?.85:.55+.45*smooth(.85,1.5,second))*(.55+.45*up)*(.66+.34*rise),.85)
    const f=smooth(.62,1,young)*up*rise,col=(q,e)=>{const c=tint.map((v,i)=>v*shade*q*(1+(fresh[i]-1)*f));return e<old?[tint[1]*1.5,tint[1]*1.2,tint[2]]:c}
-   const hang=d[1]<.05&&s()<skirt&&(airy?1:rise<.55),size=leaf*(.85+.35*s())
+   const hang=d[1]<.05&&s()<skirt&&(airy?1:rise<.55),size=leaf*(.95+.35*s())
    if(few){leaves.push([hypot(...d)*k+.3*v,()=>m.puff(c,min(3.8,max(r,h)*(1.05+.35*s())),vol,mass,col(1,1),{ao:open,sway:.3})]);continue}
    if(level){
     leaves.push([k,()=>m.puff(c,size*1.55,vol,mass,col(1,1),{ao:open,sway:.4})])
@@ -191,7 +191,7 @@ function shrub(level,potted){
 
 // name: [close, middle, far] and, in metres, where each hands over to the next. wide: room it needs when deciding whether it is in view.
 export function createShapes(){
- const of=(make,o)=>[0,1,2].map(level=>make(level,o)),far=[26,78,320]
+ const of=(make,o)=>[0,1,2].map(level=>make(level,o)),far=[21,66,320]
  const tree=(wide,tall,o,ends=far)=>({levels:of(crown,o),ends,wide,tall,crown:1,warp:o.warp??.17})
  return {
   // Mango and jak: full and low, with leaves down to a garden wall.
@@ -199,14 +199,14 @@ export function createShapes(){
   // The same family, taller and looser.
   almond:tree(5,5.2,{seed:58,lobes:DOME(3.1,3.2,9.2,6,1),leaf:.9,near:['small','mango'],mass:'mass',tint:[.034,.062,.016],bark:'grey',trunk:.17,fork:3,skirt:.3,rough:.22}),
   // A great old fig whose skirts hang over the wall and the road.
-  fig:tree(9,6.4,{seed:91,lobes:DOME(6.3,2.3,12,10,.95),leaf:1.25,near:['mango','sprig'],mass:'mass',tint:[.026,.052,.014],bark:'rough',trunk:.5,fork:3,skirt:.9,tufts:.66,cards:7,warp:.14},[32,90,330]),
+  fig:tree(9,6.4,{seed:91,lobes:DOME(6.3,2.3,12,10,.95),leaf:1.25,near:['mango','sprig'],mass:'mass',tint:[.026,.052,.014],bark:'rough',trunk:.5,fork:3,skirt:.9,tufts:.66,cards:5,warp:.14},[26,72,330]),
   // The old shade tree of the main roads: a tall trunk, a wide dark crown over road and wall, and long hanging branches.
-  shade:tree(7.4,7.4,{seed:77,lobes:DOME(5,4.5,11.6,8,.8),leaf:1.15,near:['sprig','mango'],mass:'mass',tint:[.029,.057,.015],bark:'rough',trunk:.31,fork:4,lean:.07,skirt:.9,tufts:.7,cards:7,warp:.13,drape:1.5},[30,86,330]),
+  shade:tree(7.4,7.4,{seed:77,lobes:DOME(5,4.5,11.6,8,.8),leaf:1.15,near:['sprig','mango'],mass:'mass',tint:[.029,.057,.015],bark:'rough',trunk:.31,fork:4,lean:.07,skirt:.9,tufts:.7,cards:6,warp:.13,drape:1.5},[25,72,330]),
   // Ironwood, planted in rows along the old avenues: a dark cone of drooping leaves.
   ironwood:tree(3.6,5,{seed:25,lobes:CONE(2.7,2.8,9.8,6),leaf:.85,near:['sprig','mango'],mass:'mass',tint:[.023,.047,.015],fresh:[2.2,1.25,.9],bark:'rough',trunk:.15,fork:2.4,lean:.02,skirt:.75,warp:.1}),
   // Neem by a shop front: thin, leaning and open.
-  neem:tree(4.2,5,{seed:44,lobes:SPREAD(3.1,4.1,6.6,7),leaf:.92,near:['fine'],mass:'plume',tint:[.05,.085,.018],bark:'mango',trunk:.1,fork:2.9,lean:.16,airy:true,skirt:.25,cards:7,warp:.2}),
-  rain:tree(12,7,{seed:33,lobes:SPREAD(9.2,6.2,10.6,17),leaf:1.3,near:['fine'],mass:'plume',tint:[.038,.07,.016],bark:'rough',trunk:.44,fork:2.9,mains:6,skirt:.2,tufts:.78,cards:7,warp:.1},[36,96,330]),
+  neem:tree(4.2,5,{seed:44,lobes:SPREAD(3.1,4.1,6.6,7),leaf:.92,near:['fine'],mass:'plume',tint:[.05,.085,.018],bark:'mango',trunk:.1,fork:2.9,lean:.16,airy:true,skirt:.25,cards:6,warp:.2}),
+  rain:tree(12,7,{seed:33,lobes:SPREAD(9.2,6.2,10.6,17),leaf:1.3,near:['fine'],mass:'plume',tint:[.038,.07,.016],bark:'rough',trunk:.44,fork:2.9,mains:6,skirt:.2,tufts:.74,cards:5,warp:.1},[30,78,330]),
   coconut:{levels:of(palm,{seed:11,count:23,len:4.5,rise:[1.42,-.35],arc:[.55,1.05],start:.14,leaflet:1,pairs:44,wide:.05,hang:.34,tint:[.046,.082,.018],dead:2,nuts:true}),ends:[24,75,320],wide:5.5,tall:0},
   coconutTrunk:{levels:[trunk(0,{wide:.13,foot:.12,rings:30,tint:BARK.palm}),trunk(1,{wide:.13,foot:.12,rings:30,tint:BARK.palm})],ends:[40,320],wide:4,tall:4},
   areca:{levels:of(palm,{seed:71,count:9,len:2.1,rise:[1.35,.25],arc:[.9,1.5],start:.12,leaflet:.66,pairs:24,wide:.062,hang:.16,tint:[.048,.088,.019],lift:.5,sheath:.95,strips:5}),ends:[20,60,240],wide:2.6,tall:0},

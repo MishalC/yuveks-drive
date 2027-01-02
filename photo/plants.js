@@ -39,7 +39,8 @@ void main(){
  vS=(directionalShadowMatrix[0]*vec4(p+vN*.05,1.)).xyz;
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`
-const fragment=glow=>`
+const fragment=(glow,plain)=>`
+${plain?'#define PLAIN':''}
 #include <packing>
 uniform sampler2D leaves,outline,barkC,barkN,directionalShadowMap[1];uniform vec2 shadowTexel;uniform float clock,crown;
 varying vec2 vAt,vFade;varying vec3 vN,vX,vC,vP,vS;varying vec2 vD;
@@ -67,8 +68,10 @@ void main(){
  // In a crown only the thin outer leaves let it through.
  float back=pow(max(dot(V,S),0.),3.),thin=crown>.5?smoothstep(.55,1.,ao):1.;
  vec3 light=c*(SUN*lit*same+sky)+leaf*glowing*thin*(SUN*lit*(through*.75+.22*(1.-crown))*(.35+1.1*back)+.3*(1.-crown*.6)*sky);
+ #ifndef PLAIN
  vec3 H=normalize(S-V);float shine=pow(max(abs(dot(N,H)),0.),28.)*.55*lit;
- float rimlight=pow(1.-min(1.,abs(front)),4.);light+=leaf*(SUN*shine*(.12+crown*.1)+skyGlow(reflect(V,M))*(rimlight*.2+crown*.03)*ao);
+ float rimlight=pow(1.-min(1.,abs(front)),4.);light+=leaf*(SUN*shine*(.12+crown*.05)+skyGlow(reflect(V,M))*(rimlight*.2+crown*.01)*ao);
+ #endif
  gl_FragColor=vec4(light*.31830989,1.);
 }`
 const shade={vertex:`attribute vec3 axis;attribute vec4 data;uniform float warp;varying vec2 vAt;varying float vW;${bend}
@@ -97,14 +100,15 @@ const ROOM={mango:[2.6,2.3,2.6],shade:[2.2,2.9,3.4],almond:[2.4,2.1,2.4],fig:[3.
 // How wide the paving and garden strip beside a road is. The garden wall stands right behind it (the same rule as in buildings.js).
 const verge=w=>w>=9?2.1:w>6?1.5:1
 // A garden shrub is green, or the red and yellow of croton and cordyline.
-const LEAVES=[[1,1,1],[1,1,1],[1.1,1.15,1],[2.6,1.15,.7],[3,.75,1.2],[2.2,.62,1.1]]
+const LEAVES=[[1,1,1],[1,1,1],[1,1,1],[1.1,1.15,1],[1.5,1.25,.8],[1.9,.62,1]]
 
 export function createPlants({r,s,cam,surf,street,near,shore}){
  const shapes=createShapes(),{leaves,outline}=sheet;for(const t of [leaves,outline])t.ready.then(()=>r.initTexture(t))
  // Borrow the bark pictures and the sky light already in use.
  const borrowed={uniforms:{},vertexShader:'',fragmentShader:''};surf.bark.onBeforeCompile(borrowed);const {pCol:barkC,pNor:barkN}=borrowed.uniforms
  const glow=T.ShaderChunk.envmap_physical_pars_fragment.match(/vec3 skyGlow\(vec3 n\)\{.*?\}/s)?.[0]||'vec3 skyGlow(vec3 n){return mix(vec3(.35,.3,.22),vec3(1.1,1.2,1.4),n.y*.5+.5);}'
- const flat=fragment(glow),material=(from,to,give,k)=>new T.ShaderMaterial({lights:true,side:T.DoubleSide,vertexShader:vertex,fragmentShader:flat,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.lights),leaves:{value:leaves},outline:{value:outline},barkC,barkN,clock:surf.clock,give:{value:give},warp:{value:k.warp||0},crown:{value:k.crown||0},band:{value:new T.Vector4(from,to)},shadowTexel:{value:new T.Vector2(1/2048,1/2048)}}})
+ // Gloss shows only on the closest plants. Further off it costs time and turns leaves grey.
+ const close=fragment(glow),further=fragment(glow,true),material=(from,to,give,k)=>new T.ShaderMaterial({lights:true,side:T.DoubleSide,vertexShader:vertex,fragmentShader:from?further:close,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.lights),leaves:{value:leaves},outline:{value:outline},barkC,barkN,clock:surf.clock,give:{value:give},warp:{value:k.warp||0},crown:{value:k.crown||0},band:{value:new T.Vector4(from,to)},shadowTexel:{value:new T.Vector2(1/2048,1/2048)}}})
  const cast=warp=>new T.ShaderMaterial({side:T.DoubleSide,vertexShader:shade.vertex,fragmentShader:shade.fragment,uniforms:{outline:{value:outline},warp:{value:warp}}}),hidden=new T.MeshBasicMaterial({side:T.DoubleSide})
  const ROOMFOR=640
  function bed(name,g,m,only,warp=0){
@@ -112,7 +116,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   o.name=name;o.count=0;o.visible=false;o.frustumCulled=false;o.matrixAutoUpdate=false;o.boundingSphere=new T.Sphere();o.receiveShadow=!only;o.castShadow=!!only;if(only){o.customDepthMaterial=cast(warp);o.layers.set(1)}else o.renderOrder=-1
   s.add(o);return {o,now:[],was:[]}
  }
- const kinds=Object.fromEntries(Object.entries(shapes).map(([name,k])=>{const give=GIVE[name]||0;return [name,{...k,name,past:(k.ends.at(-1)*1.06)**2,beds:k.levels.map((g,i)=>bed(name+i,g,material(i?k.ends[i-1]:0,k.ends[i],give,k))),shade:k.shade===false?null:bed(name+' shadow',k.levels[min(1,k.levels.length-1)],hidden,true,k.warp)}]}))
+ const kinds=Object.fromEntries(Object.entries(shapes).map(([name,k])=>{const give=GIVE[name]||0;return [name,{...k,name,past:(k.ends.at(-1)*1.06)**2,beds:k.levels.map((g,i)=>bed(name+i,g,material(i?k.ends[i-1]:0,k.ends[i],give,k))),shade:k.shade===false?null:bed(name+' shadow',k.levels[k.crown?k.levels.length-1:min(1,k.levels.length-1)],hidden,true,k.warp)}]}))
 
  // Everything growing in one map cell, with the walls, water and rails that nothing may stand on.
  const plots=new Set();let plot=null,loose=[]
@@ -190,13 +194,13 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   const avenue=here==='leafy'&&w>=6&&['rain','ironwood',null,'ironwood','mango'][abs(code)%5],V=verge(w)
   for(const g of [1,-1]){
    if(avenue){
-    const gap=avenue==='rain'?15:8;for(let t=-11+r()*3;t<11;t+=gap*(.85+.4*r())){if(r()<.2)continue;const [X,Z]=at(t,V+.5+r()*.7+(avenue==='rain'?.5:0),g);sow(avenue,X,Z,r,.95,-.9,{cut:.95})}
+    const gap=avenue==='rain'?15:8;for(let t=-11+r()*3;t<11;t+=gap*(1.05+.4*r())){if(r()<.2)continue;const [X,Z]=at(t,V+.5+r()*.7+(avenue==='rain'?.5:0),g);sow(avenue,X,Z,r,.95,-.9,{cut:.95})}
    }else if(g>0){
     // The same spots as ever, so a main road never loses a tree. Where the big one has no room a smaller one stands.
     const along=(r()-.5)*11,pick=choose(STREET[here],r()),[X,Z]=at(along,2.1+(pick==='rain'?.9+r()*1.3:r()*1.1)),big=w>=9&&here!=='market'&&(pick==='mango'||pick==='almond'&&r()<.6),how={cut:.95,first:true}
     if((big&&sow('shade',X,Z,r,1,-.7,how)||sow(pick,X,Z,r,pick==='mango'||pick==='almond'?1.25:1,-.7,how))&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3)
    }else if(here==='leafy'&&w>=6){const [X,Z]=at((r()-.5)*5+11,3.1+r()*1.6,g);sow(choose(STREET.leafy,r()),X,Z,r,1,-.4)}
-   if(r()<(here==='leafy'?.85:.72)){
+   if(r()<(here==='leafy'?.62:.66)){
     const name=choose(BEHIND[here],r()),[X,Z]=at((r()-.5)*20,V+1.2+r()*r()*5+(name==='fig'||name==='rain'?1.4:0),g),how={to:[-g*ox*.1*r(),-g*oz*.1*r()]}
     sow(name,X,Z,r,1,-.4,how)||(name==='mango'||name==='almond'||name==='fig'||name==='shade')&&sow(name==='fig'||name==='shade'?'mango':name,X,Z,r,.72,-.4,how)
    }
@@ -227,7 +231,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
    const area=zone(q.x,q.z),side=r()<.5?-1:1,off=side*(q.w/2+(area==='leafy'?9:7)+r()*22),t=r()*q.d,X=q.x+sin(q.a)*t+cos(q.a)*off,Z=q.z+cos(q.a)*t-sin(q.a)*off,name=choose(OPEN[area],r())
    for(let i=0,n=name==='coconut'?1+floor(r()*3.5):1;i<n;i++)sow(name,X+(i?(r()-.5)*11:0),Z+(i?(r()-.5)*11:0),r,name==='rain'?.9:1.05,1.5)
   }
-  for(let i=0,n={leafy:16,suburb:24,city:11,coast:4,market:0}[here];i<n;i++)sow(choose(OPEN[here],r()),cell.i*160+r()*160,cell.j*160+r()*160,r,1.1,3)
+  for(let i=0,n={leafy:9,suburb:15,city:7,coast:3,market:0}[here];i<n;i++)sow(choose(OPEN[here],r()),cell.i*160+r()*160,cell.j*160+r()*160,r,1.1,3)
   plot.plants.push(...loose);loose=[];for(const o of plot.plants)plot.far=max(plot.far||0,hypot(o.x-plot.x,o.z-plot.z))
   plot.spots=[];plot=null
  }
@@ -259,7 +263,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   if(here==='coast')return;const r=dice(p[0][0]+box[0],p[0][1]+box[1],13),kind=dice(p[0][0],p[0][1],14)()<.5?'mango':'almond'
   for(let i=0;i<p.length&&most>0;i++){
    const [x,z]=p[i],[c,d]=p[(i+1)%p.length],l=hypot(c-x,d-z);if(l<5||max(x,c)<box[0]||min(x,c)>box[2]||max(z,d)<box[1]||min(z,d)>box[3])continue;const ux=(c-x)/l,uz=(d-z)/l
-   for(let t=2+r()*4;t<l&&most>0;t+=4.6+r()*4.4){const X=x+ux*t,Z=z+uz*t;if(X<box[0]||X>=box[2]||Z<box[1]||Z>=box[3])continue;const e=near(X,Z).best;if(e>15||r()<.12)continue
+   for(let t=2+r()*4;t<l&&most>0;t+=5.6+r()*5){const X=x+ux*t,Z=z+uz*t;if(X<box[0]||X>=box[2]||Z<box[1]||Z>=box[3])continue;const e=near(X,Z).best;if(e>15||r()<.12)continue
     const g=near(X-uz*3,Z+ux*3).best>e?1:-1,k=max(1.2,3.6-e)+r()*2.4;if(sow(r()<.75?kind:r()<.5?'almond':'fig',X-g*uz*k,Z+g*ux*k,r,1.05,0))most--}
   }
  }
