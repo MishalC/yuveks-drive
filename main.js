@@ -747,7 +747,7 @@ function between(m,bus,far,room,facing=follow){
 // all the way round, as at a full roundabout, they all go.
 function queue(dt){
  for(let c of traffic){
-  let {m}=c,a=m.rotation.y,near=1/0,mine=fleet.bulk(m),across=null;c.lead=null
+  let {m}=c,a=m.rotation.y,near=1/0;const mine=fleet.bulk(m),t=c.t,left=t?c.dir>0?t.d-c.f:c.f:0,corner=left>mine.z*.5&&left<mine.z+1.6&&(c.dir>0?[t.u,t.v]:[t.x,t.z]);let across=null;c.lead=null
   if(c.t&&m.visible)for(let o of traffic){
    if(o===c||!o.t||!o.m.visible)continue
    let u=o.m.position.x-m.position.x,w=o.m.position.z-m.position.z,on=u*sin(a)+w*cos(a)
@@ -755,10 +755,10 @@ function queue(dt){
    const his=fleet.bulk(o.m),side=abs(u*cos(a)-w*sin(a)),same=cos(o.m.rotation.y-a)
    if(on<near&&on<mine.z+his.z+1.8&&side<1.7&&same>.5){near=on;c.lead=o}
    else if(abs(same)<=.5&&o.across!==c){ // someone crosses in front: wait, but not for ever, and not once already among them
-    const k=abs(same),s=Math.sqrt(1-k*k),room=on-mine.z-his.z*k-his.x*s;if(room>-1.2&&room<1&&side<mine.x+his.x*k+his.z*s+.2)across=o
+    const k=abs(same),s=Math.sqrt(1-k*k),room=on-mine.z-his.z*k-his.x*s;if(room>-1.2&&room<1&&side<mine.x+his.x*k+his.z*s+.2||corner&&hypot(o.m.position.x-corner[0],o.m.position.z-corner[1])<his.z+.6)across=o // or stands on the corner ahead
    }
   }
-  c.across=across;c.held=across?(c.held||0)+dt:0;if(across&&!c.lead&&c.held<20)c.lead=across
+  c.across=across;c.held=across?(c.held||0)+dt:0;if(across&&!c.lead&&c.held<45)c.lead=across
  }
  for(let c of traffic.filter(c=>{let q=c.lead;for(let i=0;q&&q!==c&&i<traffic.length;i++)q=q.lead;return q===c}))c.lead=null
 }
@@ -803,7 +803,7 @@ function updateCars(dt){
  }
  if(!next){car.t=null;m.visible=false;continue}
  if(photo){ // it waits at the corner while someone stands where it is going
- const way=car.dir,long=fleet.bulk(m).z;if((car.hold=(car.hold||0)+dt)<9&&traffic.some(o=>o!==car&&o.t===next&&o.dir===way&&(way>0?o.f:next.d-o.f)<long+fleet.bulk(o.m).z+.8)){car.dir=dir;car.f=dir>0?t.d:0;continue}
+ const way=car.dir,long=fleet.bulk(m).z;if((car.hold=(car.hold||0)+dt)<20&&traffic.some(o=>o!==car&&o.t===next&&o.dir===way&&(way>0?o.f:next.d-o.f)<long+fleet.bulk(o.m).z+.8)){car.dir=dir;car.f=dir>0?t.d:0;continue}
  car.hold=0}
  car.t=t=next;dir=car.dir;car.f=dir>0?0:t.d;car.gap={from:m.position.clone(),a:m.rotation.y}
  }

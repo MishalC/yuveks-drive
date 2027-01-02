@@ -21,7 +21,7 @@ AWAY={2:{'mat'},3:{'hem','mirror','reflect','rust','seal','mat','vinyl'},4:{'hem
 ROUGH={'cabin','roofcloth','seat','dash','liner','cast','rust','plastic','steel'}
 INSIDE={'cabin','roofcloth','seat','dash','skin','shirt','trousers','hair','scarf','shoe'}
 
-def build(what,level,change=None,edit=(),after=None,wheels=None,fine=None,rider=True,lean=0,narrow=1,sizes=None):
+def build(what,level,change=None,edit=(),after=None,wheels=None,fine=None,rider=True,lean=0,narrow=1,sizes=None,name_=''):
  # How far a shape may move: along a skin, along a cut line, and how sharply it may turn.
  tol,line,turn,small,pipe={1:(.007,.004,34,.018,.0065),2:(.014,.007,60,.05,.0085),3:(.028,.015,100,.1,.014),4:(.06,.035,140,.2,.03)}[level]
  kit=text('cars-kit.py') # thinning there spares narrow triangles for the sake of the lacquer, which costs too many here
@@ -33,7 +33,7 @@ def build(what,level,change=None,edit=(),after=None,wheels=None,fine=None,rider=
   if name in('shirt','jacket'):h,rough,paint='f4f2ee',.9,.36 # the second colour
   e['MAT'][name]=dict(tint=e['srgb'](h),rough=rough,metal=metal,code=e['CODE'].get(code,0),paint=paint,alpha=alpha,name=name);return name
  e['CODE']['sign']=16;e['stuff']=stuff;bpy.ops.wm.read_factory_settings(use_empty=True);exec(HEAD,e)
- stuff('trim','ffffff',.3,paint=.36);stuff('pane','06080a',.04);stuff('paint','ffffff',.16,paint=1);stuff('gap','060607',.95);stuff('liner','0b0b0c',.92)
+ stuff('trim','ffffff',.3,paint=.36);stuff('pane','06080a',.04);stuff('paint','ffffff',.16,paint=1);stuff('gap','060607',.95);stuff('bowl','c6cacd',.25,.35);stuff('rimdark','5d6165',.3,.35);stuff('liner','0b0b0c',.92)
  unit,normals=e['unit'],e['normals'];M=e['Model'];out={}
  def sparse(G,t,closed):
   # Which columns are needed so that none of the others lies further than t from the straight line between its neighbours.
@@ -92,7 +92,7 @@ def build(what,level,change=None,edit=(),after=None,wheels=None,fine=None,rider=
     if (b,a) in have:continue
     i=np.cross(unit(N[a]+N[b]),unit(P[b]-P[a]))
     for v in (a,b):nb.setdefault(v,[]).append((i,a,b))
-   w=.0058 if level<2 else .008;rim={v:unit(sum(i for i,_,_ in l))/max(.6,float(np.mean([unit(sum(i for i,_,_ in l))@i for i,_,_ in l]))) for v,l in nb.items()}
+   w=.0085 if level<2 else .011;rim={v:unit(sum(i for i,_,_ in l))/max(.6,float(np.mean([unit(sum(i for i,_,_ in l))@i for i,_,_ in l]))) for v,l in nb.items()}
    for v,m in rim.items():Q[v]=P[v]+m*w
    at=sorted(rim);k={v:i for i,v in enumerate(at)};n=len(at);t=[];done=set()
    for l in nb.values():
@@ -146,13 +146,13 @@ def build(what,level,change=None,edit=(),after=None,wheels=None,fine=None,rider=
   if getattr(m,'sit',None) and level==1:
    hip,neck,hands,feet,k=m.sit;f=lambda p:np.asarray(p,float)+(after or {}).get('seat',np.zeros(3));person0(m,f(hip),f(neck),[(change(np.asarray(c,float)[None])[0],a,b) for c,a,b in hands],[f(p) for p in feet] if feet else feet,**k)
  m.g['body']=[b for b in m.g['body'] if b[3] not in AWAY.get(level,()) and not(b[3]=='roofcloth' or b[3]=='cabin' and len(b[2])>90)]
- if level>2:m.g['body']=[(P-[0,0,.03],*q) if q[2]=='plateR' else (P,*q) for P,*q in m.g['body']] # the coarse skin would cut through it
+ if level>2 or closed and not sizes:m.g['body']=[(P-[0,0,.055 if name_=='saloon' else .03],*q) if q[2]=='plateR' else (P,*q) for P,*q in m.g['body']] # its hollow is not there, so it would be behind the skin
  # wheels: a tyre, a pressed disc with a few dark slots, and a cap
  R_,rim,half=meta['radius'],meta['rim'],meta['tread']*(.8 if what=='bike' else 1);seg=({1:20,2:14,3:10,4:6} if what=='bike' else {1:16,2:12,3:8,4:6})[level];m.g['wheel']=[];ring=lambda r,x:[[x,math.sin(a)*r,math.cos(a)*r] for a in np.arange(seg)/seg*2*pi]
  def turned(prof,mat):
   G=np.array([ring(r,x) for r,x in prof]);n=len(G);T=np.array([t for j in range(n-1) for i in range(seg) for t in ((j*seg+i,(j+1)*seg+i,(j+1)*seg+(i+1)%seg),(j*seg+i,(j+1)*seg+(i+1)%seg,j*seg+(i+1)%seg))]);m.add(G.reshape(-1,3),normals(G.reshape(-1,3),T),T,mat,'wheel')
  both=places[0][0]==0 or what=='bike';k=half*.95
- turned([(rim,-half*.8),(R_*.95,-half),(R_,-half*.7),(R_,half*.7),(R_*.95,half),(rim,half*.8)] if level==1 else [(rim,-half),(R_,-half),(R_,half),(rim,half)] if level<4 else [(rim*.8,-half),(R_,-half),(R_,half),(rim*.8,half)],'tyre')
+ turned([(rim,-half*.8),(R_*.97,-half),(R_,-half*.55),(R_,half*.55),(R_*.97,half),(rim,half*.8)] if level==1 else [(rim,-half),(R_,-half),(R_,half),(rim,half)] if level<4 else [(rim*.8,-half),(R_,-half),(R_,half),(rim*.8,half)],'tyre')
  style=wheels or 'steelrim'
  if style=='spokes':
   n,mat=5,'wheelpaint' if 'wheelpaint' in e['MAT'] else 'black'
@@ -191,7 +191,7 @@ def weld(e,L,glass=False):
 def model(name,what,**o):
  made={}
  for level in (1,2,3,4):
-  m,places,meta,e=build(what,level,**o)
+  m,places,meta,e=build(what,level,name_=name,**o)
   if not QUICK or level==1:
    L=[];e['bake'](m,places,rays=14 if QUICK else 40,reach=.8)
   body=[(P,N,T,mat,a) for P,N,T,mat,a in m.g['body']]
