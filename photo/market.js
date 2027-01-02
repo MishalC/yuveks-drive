@@ -11,11 +11,11 @@ const {hypot,sin,cos,abs,min,max,floor,round,atan2}=Math
 const roll=seed=>{let h=Math.imul(seed|0,2654435761)>>>0||1;return ()=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return h/4294967296}}
 const SLAB=['#8d8579','#7c766c','#9a8f7e','#6f6a62','#8a6a58'].map(h=>parts.ink(h)),NEAR=62,SHADE=22
 
-// The sheet of pictures is started while the player is still in the garage.
+// The sheet of pictures is started while the player is still in the garage. It rests once the drive loads, unless Pettah is near.
 if(typeof window!=='undefined'&&!/[?&]look=old\b/.test(location.search))parts.warm()
 
 export function createMarket({s,surf}){
- let material=null;const laid=new Map(),fronts=new Map(),stats={stalls:0,cells:0,longest:0,spent:0}
+ let material=null,shelves=null,unseen=[],first=true;const laid=new Map(),fronts=new Map(),stats={stalls:0,cells:0,longest:0,spent:0}
 
  // The ground between buildings in the market: worn asphalt, stained concrete, brick and trodden dirt, with puddle marks and litter.
  // Added behind the shared ground surface, so nothing changes outside the zone.
@@ -40,23 +40,24 @@ export function createMarket({s,surf}){
 
  // The buildings hand over their picture of goods, which the sheet of the market reuses.
  function stock(goods){
-  material=parts.marketSurface(parts.drawSheet(goods?.image),surf.wear)
+  shelves=goods;parts.rest(true);material=parts.marketSurface(parts.picture,surf.wear)
   const warm=new T.Mesh(new T.PlaneGeometry(.01,.01),material);warm.geometry.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));warm.visible=false;warm.castShadow=warm.receiveShadow=true;s.add(warm) // so it is made ready behind the loading screen
  }
  function hang(root,X,Z,far,name){
   if(!parts.written())return null
   const o=new T.Mesh(parts.cut(),material);o.custom=true;o.name=name;o.castShadow=true;o.receiveShadow=true;o.position.set(X,0,Z);o.updateMatrix();o.matrixWorld.copy(o.matrix);o.matrixAutoUpdate=false
+  if(!parts.ready()){o.visible=false;unseen.push(o)}
   const b=o.geometry.boundingSphere;o.userData.spot=[b.center.x+X,b.center.z+Z,b.radius,far];root.add(o);return o
  }
 
  // ---- Shop fronts
  const open=c=>{let f=fronts.get(c.key);if(!f||f.cell!==c)fronts.set(c.key,f={cell:c,list:[],shown:[],mesh:null});return f}
- function front(h,c){if(h.zone==='pettah'&&h.faces)for(const f of h.faces){
+ function front(h,c){if(h.zone==='pettah'&&h.faces){if(first)parts.rest(false);for(const f of h.faces){
   const shops=f.ground===GROUND.shops&&f.L>1.8;if(!shops&&(f.hidden||f.L<5||h.H<8||h.H>24||h.kind!=='shop'&&h.kind!=='flats'||h.upper===WALL.none))continue
   const r=roll(h.q.id*31+round(f.ux*60)+round(f.uz*40)*3),F=parts.frame((f.A[0]+f.B[0])/2-c.X,(f.A[1]+f.B[1])/2-c.Z,atan2(f.nx,f.nz));if(!shops&&r()>.75)continue;parts.clear()
   if(!shops){parts.mural(F,f.L,h.H,r);open(c).list.push(parts.take());continue}
   parts.shopfront(F,f.L,{G:h.G,H:h.H,shops:max(1,floor(f.L/4.6+.5)),floors:h.floors,step:h.F,main:f.road>=9,lower:f.road<6||f.gap<1.8,roof:h.roof==='flat'||h.floors<2,rails:f.up===WALL.balcony||f.up===WALL.loggia||f.up===WALL.corridor},r,open(c).shown);open(c).list.push(parts.take())
- }}
+ }}}
  function finish(c){
   const w=fronts.get(c.key);if(!w||w.cell!==c)return
   if(w.mesh){c.root.remove(w.mesh);w.mesh.geometry.dispose();w.mesh=null}
@@ -112,11 +113,14 @@ export function createMarket({s,surf}){
   return jobs
  }
  // Once a frame, before the street furniture, which keeps clear of the stalls.
- let first=true,calls=0
+ let calls=0
  function frame(cells,x,z){
   all=cells;for(const [k,h] of laid)if(cells.get(k)!==h.cell)laid.delete(k);for(const [k,f] of fronts)if(f.cell.root.parent===null&&f.mesh&&!cells.has(k))fronts.delete(k)
   for(const h of laid.values())for(const o of h.near){const [a,b,c]=o.userData.spot,d=hypot(a-x,b-z)-c;o.visible=d<NEAR;o.castShadow=d<SHADE}
-  if(x<MARKET.x0-400||x>MARKET.x1+400||z<MARKET.z0-400||z>MARKET.z1+400)return
+  const away=max(MARKET.x0-x,x-MARKET.x1,MARKET.z0-z,z-MARKET.z1);if(away>400&&!unseen.length)return
+  // The picture sheet comes first: all at once behind the loading screen of a start close by, otherwise one small job a frame.
+  parts.rest(true);if(!parts.draw(()=>first&&away<60,shelves?.image))return
+  for(const o of unseen)o.visible=true;unseen=[];if(away>400)return
   // Behind the loading screen the stalls close by are laid, with the goods nearest to the car. The rest follows within the first second.
   const from=performance.now(),until=calls<90?3:.5;calls++
   do{
