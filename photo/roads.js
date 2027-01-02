@@ -184,6 +184,7 @@ export function createRoads({surf,street}){
   const stone=(x,z,a,b,L)=>[kerb.add(x,-.02,z,a,0,b,L,0,paint),kerb.add(x,rise-.03,z,a,0,b,L,rise-.02,paint),kerb.add(x,rise-.03,z,a*.7,.7,b*.7,L,rise-.02,paint),kerb.add(x-a*.035,rise,z-b*.035,a*.7,.7,b*.7,L,rise+.03,paint),kerb.add(x-a*.035,rise,z-b*.035,0,1,0,L,.25,paint),kerb.add(x-a*cap,rise,z-b*cap,0,1,0,L,.36,paint)]
   const join=(p,q)=>{for(let k=0;k<6;k+=2)kerb.quad(p[k],q[k],q[k+1],p[k+1])}
   if(g.quick&&g.lift)g.middle.push(at_)
+  for(let i=1;i<at_.length;i++){const p=at_[i-1],q=at_[i],x=(p.x+q.x)/2,z=(p.z+q.z)/2;lines?.push({x:p.x,z:p.z,u:q.x,v:q.z,half,y:g.up?.(x,z)||0})}
   at_.forEach((p,i)=>{
    const [a,b]=p.n,w=half-cap,l=stone(p.x+a*half,p.z+b*half,a,b,p.s),r=stone(p.x-a*half,p.z-b*half,-a,-b,p.s),u=paver.add(p.x+a*w,rise,p.z+b*w,0,1,0,p.s,w,g.block,0,w*2),v=paver.add(p.x-a*w,rise,p.z-b*w,0,1,0,p.s,-w,g.block,w*2,0)
    const f=g.rail&&!g.quick?[rail.add(p.x,rise,p.z,a,0,b,p.s,0),rail.add(p.x,rise+1,p.z,a,0,b,p.s,1)]:null
@@ -365,11 +366,13 @@ export function createRoads({surf,street}){
  }
 
  const railsOf=c=>c.rails_??=c.items.filter(q=>q.k==='t').map(q=>({x:q.x,z:q.z,d:q.d,e:[(q.u-q.x)/q.d,(q.v-q.z)/q.d]}))
+ let lines=null // the middle strips of the cell being drawn, for photo/barriers.js
  function draw(cell){
   fresh()
   const ox=cell.i*SIZE,oz=cell.j*SIZE,home=g=>!g.own&&Math.floor((g.x+g.X)/2/SIZE)===cell.i&&Math.floor((g.z+g.Z)/2/SIZE)===cell.j
   for(const o of cell.root.children.filter(o=>o.userData.road)){cell.root.remove(o);o.geometry.dispose()}
   const mine=cell.items.filter(q=>q.k==='r').map(wrap).filter(home).sort(order)
+  lines=cell.strips=[]
   if(mine.length){
    for(const b of Object.values(B))b.start(ox,oz)
    const rails=[];for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const c=cells.get((cell.i+i)+':'+(cell.j+j));if(c)for(const r of railsOf(c))if(abs(r.x-ox-SIZE/2)<140&&abs(r.z-oz-SIZE/2)<140)rails.push(r)}
@@ -400,6 +403,8 @@ export function createRoads({surf,street}){
   // roads: the index of loaded road pieces. loaded: the map of loaded cells. Without them the earlier drawing stays.
   link(roads,map){index=roads;cells=map},
   build:cell=>index?draw(cell):null,
+  // The raised middle strips within reach of a point.
+  strips(x,z,r){const out=[];if(cells)for(let i=Math.floor((x-r)/SIZE)-1;i<=Math.floor((x+r)/SIZE)+1;i++)for(let j=Math.floor((z-r)/SIZE)-1;j<=Math.floor((z+r)/SIZE)+1;j++)for(const q of cells.get(i+':'+j)?.strips||[])if(hypot((q.x+q.u)/2-x,(q.z+q.v)/2-z)<r+hypot(q.u-q.x,q.v-q.z)/2)out.push(q);return out},
   // Cells at the rim of the loaded area are drawn before their neighbours arrive. Once those are in, draw them again, one a frame.
   refine(){if(!waiting)return;let left_=false;for(const c of cells.values())if(c.partRoads&&c.root.parent){if(whole(c)){draw(c);return}left_=true}waiting=left_},
   // Should this junction have traffic lights?
