@@ -11,7 +11,7 @@ export const sunDirection=new T.Vector3(Math.cos(HEIGHT)*Math.cos(AZIMUTH),Math.
 export const SUN=[7.1,6.65,5.6]
 
 // Surfaces read their pictures a little sharper than usual. The jittered frames smooth what that leaves rough.
-export const CRISP='#undef texture2D\n#define texture2D(s,u) texture(s,u,-.7)\n'
+export const CRISP='#undef texture2D\n#define texture2D(s,u) texture(s,u,-.5)\n'
 
 const skyCode=`
 uniform sampler2D skyBase,skyDetail;
@@ -42,7 +42,7 @@ void main(){
  float reach=1.5,wide=min(reach*.5/(lens.y*-P.z),.16),seed=noise(gl_FragCoord.xy+frame*5.588238),far=noise(gl_FragCoord.yx+frame*3.7+17.);
  float sum=0.;
  for(int i=0;i<2;i++){
-  float a=(float(i)+seed)*1.5707963;vec3 D=vec3(cos(a),sin(a),0.);reach=i==0?1.2:4.5;wide=min(reach*.5/(lens.y*-P.z),i==0?.16:.3); // close creases, then the wide shade under awnings, stalls and vehicles
+  float a=(float(i)+seed)*1.5707963;vec3 D=vec3(cos(a),sin(a),0.);reach=i==0?1.2:4.5;wide=min(reach*.5/(lens.y*-P.z),i==0?.14:.2); // close creases, then the wide shade under awnings, stalls and vehicles
   vec3 axis=normalize(cross(D,V)),flat_=N-axis*dot(N,axis);
   float len=length(flat_),c=clamp(dot(flat_,V)/len,-1.,1.),n=sign(dot(D-V*dot(D,V),flat_))*acos(c);
   vec2 rise=vec2(-1.);
