@@ -29,7 +29,7 @@ export const asphalt=`
   vec3 wear=texture2D(pWear,m/12.7).rgb,tc=texture2D(pCol,m/2.7+.12*sin(m.yx*.37)).rgb;
   float slow=.5+.25*sin(m.x*.13+1.7*sin(m.y*.09))+.25*sin(m.y*.19+1.3*sin(m.x*.06)),grain=max(.15,1.+1.8*(dot(tc,vec3(5.5))-1.));rough=.86;`
 // The colour of a road from its tone, 0 for new and dark, 1 for old and pale.
-export const tarmac=t=>`mix(vec3(.06,.06,.061),vec3(.1,.0975,.093),${t})*grain*(.84+.16*slow+.24*wear.g)`
+export const tarmac=t=>`mix(vec3(.049,.0495,.051),vec3(.1,.096,.0905),${t})*grain*(.84+.16*slow+.24*wear.g)`
 // A line h wide each way at distance d, for a pixel w wide. Far away it fades and does not flicker.
 export const line=`
   #define LINE(d,h,w) (clamp((h-(d))/(w)+.5,0.,1.)*min(1.,2.*(h)/(w)))`
@@ -37,7 +37,7 @@ export const paint={white:'vec3(.68,.67,.63)',yellow:'vec3(.64,.4,.065)'}
 // Block paving, from p in metres along and across. tone picks the colour of the blocks, edge is the distance to the nearest side.
 export const paving=(p,tone,edge)=>`
   vec3 tc=texture2D(pCol,${p}/2.).rgb/vec3(.064,.042,.032),wear=texture2D(pWear,vW.xz*.083).rgb;float t_=${tone},lum=dot(tc,vec3(.3333));
-  vec3 base=t_<.45?vec3(.275,.158,.112):t_<.72?vec3(.262,.188,.14):t_<.9?vec3(.315,.236,.172):vec3(.262,.246,.215);
+  vec3 base=t_<.45?vec3(.3,.172,.116):t_<.72?vec3(.32,.218,.152):t_<.9?vec3(.34,.258,.182):vec3(.262,.246,.215);
   vec3 c=base*mix(vec3(lum),tc,t_<.9?.75:.2)*(.72+.5*wear.g);
   // Patches mended with plain cement, and dirt that gathers in the joints and along both sides.
   float mend=smoothstep(.735,.75,wear.b+.03*lum);c=mix(c,vec3(.27,.25,.212)*(.7+.5*wear.g),mend);
@@ -72,10 +72,9 @@ export function roadSurfaces(surf){
   }
   // edge_: distance to a kerb, a verge or the strip down the middle.
   float middle=step(vEdge.w,-.5)*step(-1.5,vEdge.w)*step(.5,open)*step(2.5,style),edge_=min(min(dl+9.*(1.-kl),dr+9.*(1.-kr)),dr-.5+9.*(1.-middle));
-  vec3 dirt=vec3(.255,.158,.102)*(.7+.6*wear.g);
+  vec3 dirt=vec3(.235,.175,.107)*(.7+.6*wear.g);
   if(raw>.5){ // no kerb: the asphalt breaks off into dirt
-   float eat=style==5.?.85:style==4.?.2:half_>3.9?.22:.36,e=edge_+((slow-.5)*1.1+(wear.g-.5)*1.5+(wear.b-.5)*.7+(grain-1.)*.16)*(style==4.?.22:half_>3.9?.34:.5),dust=1.-smoothstep(eat-.05,eat+.05,e),film=1.-smoothstep(eat,eat+1.4,e),lip=smoothstep(eat+.15,eat+.04,e);
-   c=mix(c,dirt*.62,film*.42);c*=1.-.4*lip;c=mix(c,dirt*(.55+.45*grain),dust);rough=mix(rough,.95,dust);}
+   float e=edge_+(wear.b-.5)*1.1+(wear.g-.5)*.8;c=mix(c,dirt*(.35+.35*grain),.6*smoothstep(style==5.?2.:style==4.?.5:1.3,.1,e));rough=.9;}
   else{float e=edge_+.8*(wear.b-.5)+.2*(wear.g-.5);c=mix(c,vec3(.2,.155,.112)*(.5+.5*grain),.42*smoothstep(.95,.1,e)+.34*smoothstep(.2,.02,edge_));}
   if(open>.5&&style>0.&&style<4.||vJunc.z>.5){
    float w=fwidth(x)+1e-4,f=fwidth(vLane.y),j=vJunc.x,wj=fwidth(j)+1e-4;${line}
@@ -87,9 +86,9 @@ export function roadSurfaces(surf){
     white=max(white,vEdge.w<-1.5?LINE(abs(dr),.06,w)*dash:vEdge.w<-.5?(style==3.?LINE(abs(dr-.86),.065,w):LINE(abs(abs(dr)-.15),.06,w)):0.);
    }
    if(lines>.5){
-    float zig=vJunc.z>1.5&&j>4.2&&j<15.?.42*abs(fract(j/2.6)-.5)*2.:0.,yl=LINE(abs(dl-.62-zig),.055+.04*step(.001,zig),w)*step(.5,vEdge.y),yr=LINE(abs(dr-.62-zig),.055+.04*step(.001,zig),w)*step(.5,vEdge.w);
-    // Yellow by the kerb. White along an open verge, and on the right of a one-way road.
-    if(lines>1.5)white=max(white,max(yl,yr));else if(style==3.){yellow=yl;white=max(white,yr);}else yellow=max(yl,yr);
+    float zig=vJunc.z>1.5&&j>4.2&&j<15.?.42*abs(fract(j/2.3)-.5)*2.:0.,yl=LINE(abs(dl-.62-zig),.055,w)*step(.5,vEdge.y),yr=LINE(abs(dr-.62-zig),.055,w)*step(.5,vEdge.w);
+    // Yellow by the kerb, in a zigzag before a crossing. White along an open verge, and on the right of a one-way road.
+    if(lines>1.5&&zig==0.)white=max(white,max(yl,yr));else if(style==3.&&zig==0.){yellow=yl;white=max(white,yr);}else yellow=max(yl,yr);
     yellow*=1.-walk;white*=1.-walk;
    }
    if(vJunc.z>.5){
@@ -123,13 +122,15 @@ export function roadSurfaces(surf){
 
  const paver=surface('paver',{uv:2,part:3},{pCol:P.brick[0],pWear},paving('vUv','vPart.x','min(vPart.y,vPart.z)'))
 
- // Red dirt with stones. uv.x runs from 0 at the asphalt to 1 at the far side, where it frays into the ground beyond. uv.y is 0 behind a pavement.
+ // Red dirt with stones. uv.x is metres out from the edge of the asphalt, below zero where dirt lies over the asphalt, and uv.y the width.
+ // Both sides fray. Behind a pavement uv.y is 0 and uv.x runs to 1 at the far side.
  const verge=surface('verge',{uv:2},{pCol:P.laterite[0],pNor:P.laterite[1],pWear},`
-  vec2 m=vW.xz;vec3 tc=texture2D(pCol,m/2.3).rgb,wear=texture2D(pWear,m/12.7).rgb;float lum=dot(tc,vec3(.2126,.7152,.0722))/.1225,out_=vUv.x+.9*(wear.b-.5)+.08*(lum-1.)+.1*sin(m.x*2.3+2.*sin(m.y*1.9));
-  if(out_>(vUv.y>.01?.78:.95))discard;
+  vec2 m=vW.xz;vec3 tc=texture2D(pCol,m/2.3).rgb,wear=texture2D(pWear,m/12.7).rgb;
+  float lum=dot(tc,vec3(.2126,.7152,.0722))/.1225,part=vUv.y>.01?vUv.x/vUv.y:vUv.x,out_=part+.9*(wear.b-.5)+.08*(lum-1.)+.1*sin(m.x*2.3+2.*sin(m.y*1.9));
+  if(out_>(vUv.y>.01?.78:.95)||-vUv.x>.05+.07*lum+.5*smoothstep(.3,.8,wear.b*.75+wear.g*.35+.12*sin(m.x*3.1+2.*sin(m.y*2.7))))discard;
   tilt=(texture2D(pNor,m/2.3).xy-vec2(.455))*1.5;rough=.96;
-  vec3 c=mix(vec3(lum*.1225),tc,.6)*1.5*(.7+.6*wear.g);
-  float green=smoothstep(.5,.66,wear.g*.55+wear.b*.3+.28*vUv.x+.05*lum)*smoothstep(.2,.45,vUv.x);
+  vec3 c=mix(vec3(lum*.1225),tc*vec3(.86,1.16,.85),.34+.4*wear.b)*1.5*(.7+.6*wear.g);
+  float green=smoothstep(.5,.66,wear.g*.55+wear.b*.3+.28*part+.05*lum)*smoothstep(.2,.45,part);
   diffuseColor.rgb=mix(c,vec3(.088,.1,.036)*(.5+.5*lum),green*.85);`)
  // A steel fence of bent tube along the middle of a road, drawn on one flat sheet. uv: metres along, and up from 0 to 1.
  const rail=surface('rail',{uv:2},{clock:surf.clock},`
