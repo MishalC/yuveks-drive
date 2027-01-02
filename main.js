@@ -376,7 +376,7 @@ function storefronts(cell){
  }
 }
 function build(cell){
- let {items,root}=cell;cell.sprites=[];storefronts(cell);seed=1+abs(131*cell.i+7919*cell.j)
+ let {items,root}=cell;cell.sprites=[];if(!city.buildings)storefronts(cell);seed=1+abs(131*cell.i+7919*cell.j)
  for(let q of items){
  if(q.k=='b'){
  let [X,Z]=q.p[0];q.levels=clamp(parseInt(q.n)||pick(hypot(X,Z+3100)<2500?[2,3,4,5,6,9]:[1,1,2,2,2,3,4]),1,46)
@@ -510,6 +510,7 @@ root.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});s.add(root)
 function pump(){
  request()
  if(pending.length)build(pending.shift())
+ city.buildings?.update(x,z)
  ground.position.set(x,-.09,z);grass.offset.set(x*110/1500,-z*110/1500)
 }
 const landmarks=new T.Group();s.add(landmarks)
