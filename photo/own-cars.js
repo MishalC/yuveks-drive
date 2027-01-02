@@ -4,7 +4,7 @@
 import * as T from 'three'
 import {sunDirection,SUN as LIGHT} from './look.js'
 
-const FILES=['suv','hatch',,'tuk'],PLATES=['CBL-4271','CAH-0924','BFK-3196','ABJ-0427']
+const FILES=['suv','hatch','bike','tuk'],PLATES=['CBL-4271','CAH-0924','BFK-3196','ABJ-0427']
 
 // Same plate as the traffic's, drawn larger because the camera is always close to it. White in front, yellow behind.
 function plates(text){
@@ -89,9 +89,9 @@ function materials(own,sheet,wear,meta){
    ${rolling?`else if(code==9.){float r=length(vL.yz),a=atan(vL.z,vL.y),o=vL.x;
     if(r>tyre.x-.014){float b=fract(a*11.+abs(o)*26.*sign(o)),z=step(.42*tyre.z,abs(o)),g=min(abs(abs(o)-.42*tyre.z),abs(o));base*=(1.-.75*smoothstep(.17,.08,b)*(.3+.7*z))*(1.-.85*smoothstep(.0062,.0035,g));}
     else{float k=(r-tyre.y)/(tyre.x-tyre.y),l=fract(a*9.55);base*=1.+.5*smoothstep(.035,.0,abs(k-.16))-.5*smoothstep(.02,.0,abs(k-.24))+.35*smoothstep(.02,.0,abs(k-.86));base*=1.+.7*step(.4,k)*step(k,.6)*step(.4,l)*step(.3,fract(l*7.+k*3.))*step(fract(a*.6366),.34);}
-    base=mix(base,vec3(.16,.135,.1),.02+.14*mottle);}`:''}
+    base=mix(base,vec3(.16,.135,.1),(.02+.14*mottle)*${(meta.dust??1).toFixed(3)});}`:''}
    // Road dust: thick low down and behind the wheels, a thin film higher up. It dulls the shine where it lies.
-   float low=smoothstep(.72,.12,vP.y)*(.04+.6*mottle*mottle)+.06*smoothstep(1.,.45,vP.y)*streak,film=.015*streak*step(.25,vP.y);float dust=(low+film)*(1.-.55*step(rough,.12)*(1.-painted))*(1.-.5*step(.5,code)*step(code,6.5))*${rolling?'.55':'1.'};
+   float low=smoothstep(.72,.12,vP.y)*(.04+.6*mottle*mottle)+.06*smoothstep(1.,.45,vP.y)*streak,film=.015*streak*step(.25,vP.y);float dust=(low+film)*(1.-.55*step(rough,.12)*(1.-painted))*(1.-.5*step(.5,code)*step(code,6.5))*${((meta.dust??1)*(rolling?.55:1)).toFixed(3)};
    base=mix(base,vec3(.2,.168,.125),dust*.55);rough=mix(rough,.9,dust*.7);
    diffuseColor.rgb=base;`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.05,1.);')
@@ -103,7 +103,7 @@ function materials(own,sheet,wear,meta){
    .replace('#include <lights_fragment_maps>',()=>T.ShaderChunk.lights_fragment_maps.replace('clearcoatRadiance +=','if(material.clearcoat>.01)clearcoatRadiance +='))
    .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=open;float seen=min(1.,open*1.5);reflectedLight.indirectSpecular*=seen*seen;clearcoatSpecularIndirect*=seen*seen;')
   }
-  m.customProgramCacheKey=()=>'own-skin'+(rolling?meta.middle:'');return m
+  m.customProgramCacheKey=()=>'own-skin'+(meta.dust??1)+(rolling?meta.middle:'');return m
  }
  // Glass and lenses: the colour's alpha says how much they hide, the sky lies on top at full strength.
  const glass=new T.MeshStandardMaterial({roughness:.05,metalness:0,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor})
