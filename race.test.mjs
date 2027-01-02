@@ -23,8 +23,8 @@ const around=(x,z,r=4)=>index.search({minX:x-r,minY:z-r,maxX:x+r,maxY:z+r}),stre
   for(const o of [-6.5,-2.2,0,2.2,6.5]){const c=at(s,o),e=street.level(c.x,c.z,0);assert(e.R&&e.best<margin(e.R,c.x,c.z)+.35,`off the road at ${s} m, ${o}`);assert(!e.wall,`a wall at ${s} m`);assert.equal(e.y,0,'the road is flat')}
   for(const t of roads)if(t.n==='Marine Drive'&&hypot((t.x+t.u)/2-m.x,(t.z+t.v)/2-m.z)<3){assert.equal(t.w,WIDE);assert.notEqual(t.one,'yes','one-way piece')}
  }
- // No building stands across the road. Corners that reach over the kerb are pulled back by photo/buildings.js.
- for(const q of all)if(q.k==='b'){const x=q.p.reduce((n,p)=>n+p[0],0)/q.p.length,z=q.p.reduce((n,p)=>n+p[1],0)/q.p.length,t=locate(x,z);if(t.s>-20&&t.s<LENGTH+150)assert(t.d>9,`a building on the road at ${t.s.toFixed()} m`)}
+ // No building reaches onto the road. The map loader sets them back; a sliver of a few centimetres it leaves to photo/buildings.js.
+ for(const q of all)if(q.k==='b')for(const [x,z] of q.p){const t=locate(x,z);if(t.s>-20&&t.s<LENGTH+150)assert(t.d>WIDE/2-.3,`a building corner on the road at ${t.s.toFixed()} m, ${t.d.toFixed(1)} m from the middle`)}
 }
 // ---- Every vehicle can drive it from start to finish on its own, without hitting anything, and nobody can leave the road.
 const steerAlong=(c,lane=0,ahead=10)=>{const q=locate(c.x,c.z),t=at(q.s+ahead+abs(c.v)*.35,lane),want=Math.atan2(c.x-t.x,c.z-t.z),off=Math.atan2(sin(want-c.yaw),cos(want-c.yaw));return Math.max(-1,Math.min(1,off*3))}
