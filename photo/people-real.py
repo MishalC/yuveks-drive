@@ -1,8 +1,9 @@
 # Builds the people for the photo look from Microsoft Rocketbox (MIT licence, see docs/licenses.txt): docs/photo/crowd.bin, crowd.webp and crowd-n.jpg.
-# usage: python photo/people-real.py <rocketbox/Assets> <blender.exe> <folder for temporary files> [--view]
+# usage: python photo/people-real.py <rocketbox/Assets> <blender.exe> <folder for temporary files>
 # Rocketbox gives the bodies, faces, folds and movements. Their own colours are taken out here and given back by photo/crowd.js, person by
 # person. Sarongs, sarees, skirts, hair without a hat, short sleeves, umbrellas and bags are made here.
 import sys,os,subprocess,pickle,importlib.util
+sys.dont_write_bytecode=True # compiled copies hold the path of this computer, and the repo is public
 here=os.path.dirname(os.path.abspath(__file__));spec=importlib.util.spec_from_file_location('kit',here+'/people-kit.py');kit=importlib.util.module_from_spec(spec);spec.loader.exec_module(kit)
 from importlib import import_module
 import numpy as np
@@ -385,21 +386,18 @@ def movement(body,source,ring,file,n,small,pose):
  if small: # the real soles decide how high a walker is: where a heel or a toe would dip, the whole body rises a little
   sole=SOLES.setdefault(ring,bare_feet(body,.05));dip=np.array([min(0,posed(sole,T[f],J[f],body)[0][:,1].min()) for f in range(n)]);hip[:n,1]-=np.minimum(dip,(np.roll(dip,1)+2*dip+np.roll(dip,-1))/4);hip[n]=hip[0];J=chain(T,hip,body)
  q,_=rings_for(J,body,*RINGS['man' if ring!='woman' else 'woman'],True);return T,hip,q,far,(len(mv['turns'])-1)/mv['fps']
-if '--view' in sys.argv:
- VIEW=sys.argv[-1];exec(open(TEMP+'/view-now.py').read())
-
-if '--view' not in sys.argv:
- kinds=[(heads,(1500,300,72),lambda v:v[0]),(bodies,(2700,700,200),lambda v:v[0]),(things,(420,130,40),lambda v:v)];names=[n for k,_,_ in kinds for n in k];meshes=[g(k[n]) for k,_,g in kinds for n in k];counts=[c for k,c,_ in kinds for n in k]
- # Further off, heads end at the neck: the skin below it is hidden, and would be pulled into long dark slivers.
- low=[cut(m,m.P[:,1]-{'man':1.47,'woman':1.425,'child':1.17}[next(k for k,t in TAKES.items() if t[0] is b)]) for m,b in heads.values()];k=len(heads);made=lighten(meshes+low,[c[:1] if i<k else c for i,c in enumerate(counts)]+[(300,96)]*k,blender,TEMP,pickle);light=[made[i]+made[len(meshes)+i] for i in range(k)]+made[k:len(meshes)];flat_=[l for levels in zip(*light) for l in levels];data,info=streams(flat_);takes=[];cols=[]
- for c,(body,source,list_) in TAKES.items():
-  for name,file,n,small,pose in list_:
-   T,hip,q_,far,sec=movement(body,source,c,file,n,small,pose);takes.append([c,name,n,round(far,4),round(sec,3)]);q=quat(T)
-   for f in range(1,len(q)):q[f]=np.where((q[f]*q[f-1]).sum(-1,keepdims=True)<0,-q[f],q[f])
-   cols.append(np.concatenate([np.round(q.reshape(len(q),-1)*32000),np.round(hip*16000),np.round(q_.reshape(len(q_),-1)*16000)],1))
- motion=steps_of(np.concatenate(cols).T.ravel());who=lambda b:next(k for k,t in TAKES.items() if t[0] is b)
- head_=dict(heads=[[n,who(v[1])] for n,v in heads.items()],bodies=[[n,who(v[1])] for n,v in bodies.items()],things=[*things],points=info,takes=takes,parents=PARENT,rest={c:np.round(t[0].head,4).tolist() for c,t in TAKES.items()},ring=RING)
- text=json.dumps(head_,separators=(',',':')).encode();text+=b' '*(-len(text)%4);open(OUT+'crowd.bin','wb').write(gzip.compress(struct.pack('<I',len(text))+text+data+motion,9,mtime=0))
- Image.fromarray((np.clip(srgb(sheet.ink),0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd.webp',quality=80,method=6);Image.fromarray((np.clip(sheet.lie,0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd-n.jpg',quality=78,subsampling=0)
- for n,l in zip(names,light):print(n.ljust(12),[(len(m.P),len(m.tri),len(strip(m.tri))) for m in l])
- size=[os.path.getsize(OUT+f) for f in ('crowd.bin','crowd.webp','crowd-n.jpg')];print('files',*[v//1024 for v in size],'KB');assert sum(size)<3e6,'over 3 MB'
+# ---- the files
+kinds=[(heads,(1500,300,72),lambda v:v[0]),(bodies,(2700,700,200),lambda v:v[0]),(things,(420,130,40),lambda v:v)];names=[n for k,_,_ in kinds for n in k];meshes=[g(k[n]) for k,_,g in kinds for n in k];counts=[c for k,c,_ in kinds for n in k]
+# Further off, heads end at the neck: the skin below it is hidden, and would be pulled into long dark slivers.
+low=[cut(m,m.P[:,1]-{'man':1.47,'woman':1.425,'child':1.17}[next(k for k,t in TAKES.items() if t[0] is b)]) for m,b in heads.values()];k=len(heads);made=lighten(meshes+low,[c[:1] if i<k else c for i,c in enumerate(counts)]+[(300,96)]*k,blender,TEMP,pickle);light=[made[i]+made[len(meshes)+i] for i in range(k)]+made[k:len(meshes)];flat_=[l for levels in zip(*light) for l in levels];data,info=streams(flat_);blocks=sum(-(-n//128) for _,n in info);longest=max(n for _,n in info);print('blocks',blocks,'of 2048, longest strip',longest,'of 8191');assert blocks<2048 and longest<8192,'too many points for the numbers in crowd.js';takes=[];cols=[]
+for c,(body,source,list_) in TAKES.items():
+ for name,file,n,small,pose in list_:
+  T,hip,q_,far,sec=movement(body,source,c,file,n,small,pose);takes.append([c,name,n,round(far,4),round(sec,3)]);q=quat(T)
+  for f in range(1,len(q)):q[f]=np.where((q[f]*q[f-1]).sum(-1,keepdims=True)<0,-q[f],q[f])
+  cols.append(np.concatenate([np.round(q.reshape(len(q),-1)*32000),np.round(hip*16000),np.round(q_.reshape(len(q_),-1)*16000)],1))
+motion=steps_of(np.concatenate(cols).T.ravel());who=lambda b:next(k for k,t in TAKES.items() if t[0] is b)
+head_=dict(heads=[[n,who(v[1])] for n,v in heads.items()],bodies=[[n,who(v[1])] for n,v in bodies.items()],things=[*things],points=info,takes=takes,parents=PARENT,rest={c:np.round(t[0].head,4).tolist() for c,t in TAKES.items()},ring=RING)
+text=json.dumps(head_,separators=(',',':')).encode();text+=b' '*(-len(text)%4);open(OUT+'crowd.bin','wb').write(gzip.compress(struct.pack('<I',len(text))+text+data+motion,9,mtime=0))
+Image.fromarray((np.clip(srgb(sheet.ink),0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd.webp',quality=80,method=6);Image.fromarray((np.clip(sheet.lie,0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd-n.jpg',quality=78,subsampling=0)
+for n,l in zip(names,light):print(n.ljust(12),[(len(m.P),len(m.tri),len(strip(m.tri))) for m in l])
+size=[os.path.getsize(OUT+f) for f in ('crowd.bin','crowd.webp','crowd-n.jpg')];print('files',*[v//1024 for v in size],'KB');assert sum(size)<3e6,'over 3 MB'

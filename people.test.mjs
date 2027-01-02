@@ -72,6 +72,13 @@ for(const who in made.takes)for(const [name,t] of Object.entries(made.takes[who]
  if(t.far)for(let f=0;f<t.n;f++){const m=[17,21].map(b=>{const a=toe(b,f),c=toe(b,f+1);return [max(a[1],c[1])-made.info.rest[who][b][1],Math.abs(c[2]-a[2]+t.far/t.n)]}).sort((a,b)=>a[0]-b[0])[0];if(m[0]<.004)slide=max(slide,m[1]);if(m[0]<.004)assert.ok(m[1]<.03,`${who} ${name} frame ${f}: the standing foot slides ${(m[1]*1e3).toFixed(0)} mm`)}
 }
 console.log('people file',sizes.map(v=>Math.round(v/1024)+' KB').join(' '),'lowest points',low.toFixed(3),'to',high.toFixed(3),'m, standing foot moves at most',(slide*1e3).toFixed(0),'mm a frame')
+// The same in the street: a person of any size moves on by p.step, and the standing foot has to stay where it is.
+{const {stride}=await import('./photo/crowd-cast.js');let worst=0,quick=0
+ for(let k=1;k<1500;k++)for(const mode of ['walk','cross']){
+  const p={key:Math.imul(k,2654435761)>>>0,mode,speed:1.3},c=cast(p,undefined,made),t=made.takes[c.who][c.walk],on=stride(t,c)/t.n;if(mode==='cross')quick=max(quick,2*1.6/stride(t,c))
+  for(let f=0;f<t.n;f++){const m=[17,21].map(b=>{const r=made.info.rest[c.who][b],at=(f,a)=>{const q=((t.row+f)*W+b*3+a)*4;return poses[q]*r[0]+poses[q+1]*r[1]+poses[q+2]*r[2]+poses[q+3]};return [max(at(f,1),at(f+1,1))-r[1],Math.abs((at(f+1,2)-at(f,2))*c.tall*c.wide+on)]}).sort((a,b)=>a[0]-b[0])[0];if(m[0]<.002)worst=max(worst,m[1])}
+ }
+ assert.ok(worst<.006,'the standing foot slides '+(worst*1e3).toFixed(0)+' mm a frame in the street');assert.ok(quick<3.1,'somebody crosses at '+quick.toFixed(1)+' steps a second');console.log('in the street the standing foot moves at most',(worst*1e3).toFixed(1),'mm a frame; quickest crossing',quick.toFixed(1),'steps a second')}
 // Children from school are never alone: each has a grown-up or another child within two metres.
 {const places=createPlaces({near:()=>({best:5}),starts:[['Nugegoda',0,0]]});let kids=0
  for(let g=0;g<40;g++){places.plan({x:g*400,z:0,yaw:0,cells:null,roads:Array.from({length:60},(_,i)=>({id:g*100+i,i:0,w:12,d:40,x:g*400+i*40-1200,z:0,u:g*400+i*40-1160,v:0,a:PI/2}))});const l=places.list;for(const p of l)if(p.kind){kids++;assert.ok(l.some(o=>o!==p&&hypot(o.x-p.x,o.z-p.z)<2),'a child alone')}}

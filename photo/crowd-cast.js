@@ -10,6 +10,8 @@ const SAREE=['#80505a','#55736f','#9a7656','#665e7b','#667a62','#8f6675','#5a6c8
 const MEN=[['shirt',.2],['slippers',.2],['office',.17],['tee',.14],['loose',.09],['shorts',.05],['sarong',.06],['sarongtee',.03],['kurta',.06]],WOMEN=[['saree',.17],['osariya',.05],['skirt',.17],['frock',.07],['trousers',.17],['kameez',.17],['scarf',.12],['dress',.08]],SITS={man:[['shirt',.4],['slippers',.4],['tee',.2]],woman:[['trousers',.6],['scarf',.4]]}
 export const FACES={shirt:['moustache','short','neat','old','goatee','bearded'],slippers:['moustache','old','short','neat','cap','beard','goatee'],office:['neat','moustache','short','old','goatee'],tee:['cap','short','neat','goatee','bearded'],loose:['short','goatee','moustache','bearded','neat','beard'],shorts:['cap','short','neat','goatee'],sarong:['old','moustache','neat','goatee'],sarongtee:['old','moustache','short'],frock:['tied','tied2'],kurta:['beard'],saree:['tied','tied2'],osariya:['tied','tied2'],skirt:['tied','tied2'],trousers:['tied2','tied'],kameez:['tied2','tied'],scarf:['scarf'],dress:['scarf'],schoolboy:['boy'],schoolgirl:['plaits','plaits','girlscarf']}
 const CLOTHED=new Set(['saree','osariya','sarong','sarongtee']),hex=h=>parseInt(h.slice(1),16)
+// Ground covered by one round of steps, in metres. A person drawn broader also steps further, because width and depth grow together.
+export const stride=(take,c)=>take.far*c.tall*c.wide
 // asked: one outfit for everybody, to look at it from the console. p.kind: set where only a school child fits.
 export function cast(p,asked,made){
  let h=p.key>>>0;const r=()=>{h=Math.imul(h^h>>>15,2246822519)+0x9e3779b9>>>0;return (h>>>7)/33554432},pick=a=>a[floor(r()*a.length)],draw=list=>{let v=r();for(const [n,w] of list)if((v-=w)<0)return n;return list[0][0]},shade=()=>{let v=r()*HOW_MANY.reduce((a,b)=>a+b),i=0;while((v-=HOW_MANY[i])>=0)i++;return SKIN[i]}
@@ -42,9 +44,10 @@ export function cast(p,asked,made){
  if(!sits&&who!=='child'&&!c.thing){const h=r();if(man&&age>.6&&h<.4){stand='behind';if(!CLOTHED.has(body))walk='stroll'}else if(h>.8&&['stand','wait'].includes(p.mode)&&!stand)stand='fold';else if(h<.1&&!walk&&!CLOTHED.has(body)&&body!=='dress'){walk='read';c.thing='phone'}}
  if(man&&!c.thing&&age>.4&&r()<.4)c.thing='glasses'
  if(p.mode==='talk'&&!c.thing&&(p.turn===0||r()<.4))stand='talk'
+ if(p.mode==='cross'){if(['umbrella','phone','phonew'].includes(c.thing))c.thing=null;stand=['wait','fold','behind'].includes(stand)?stand==='wait'?null:stand:stand==='phone'?null:stand;walk=who==='woman'?CLOTHED.has(body)||body==='dress'?'slow':'walk':CLOTHED.has(body)?'slow':'walk2'} // brisk, long steps: the road is crossed at a set speed
  c.walk=walk??(CLOTHED.has(body)||body==='dress'?'short':pick(who==='man'?age>.75?['slow']:['walk','walk2','slow']:who==='child'?['walk','walk2']:['walk','slow']));c.rest=stand??pick(man?['idle','idle2','look']:who==='child'?['idle','look']:['idle','idle2'])
  if(who==='woman'&&['phone','carrier'].includes(c.thing))c.thing+='w' // shaped for a shorter arm
  c.tones=[shade(),upper,lower,extra].map(hex);c.code=round(grey*15)+16*top+128*wrap+1024*hem+2048*bald+4096*shaved
- const go=made?.takes[c.who][c.walk];if(go&&(p.mode==='walk'||p.mode==='cross'))p.speed=go.far*c.tall/go.sec*({short:1.32,shade:1.22,slow:1.18}[c.walk]??1)*(.95+.13*hard) // at their own natural pace, with quicker steps where they are short
+ const go=made?.takes[c.who][c.walk];if(go&&(p.mode==='walk'||p.mode==='cross'))p.speed=stride(go,c)/go.sec*({short:1.32,shade:1.22,slow:1.18}[c.walk]??1)*(.95+.13*hard) // at their own natural pace, with quicker steps where they are short
  return c
 }

@@ -4,7 +4,7 @@
 // the game never waits for them: until they are there, and if they cannot be loaded, people.js draws the earlier people.
 import * as T from 'three'
 import {send} from '../send.js'
-import {cast} from './crowd-cast.js'
+import {cast,stride} from './crowd-cast.js'
 const {min,max,hypot,floor,round,sqrt,ceil}=Math
 export const NEAR=9,MIDDLE=24,BAND=1.2,ROW=32,LINE=1024,START=128,STEP=8192
 const LIMIT=64
@@ -158,7 +158,7 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
   const n=crowd.count;if(n>=LIMIT)return;const i=n*ROW+16,c=who,{takes}=made,set=takes[c.who],walk=set[c.walk],rest=set[c.rest],s=c.tall*(crowd.castShadow?1.6:1),parts=made.parts[level],code=a=>a?a[0]*STEP+a[1]:0,turn=x=>x-floor(x)
   at.position.set(p.x,p.y,p.z);at.rotation.set(0,p.a,0);at.scale.set(s*c.wide,s,s*c.wide);at.updateMatrix();crowd.setMatrixAt(n,at.matrix);at.matrix.toArray(v,n*ROW)
   v[i]=code(parts['head '+c.head]);v[i+1]=code(parts['body '+c.body]);v[i+2]=c.thing?code(parts['thing '+c.thing]):0;v[i+3]=rest.row+turn(p.time/rest.sec+c.seed)*rest.n
-  v[i+4]=walk.row+turn(p.step/(walk.far*c.tall)+c.seed)*walk.n;v[i+5]=p.pace;v[i+6]=fade;v[i+7]=c.seed;for(let k=0;k<4;k++)v[i+8+k]=c.tones[k]
+  v[i+4]=walk.row+turn(p.step/stride(walk,c)+c.seed)*walk.n;v[i+5]=p.pace;v[i+6]=fade;v[i+7]=c.seed;for(let k=0;k<4;k++)v[i+8+k]=c.tones[k]
   v[i+12]=c.code;v[i+13]=c.seed;v[i+14]=c.face;v[i+15]=c.belly;crowd.count=n+1
  }
  return {
