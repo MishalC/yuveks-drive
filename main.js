@@ -819,7 +819,7 @@ function updateCars(dt){
  const on=photo&&(t.h0!==undefined||next.h0!==undefined),extra=on?min(next.d*.5,dir>0?car.f-t.d:-car.f):0
  car.t=t=next;dir=car.dir;car.f=dir>0?extra:t.d-extra;const k=on&&!car.gap?.from?dt*(car.rate||0)*(car.pace||1):0;car.gap={from:m.position.clone(),a:m.rotation.y};car.gap.from.x+=sin(m.rotation.y)*k;car.gap.from.z+=cos(m.rotation.y)*k
  }
- let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&(t.w>=12||t.back&&t.w>=7)?min(2.4,t.w/4)*car.lane:off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
+ let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&(t.w>=12||t.back&&t.w>=7)?min(2.4,t.w/4)*car.lane-(t.w>=10&&expressway(t)):off;if(photo)off+=(dir||1)*car.sway*(t.w<10?.45:1)
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
  m.position.y+=roadHeight(t,m.position.x,m.position.z);m.pitch=t.h0===undefined?0:Math.atan((t.h1-t.h0)/t.d)*dir;m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
  if(photo&&car.gap){ // from one road to the next it turns over a few metres instead of all at once

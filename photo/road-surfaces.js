@@ -48,9 +48,10 @@ export function roadSurfaces(surf){
  const P=surf.photos,pWear=surf.wear
  const road=surface('road',{uv:2,edge:4,lane:4,junc:4},{pCol:P.asphalt[0],pWear},`
   vec2 m=vW.xz;${asphalt}
-  float x=vUv.x,s=vUv.y,style=floor(vLane.x+.1),open=step(vLane.x-style,.25),half_=vLane.z,tone=vLane.w,far=abs(x),code=floor(vJunc.w+.5),raw=step(3.5,code),lines=code-4.*raw;
+  float s=vUv.y,style=floor(vLane.x+.1),open=step(vLane.x-style,.25),half_=vLane.z,tone=vLane.w,code=floor(vJunc.w+.5),raw=step(3.5,code),lines=code-4.*raw,wide=step(2.5,lines),x=vUv.x+wide,far=abs(x);half_-=1.6*wide; // wide: an expressway, its lanes moved over by a paved shoulder on the left
   float dl=vEdge.x,dr=vEdge.z,kl=clamp(vEdge.y,0.,1.),kr=clamp(vEdge.w,0.,1.),small=step(half_,3.9);
   vec3 c=${tarmac('clamp(tone+.4*small,0.,1.1)')};
+  c*=1.-.2*wide*vec3(.85,1.,1.25);
   // Tyres polish two pale bands in every lane. Oil drips between them.
   float split_=min(half_*.6,3.75),mid=style==2.?(far<split_?split_*.5:(split_+half_-.6)*.5):style==3.&&x>0.&&vEdge.w<-.5?clamp((x+dr-.86)*.5,.9,2.4):min(2.4,half_*.5),inLane=abs(far-mid),band=max(0.,1.-abs(inLane-.78)*1.7),oil=max(0.,1.-inLane*2.2)*(1.-small*.6);
   c*=1.+.17*band*(.45+wear.b);c*=1.-.2*oil*(.4+wear.b);rough-=.08*band;
@@ -65,7 +66,7 @@ export function roadSurfaces(surf){
     c=mix(c,c*(fract(h.x*57.)<.7?.68:1.2),in_);c=mix(c,vec3(.03),rim*.55);}
    // A seam of tar where two strips of asphalt meet.
    if(half_>3.9&&h.y>.45){float w=fwidth(x)+1e-4;c=mix(c,vec3(.03),.5*clamp((.022-abs(x-half_*.29-.05*sin(s*.6)))/w+.5,0.,1.)*min(1.,.044/w));}
-   if(half_>3.&&h.x>.74){ // iron covers over the drains
+   if(half_>3.&&h.x>.74&&wide<.5){ // iron covers over the drains
     vec2 q=vec2(x-(h.y-.5)*half_*1.1,s-row*29.-6.-h.y*17.);float r=length(q),f=fwidth(r)+.004;
     if(r<.6){float lid=1.-smoothstep(.3,.3+f,r),ring=1.-smoothstep(.05,.05+f,abs(r-.36)),bars=smoothstep(.3,.7,abs(fract(q.x*9.)-.5)*2.)*smoothstep(.3,.7,abs(fract(q.y*9.)-.5)*2.);c=mix(c,vec3(.17,.16,.145),ring*.6);c=mix(c,vec3(.062,.05,.04)*(.6+.8*bars),lid);}
    }
@@ -86,7 +87,7 @@ export function roadSurfaces(surf){
     white=max(white,vEdge.w<-1.5?LINE(abs(dr),.06,w)*dash:vEdge.w<-.5?(style==3.?LINE(abs(dr-.86),.065,w):LINE(abs(abs(dr)-.15),.06,w)):0.);
    }
    if(lines>.5){
-    float zig=vJunc.z>1.5&&j>4.2&&j<15.?.42*abs(fract(j/2.3)-.5)*2.:0.,yl=LINE(abs(dl-.62-zig),.055,w)*step(.5,vEdge.y),yr=LINE(abs(dr-.62-zig),.055,w)*step(.5,vEdge.w);
+    float zig=vJunc.z>1.5&&j>4.2&&j<15.?.42*abs(fract(j/2.3)-.5)*2.:0.,yl=LINE(abs(dl-.62-1.98*wide-zig),.055+.02*wide,w)*step(.5,vEdge.y),yr=LINE(abs(dr-.62-zig),.055+.02*wide,w)*step(.5,vEdge.w);
     // Yellow by the kerb, in a zigzag before a crossing. White along an open verge, and on the right of a one-way road.
     if(lines>1.5&&zig==0.)white=max(white,max(yl,yr));else if(style==3.&&zig==0.){yellow=yl;white=max(white,yr);}else yellow=max(yl,yr);
     yellow*=1.-walk;white*=1.-walk;
