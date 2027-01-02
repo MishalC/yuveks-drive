@@ -125,7 +125,7 @@ const wallBody=`
    if(type>6.5&&type<7.5&&p.y<1.0&&p.y>.9)c=vTrim.rgb*grain;
   }else{
    // Lines that read as ledges from far off, and sit under the real ones close by.
-   float flat_=smoothstep(100.,145.,away),b=0.;
+   float flat_=smoothstep(85.,125.,away),b=0.;
    if(type>.5&&type<1.5||type==6.)b=stroke(abs(p.y-d+.04),.04,px.y)*step(abs(p.x),a+.08);
    if(dp>0.&&type!=2.&&!(low&&ground<2.5))b=max(b,stroke(abs(p.y-ys-.045),.045,px.y)*step(abs(p.x),hs));
    if((marks&8)!=0){float o=arch&&p.y>D?length(vec2(p.x,p.y-D))-a:max(abs(p.x)-a,max(d-p.y,p.y-(arch?D+9.:D)));if(type>.5&&type<9.5&&o<.17){b=max(b,1.);tilt+=vec2(sign(p.x),0.)*smoothstep(.11,.17,o)*.5;open_*=.85+.15*smoothstep(.0,.05,o);}else if(type>.5&&type<9.5)open_*=1.-.3*smoothstep(.27,.17,o);}

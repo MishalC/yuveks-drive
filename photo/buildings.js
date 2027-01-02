@@ -63,7 +63,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    const score=f.gap-(f.road>=9?6:0)-min(L,8)*.2+(f.hidden?8:0);if(f.road&&score<best){best=score;h.front=f}
    h.faces.push(f)
   })
-  if(h.faces.length<3)return false
+  if(h.faces.length<3||q.stall&&h.faces.some(f=>[0,.5,1].some(k=>[-.3,1].some(o=>occupied(f.A[0]+f.ux*f.L*k+f.nx*o,f.A[1]+f.uz*f.L*k+f.nz*o,h)))))return false
   // Long and short side of the outline, along its longest wall.
   const l=h.faces.reduce((a,b)=>b.L>a.L?b:a);let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const [x,z] of P){const a=x*l.ux+z*l.uz,b=x*l.nx+z*l.nz;a0=min(a0,a);a1=max(a1,a);b0=min(b0,b);b1=max(b1,b)}
   h.long=max(a1-a0,b1-b0);h.short=min(a1-a0,b1-b0);h.fill=size/(h.long*h.short);h.size=size
@@ -243,7 +243,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  const LIMIT=900,placeF=new Float32Array(LIMIT*9),lookF=new Uint32Array(LIMIT*2);let m=0
  function box(f,X,Z,kind,art,reach,tint,u,y,out,w,t,d,drop=0){
   if(m>=LIMIT)return;const k=m*9;placeF[k]=f.A[0]+f.ux*u-X;placeF[k+1]=y;placeF[k+2]=f.A[1]+f.uz*u-Z;placeF[k+3]=atan2(f.uz,f.ux);placeF[k+4]=w;placeF[k+5]=t;placeF[k+6]=d;placeF[k+7]=out;placeF[k+8]=drop
-  lookF[m*2]=tint;lookF[m*2+1]=bytes(kind,art,reach,floor(rnd()*255));m++
+  lookF[m*2]=tint;lookF[m*2+1]=bytes(kind,art,reach>100?reach*.82|0:reach,floor(rnd()*255));m++
  }
  function dress(h,X,Z){
   m=0;seed=imul(h.q.id^0x5bd1e995)%2147483646+1;rnd();const {H,G,F,trim,tint}=h,top=H+h.parapet,white=hex('#d9d7cf'),pipe=pick(list('b9b7ae 8c8f8c cfcabb'))
@@ -299,14 +299,14 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  for(const k of ['position','normal','uv'])pool.setAttribute(k,cube.attributes[k])
  const A=new T.InstancedInterleavedBuffer(new Float32Array(MOST*9),9),B=new T.InstancedInterleavedBuffer(new Uint8Array(MOST*8),8),BU=new Uint32Array(B.array.buffer);A.setUsage(T.DynamicDrawUsage);B.setUsage(T.DynamicDrawUsage)
  pool.setAttribute('spot',new T.InterleavedBufferAttribute(A,4,0));pool.setAttribute('size',new T.InterleavedBufferAttribute(A,3,4));pool.setAttribute('push',new T.InterleavedBufferAttribute(A,2,7));pool.setAttribute('hue',new T.InterleavedBufferAttribute(B,4,0,true));pool.setAttribute('sort',new T.InterleavedBufferAttribute(B,4,4));pool.instanceCount=0
- const fittings=new T.Mesh(pool,fit);fittings.customDepthMaterial=shade;fittings.castShadow=fittings.receiveShadow=true;fittings.frustumCulled=false;fittings.renderOrder=1;s.add(fittings)
+ const fittings=new T.Mesh(pool,fit);fittings.customDepthMaterial=shade;fittings.castShadow=fittings.receiveShadow=true;fittings.frustumCulled=false;fittings.renderOrder=.9;s.add(fittings)
  // The sun's shadow picture reaches less far than the eye, so only the nearest boxes, which come first, go into it.
  let shaded=0;fittings.onBeforeShadow=()=>{pool.instanceCount=shaded};fittings.onAfterShadow=()=>{pool.instanceCount=stats.boxes}
  const last={x:1e9,z:0,a:0,b:0,n:-1};let wants=0
  function gather(x,z,fx,fz,until){
   const list=[];wants=0
   for(const c of homes.values())if(c.done&&abs(c.x-x)<270&&abs(c.z-z)<270)for(const h of c.list){
-   const dx=h.x-x,dz=h.z-z,d=hypot(dx,dz)-h.r;if(!h.faces||d>165||d>48&&dx*fx+dz*fz<-h.r-d*.1)continue
+   const dx=h.x-x,dz=h.z-z,d=hypot(dx,dz)-h.r;if(!h.faces||d>140||d>48&&dx*fx+dz*fz<-h.r-d*.1)continue
    if(!h.record){if(performance.now()>until){wants++;continue}dress(h,c.X,c.Z);stats.dressed=(stats.dressed||0)+1}
    list.push(h,d,c)
   }
@@ -346,7 +346,13 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   build(cell){
    const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],done:false,rim:false,added:false}
    for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)&&!taken.has(q.id)){const h=note(q);if(h){c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
+   // Roadside shops are not put in the buckets, so real buildings take no notice of them.
+   for(const q of cell.stalls||[]){const h=note(q);if(h)c.list.push(h)}cell.stalls=null
    homes.set(c.key,c);queue.push(c);seen++;return true
+  },
+  // A small roadside shop, where main.js used to set a plain box. Left out where a mapped building already stands.
+  stall(x,z,a,cell){
+   const u=Math.cos(a)*1.65,v=-Math.sin(a)*1.65,w=Math.sin(a)*4.25,t=Math.cos(a)*4.25;(cell.stalls??=[]).push({k:'b',id:Math.imul(round(x*8),73856093)^Math.imul(round(z*8),19349663),n:'1',stall:true,p:[[x-u-w,z-v-t],[x+u-w,z+v-t],[x+u+w,z+v+t],[x-u+w,z-v+t]]});return true
   },
   // Called every frame with the car's place. Keeps to about a millisecond and a half once the game is running.
   update(x,z){
