@@ -57,6 +57,8 @@ header h1,dialog h1,#load h1{font:38px/1 Race;letter-spacing:-.03em;transform:no
 #place #openmap:hover{background:#344251}
 @media(max-height:650px) and (min-aspect-ratio:1/1){#place{gap:6px}#place .field{display:flex;align-items:center;gap:8px}#place label{width:96px;margin:0;font-size:10px;letter-spacing:.12em}#place span{width:188px}#place select{height:38px;font-size:15px}#place span svg{top:8px}#place span:after{top:13px}#place #openmap{height:38px;width:86px;font-size:14px}}
 @media(max-aspect-ratio:1/1){#place{display:flex;right:var(--pad);flex-wrap:wrap}#place .field{flex:1 1 200px}#place span{width:100%}#place #openmap{flex:none}}
+/* An upright phone stacks the two location fields, so the vehicle stands above them. */
+@media(max-width:560px) and (max-aspect-ratio:1/1){#info{top:12%;width:auto;right:var(--pad)}#vehicle{width:min(84vw,40vh);bottom:calc(26% + 150px)}#place .field{flex-basis:100%}#place .field+.field{flex-basis:140px}}
 /* ==== Choosing a place (picker.js), start: the garage fields, the trip map fields and the search panel. ==== */
 #area.pk-hidden{display:none}
 /* A long name is cut short inside its field instead of stretching it. On a narrow phone the title and the area name no longer touch. */
