@@ -11,7 +11,7 @@ const BULK=[[.79,1.3,2.1],[.92,1.5,2.25],[.84,1.5,2.25],[.87,1.85,2.35],[1.15,2.
 const SIZE=[1.05,.95,.95,1,.96,1,1,1,1,1,1,1]
 // What drives past, by slot. Three-wheelers are the most common thing on the road, and motorbikes thread between.
 const MIX=[KEI,TUK,BIKE,HATCH,BUS,TUK,LORRY,MICRO,TUK,BIKE,0,BUS,TUK,KEI,3,1,TUK,BIKE,MICRO,TUK,HATCH,BIKE,BUS,KEI,TUK,2,BIKE,TUK,MICRO,TUK,1,BIKE,HATCH,TUK]
-const WHITE='#e9e8e3',SILVER='#b4b8bb',GREY='#70757a',DARK='#25282c',BLACK='#101113'
+const WHITE='#dededa',SILVER='#b4b8bb',GREY='#70757a',DARK='#25282c',BLACK='#101113'
 const PAINTS=[WHITE,SILVER,WHITE,BLACK,GREY,SILVER,WHITE,DARK,'#6a1518',SILVER,WHITE,'#1c2f52',BLACK,WHITE,GREY,'#7d1a1c','#8e8672'],SMALL=[WHITE,SILVER,'#5c1517',WHITE,GREY,BLACK,'#1c3357',SILVER,WHITE,DARK,'#63798a',WHITE,'#6e1f1b',SILVER],VANS=[WHITE,SILVER,WHITE,WHITE,GREY,'#c9c6b8',WHITE,DARK]
 const TUKS=['#a51b16','#15181a','#1f6b3a','#1c4f92','#a51b16','#8a1613','#14603a','#15181a','#1c4f92','#a51b16','#b98f14'],BIKES=['#8f1418','#15171a','#1b3f7c','#2b2e33','#15171a','#7d1416','#3a4a52'],BUSES=['#e4e3dc','#dfe2e4','#1f5fa6','#e4e3dc','#9c1f1b','#e4e3dc','#2a6aa8'],LORRIES=['#dedcd3','#2f5f9a','#c9a544','#dedcd3','#7d2a22']
 // The second colour: a bus's window band, a lorry's boards, the shirt of a driver or rider.
@@ -66,11 +66,11 @@ const skin=(dusty,many,up)=>`vec3 base=vTint.rgb*vTint.rgb;float painted=step(.5
     // Dust settles low on the body and as a thin film on top. It dulls the shine where it lies.
     ${dusty}
     ${many?`// No two are equally old: paint fades where the sun falls on it, its tone wanders a little, and some are chipped low down.
-    float aged=painted*age*(.35+.65*smoothstep(.2,.9,${up}));base=mix(base,mix(vec3(dot(base,vec3(.3,.6,.1))),base,.62)*1.04+.018,aged*(.35+.5*mottle));base*=1.+painted*(.05+.13*age)*(streak-.5);rough+=painted*(.05+.34*age*age)*(.5+.5*mottle);
+    float aged=painted*age*(.35+.65*smoothstep(.2,.9,${up}));base=mix(base,mix(vec3(dot(base,vec3(.3,.6,.1))),base,.62)*1.04+.018,aged*(.35+.5*mottle));base*=1.+painted*(.05+.13*age)*(streak-.5);rough+=painted*(.02+.26*age*age)*(.5+.5*mottle);
     base=mix(base,vec3(.16,.15,.14),painted*age*smoothstep(.66,.8,mottle*.6+streak*.5)*smoothstep(.75,.2,vP.y)*.55);base+=glassy*vec3(.03,.029,.027)*(.3+mottle);rough+=glassy*.12*streak;`:''}
-    float low=grime*smoothstep(.85+.25*(grime-1.),.1,vP.y)*(.08+.55*mottle*mottle)*(1.-.65*step(.7,rough)),film=.035*grime*grime*streak*step(.2,vP.y);float dust=min(.9,low+film)*(1.-.6*glassy)*(1.-.5*step(.5,lamp));
+    float low=grime*smoothstep(.6+.3*(grime-1.),.08,vP.y)*(.08+.55*mottle*mottle)*(1.-.65*step(.7,rough)),film=.035*grime*grime*streak*step(.2,vP.y);float dust=min(.9,low+film)*(1.-.6*glassy)*(1.-.5*step(.5,lamp));
     base=mix(base,vec3(.185,.163,.13),dust*.6);rough=mix(rough+.02*mottle,.88,smoothstep(.04,.9,dust)*.8);`
-const METAL='mix(vFinish.y,.22*(1.-smoothstep(.45,.8,min(paint.r,min(paint.g,paint.b)))*.75),painted)*(1.-dust*.7)'
+const METAL='mix(vFinish.y,.22*(1.-smoothstep(.45,.8,min(paint.r,min(paint.g,paint.b)))*.6),painted)*(1.-dust*.7)'
 const LAMPS='if(lamp==5.)LIT+=vec3(1.9,.05,.03)*brake;else if(lamp==4.)LIT+=vec3(.5,.012,.01)*brake;else if(lamp==6.)LIT+=vec3(1.1)*back;else if(lamp==2.)LIT+=vec3(.9);else if(lamp==7.)LIT+=base*.5;'
 // Drawn in groups, every vehicle brings its own paint (and plate), second colour (and blend) and wheels (radius, spacing, turn, brake).
 const GIVEN='attribute vec4 iPaint,iTrim,iWheel;varying vec4 vPaint,vTrim;varying float vBrake;\n#define wheel iWheel.xyz\n',TAKEN='varying vec4 vPaint,vTrim;varying float vBrake;\n#define paint vPaint.rgb\n#define plate vPaint.a\n#define trim vTrim.rgb\n#define brake vBrake\n#define back 0.\n#define grime (1.05+fract(vPaint.a*.37+.2)*1.1)\n#define age fract(vPaint.a*.618+.13)\n'
