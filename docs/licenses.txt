@@ -52,6 +52,8 @@ The adapted database (atlas.json and map files) is available under ODbL 1.0
 https://opendatacommons.org/licenses/odbl/1-0/
 Coordinates in metres relative to 79.854 E, 6.89 N, positive east and south.
 Each key in atlas.json maps via map/ranges.json to [bundle, offset, length] in map/area{bundle}.dat. Each range contains gzip-compressed JSON. Each record is [ID, type, coordinates, ...attributes]. Road attributes are name, class and direction. Building attributes are optional storey counts. Data extracted from Geofabrik Sri Lanka.
+map/raised.json: heights of bridges, flyovers and expressways. Which roads are bridges, their layers and lane counts come from OpenStreetMap (ODbL 1.0, as above).
+The heights themselves, the ramps, the banks and the pillars are worked out by rules in raise-roads.mjs and are not surveyed.
 The scenery is illustrative and unsuitable for navigation.
 
 rbush
