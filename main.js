@@ -839,6 +839,7 @@ function updateCars(dt){
  const g=car.gap;if(g.from){g.x=g.from.x-m.position.x;g.z=g.from.z-m.position.z;g.a=wrap(g.a-m.rotation.y);g.from=null}
  const k=Math.exp(-dt*2.6);g.x*=k;g.z*=k;g.a*=k;m.position.x+=g.x;m.position.z+=g.z;m.rotation.y+=g.a;if(hypot(g.x,g.z)<.02&&abs(g.a)<.01)car.gap=null
  }
+ if(car.shove){const q=car.shove;if(hypot(m.position.x-x,m.position.z-z)>9){const k=Math.exp(-dt*.9);q.x*=k;q.z*=k;if(hypot(q.x,q.z)<.05)car.shove=null}m.position.x+=q.x;m.position.z+=q.z}
  if(gpu&&!photo){
   const type=slot%5,dist=hypot(x-m.position.x,z-m.position.z)
   const near=nearCars[type]&&dist<budgets.traffic+(car.close?4:0)
@@ -1110,9 +1111,13 @@ function step(dt){
  }
 
  for(let a of traffic)if(a.m.visible&&abs(a.m.position.y-y)<1.5){
- let dx=x-a.m.position.x,dz=z-a.m.position.z,ang=a.m.rotation.y
- if(abs(dx*cos(ang)-dz*sin(ang))<(sel==2?1.17:1.64)&&abs(dx*sin(ang)+dz*cos(ang))<(isBus(a.slot)?5.7:3.5)){
- if((dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
+ let dx=x-a.m.position.x,dz=z-a.m.position.z,ang=a.m.rotation.y,touching=abs(dx*cos(ang)-dz*sin(ang))<(sel==2?1.17:1.64)&&abs(dx*sin(ang)+dz*cos(ang))<(isBus(a.slot)?5.7:3.5)
+ if(photo)a.rub=touching?min(4,(a.rub||0)+dt):max(0,(a.rub||0)-dt*.4)
+ if(touching){
+ if(photo&&a.rub>1.2&&f>.1&&v>-.5&&v<3&&dx*sin(yaw)+dz*cos(yaw)>0){ // nose to nose for over a second: it edges aside, and the player creeps past
+  const q=a.shove??={x:0,z:0},k=(dz*sin(yaw)-dx*cos(yaw)>=0?1:-1)*dt*1.7;if(hypot(q.x+cos(yaw)*k,q.z-sin(yaw)*k)<3.6){q.x+=cos(yaw)*k;q.z-=sin(yaw)*k;a.m.position.x+=cos(yaw)*k;a.m.position.z-=sin(yaw)*k}
+  v=min(v,.9)
+ }else if((dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
  }}
  if(photo)for(const m of parkedModels){ // nearest first
  if(m.near>45)break
