@@ -116,7 +116,7 @@ worker.onmessage=({data})=>{
  if(photo)for(const t of roads)if(expressway(t)||t.h0!==undefined)t.back??={...t,w:5}
  streets=photo?roads.filter(t=>!t.back):roads
  roadIndex.clear().load(roads.map(t=>{const r=10+(t.back?skirt(t):0);return {minX:min(t.x,t.u)-r,maxX:max(t.x,t.u)+r,minY:min(t.z,t.v)-r,maxY:max(t.z,t.v)+r,t}}))
- if(photo)settle(rails,roads)
+ if(photo)settle(rails)
  pending=data.cells.sort((a,b)=>hypot(a.i-cx,a.j-cz)-hypot(b.i-cx,b.j-cz))
  readyWorld()
 }
@@ -303,7 +303,7 @@ function updateVisibility(){
    if(dirty)obj.instanceMatrix.needsUpdate=obj.instanceColor.needsUpdate=true
   }
  }
- city.plants?.update(visibleCamera,city.furniture?.laid);city.ground?.update(visibleCamera)
+ city.plants?.update(visibleCamera,city.furniture?.laid);city.ground?.update()
 }
 function box(x,y,z,w,h,d,color,angle=0,m=solid,tilt=0,roll=0,g=cube){
  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(tilt,angle,roll,'YXZ');o.updateMatrix()

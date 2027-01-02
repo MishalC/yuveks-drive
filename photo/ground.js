@@ -164,16 +164,20 @@ export function createGround(env){
  const NEAR=46;for(const i of [0,1,2]){shelf('rock'+i,surf.boulders[i],surf.rock,{reach:NEAR,room:150});shelf('far'+i,surf.boulders[i+3],surf.rock,{from:NEAR,reach:300,room:620})}
  // Notes one thing. heap: the list of the cell. Angles turn round y first, then tip.
  const lay=(heap,name,x,y,z,w,h,d,turn,tip,roll,tint)=>{seat.makeRotationFromEuler(turned.set(tip,turn,roll,'YXZ')).scale(away.set(w,h,d)).setPosition(x,y,z);hue.set(tint);(heap.lists[name]??=[]).push(...seat.elements,hue.r,hue.g,hue.b)}
- const last={x:1e9,z:0,a:0,b:0,n:-1},ball=new T.Sphere();let laid=0
- // Called by main.js about ten times a second with what the camera can see.
- function update(view){
-  const e=env.cam.matrixWorld.elements,x=e[12],z=e[14],l=hypot(e[8],e[10])||1,a=e[8]/l,b=e[10]/l
+ const ball=new T.Sphere(),sight=new T.Frustum(),clip=new T.Matrix4();let laid=0,drawn=-1,seen=[]
+ const own=()=>{const {cam}=env,e=cam.matrixWorld.elements,l=hypot(e[8],e[10])||1;sight.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));return {x:e[12],z:e[14],fx:-e[8]/l,fz:-e[10]/l,sight}}
+ // Called about ten times a second. eyes: where the pictures are taken from, each {x, z, fx, fz, sight}. Without any it is the game's
+ // own camera. The two-player race has two, and both halves are drawn from the same lists.
+ function update(eyes=[own()]){
   for(const h of heaps){if(h.root.parent)h.on=true;else if(h.on){heaps.delete(h);laid++}}
-  if(hypot(x-last.x,z-last.z)<4&&a*last.a+b*last.b>.985&&last.n===laid)return;Object.assign(last,{x,z,a,b,n:laid})
+  if(drawn===laid&&seen.length===eyes.length&&eyes.every((e,i)=>{const q=seen[i];return hypot(e.x-q.x,e.z-q.z)<4&&e.fx*q.fx+e.fz*q.fz>.985}))return
+  seen=eyes.map(({x,z,fx,fz})=>({x,z,fx,fz}));drawn=laid
   for(const [name,q] of shelves){
-   const M=q.o.instanceMatrix,C=q.o.instanceColor;let n=0;ball.radius=q.radius+8
-   for(const h of heaps){const v=h.lists[name];if(!v||max(abs(h.x-x),abs(h.z-z))>q.reach+110)continue
-    for(let i=0;i<v.length&&n<q.room;i+=19){const X=v[i+12],Z=v[i+14],d=(X-x)**2+(Z-z)**2;if(d>q.reach*q.reach||d<q.from*q.from)continue;if(d>900){ball.center.set(X,0,Z);if(!view.intersectsSphere(ball))continue}
+   const M=q.o.instanceMatrix,C=q.o.instanceColor,far=q.reach*q.reach,from=q.from*q.from;let n=0;ball.radius=q.radius+8
+   for(const h of heaps){const v=h.lists[name];if(!v||eyes.every(e=>max(abs(h.x-e.x),abs(h.z-e.z))>q.reach+110))continue
+    for(let i=0;i<v.length&&n<q.room;i+=19){
+     const X=v[i+12],Z=v[i+14];let best=1e12,shown=false;for(const e of eyes){const d=(X-e.x)**2+(Z-e.z)**2;if(d<best)best=d;if(!shown&&d<=far)shown=d<900||(ball.center.set(X,0,Z),e.sight.intersectsSphere(ball))}
+     if(!shown||best>far||best<from)continue // the nearer eye decides how fine a shape is
      for(let k=0;k<16;k++)M.array[n*16+k]=v[i+k];for(let k=0;k<3;k++)C.array[n*3+k]=v[i+16+k];n++}}
    q.o.visible=n>0;q.o.count=n;for(const t of [M,C]){t.clearUpdateRanges();t.addUpdateRange(0,n*t.itemSize);t.needsUpdate=true}
   }
