@@ -9,6 +9,7 @@ import {carArrays} from './ny/car-models.js'
 import {createLook} from './photo/look.js'
 import {createTraffic} from './photo/traffic.js'
 import {createPeople} from './photo/people.js'
+import {createPlaces} from './photo/people-places.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
 import {createTrees,createPlants} from './photo/plants.js'
@@ -580,7 +581,7 @@ const shadowMat=new T.MeshBasicMaterial({transparent:true,opacity:photo?.5:1,dep
 const body={object:chassis};if(photo){const b=new T.Box3().setFromObject(player).expandByScalar(.06);body.min=b.min;body.max=b.max}
 function shadow(obj,w,d){let a=mesh(new T.PlaneGeometry(w,d),shadowMat,obj);a.rotation.x=-PI/2;a.position.y=.05}
 shadow(player,sel==2?1.35:3.4,sel<2?6:3.4)
-const fleet=photo&&createTraffic(surf),people=photo&&createPeople(surf),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
+const fleet=photo&&createTraffic(surf),people=photo&&createPeople(surf),places=photo&&createPlaces({near,starts:atlas.starts}),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
 if(photo){s.add(...people.crowds);fleet.dust(player);fleet.shade(chassis);fleet.shade(axles)}
 const traffic=[],models=[]
 for(let i=0;i<5&&!photo;i++){
@@ -636,13 +637,14 @@ function layout(){
  for(let t of roads.filter(t=>t.d>17&&t.w>=8).sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z))){
  if(hypot(t.x-x,t.z-z)>170)break
  let side=(t.i%2?1:-1),q=t.w/2+1.1
- for(let n of [-1,1])if(actors.length<28)actors.push({t,n,q})
+ for(let n of [-1,1])if(!photo&&actors.length<28)actors.push({t,n,q})
  let off=side*(q+1.8),X=t.x+sin(t.a)*t.d*.48+cos(t.a)*off,Z=t.z+cos(t.a)*t.d*.48-sin(t.a)*off
  if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z))parked.push({X,Z,t})
  }
  if(street)for(const {x:X,Z,a} of street.spots)if(hypot(X-x,Z-z)<170){if(parked.length>=14)parked.pop();parked.unshift({X,Z,t:{a,i:0}})}
+ if(photo)places.plan({x,z,yaw,roads,cells,signals,street})
 }
-const rise=(X,Z)=>street?street.height(X,Z):0
+const rise=(X,Z)=>street?street.height(X,Z):0,movingCars=photo?[player,...traffic.map(c=>c.m)]:[];let walked=0
 function cityLife(){
  if(time>=nextBuild){layout();nextBuild=time+1.2}
  let count=0;extras=[]
@@ -660,23 +662,18 @@ function cityLife(){
   else m.children[1].visible=hypot(spot.X-x,spot.Z-z)<70
  }
  if(!gpu)for(const {X,Z,t} of parked)extras.push([X,Z,2,-1,'#777',t.i])
- if(photo)people.begin(cam)
+ if(photo){people.begin(cam);for(const p of places.move(min(.1,max(0,time-walked)),{cars:movingCars,red:t=>phase(t.a)!==2,height:rise}))people.add(p.x,p.y+.005,p.z,p.a,p.key,p.step,p.pace);people.end();walked=time}
  for(let {t,n,q} of actors){
  if(hypot(t.x-x,t.z-z)>budgets.props+t.d)continue
- let a=t.a,d=3+(t.d-6)*(.5+.5*sin(time*2.55/(t.d-6)+t.id+n+(photo?t.i*1.7:0))),X=t.x+d*sin(a)+n*q*cos(a),Z=t.z+d*cos(a)-n*q*sin(a)
+ let a=t.a,d=3+(t.d-6)*(.5+.5*sin(time*2.55/(t.d-6)+t.id+n)),X=t.x+d*sin(a)+n*q*cos(a),Z=t.z+d*cos(a)-n*q*sin(a)
  let col=['#cf5340','#f1bc4c','#317989','#eee2d7'][t.i%4],walk=.47*sin(time*5+t.i)
  extras.push([X,Z,5,walk,col])
  const up=rise(X,Z)
- if(photo){
-  // Walk along the pavement and back. Steps follow the ground covered, and people turn round where they stop.
-  const beat=time*2.55/(t.d-6)+t.id+n+t.i*1.7,go=cos(beat),back=min(1,max(0,.5-go*4));people.add(X,up+.005,Z,a+PI*back,t.id+'/'+t.i+'/'+n,d*(go<0?-1:1),min(1,abs(go)*1.15));continue
- }
  part(X,1.15+up,Z,.44,.65,.27,a,col);part(X,1.62+up,Z,.25,.29,.26,a,0x985733);part(X,1.77+up,Z,.27,.11,.29,a,0x241a1a)
  for(let i of [-1,1]){
  part(X+i*.11*cos(a)+i*walk*.35*sin(a),.43+up,Z-i*.11*sin(a)+i*walk*.35*cos(a),.155,.85,.19,a,0x213148,-i*walk)
  part(X+i*.27*cos(a),1.11+up,Z-i*.27*sin(a),.12,.6,.15,a,0x955133,i*walk)
  }}
- if(photo)people.end()
  for(let {X,Z,list} of signals)for(let t of list){
  let a=t.a+(X===t.x&&Z===t.z?PI:0),[back,out]=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):[6,t.w/2+.5],u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
  let light=phase(a)

@@ -158,13 +158,12 @@ export function createPeople({wear,limit=32}){
   const lists=[attribute('gait',4),attribute('skin',3),attribute('upper',3),attribute('lower',3)],crowd=new T.InstancedMesh(g,material,limit)
   crowd.customDepthMaterial=depth;crowd.frustumCulled=false;crowd.castShadow=shade;crowd.receiveShadow=!shade;if(shade)crowd.layers.set(1);crowd.count=0;return {crowd,lists}
  }
- const groups=[group(0),group(1),group(2)],shades=[group(0,true),group(1,true)],all=[...groups,...shades],at=new T.Object3D(),tone=new T.Color(),known=new Map()
+ const groups=[group(0),group(1),group(2)],shades=[group(0,true),group(1,true)],all=[...groups,...shades],at=new T.Object3D(),tone=new T.Color()
  let eye
- const hash=id=>{let h=known.get(id);if(h===undefined){h=2166136261;for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,2246822519);h^=h>>>13;h>>>=0;if(known.size>4000)known.clear();known.set(id,h)}return h}
  return {
   crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),
   begin(cam){for(const g of all)g.crowd.count=0;eye=cam;cam.updateMatrixWorld();sight.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))},
-  // id fixes who this is. step is the distance walked in metres and pace runs from 0 standing to 1 walking.
+  // key is a number that fixes who this is. step is the distance walked in metres and pace runs from 0 standing to 1 walking.
   add(x,y,z,heading,id,step,pace){
    const far=Math.hypot(x-eye.position.x,z-eye.position.z);body.center.set(x,y+.9,z)
    if(sight.intersectsSphere(body))put(groups[far<13?2:far<38?1:0],x,y,z,heading,id,step,pace)
@@ -174,7 +173,7 @@ export function createPeople({wear,limit=32}){
  }
  function put({crowd,lists:[gait,skin,upper,lower]},x,y,z,heading,id,step,pace){
    const n=crowd.count;if(n>=limit)return
-   const h=hash(id),pick=(a,s)=>a[(h>>>s)%a.length],kind=(h>>>3)%20,wrap=kind<12?0:kind<15?1:2
+   const h=id,pick=(a,s)=>a[(h>>>s)%a.length],kind=(h>>>3)%20,wrap=kind<12?0:kind<15?1:2
    at.position.set(x,y,z);at.rotation.set(0,heading,0);at.scale.setScalar((wrap===2?.93:.985)+(h>>>9)%10*.008);at.updateMatrix();crowd.setMatrixAt(n,at.matrix)
    gait.setXYZW(n,step*4.4,pace,wrap,(h>>>5)%20/20);tone.set(pick(SKIN,7)).toArray(skin.array,n*3);tone.set(pick(TOPS,11)).toArray(upper.array,n*3);tone.set(wrap?pick(WRAPS,13):pick(LOWS,13)).toArray(lower.array,n*3);crowd.count=n+1
  }
