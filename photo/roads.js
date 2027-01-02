@@ -1,5 +1,304 @@
 // Roads, kerbs, pavements, junctions and markings for the whole map.
+// The game lets a car drive where near(x,z) is negative: the union of all road pieces, each w wide with round ends.
+// The edge drawn here is that same outline, worked out exactly, so kerbs and driving always agree.
+// Widths and connections follow OpenStreetMap. Surfaces, markings, lights and pavement styles come from rules with fixed seeds.
 import * as T from 'three'
+import {roadSurfaces} from './road-surfaces.js'
+const {hypot,abs,min,max,ceil,round,sqrt,atan2,sin,cos,tan,asin,PI}=Math
 
-// build(cell): draw every road in cell.items (k 'r', not street.ownsRoad) into cell.root and return true.
-export function createRoads(env){return null}
+const KERB=.165,SIZE=160,EPS=.001
+const clamp=(v,a,b)=>v<a?a:v>b?b:v
+const hash=s=>{let h=2166136261;s=String(s);for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);h^=h>>>13;h=Math.imul(h,1540483477);h^=h>>>15;return (h>>>0)/4294967296}
+// Directions are [x,z]. The left of a direction is the side a Sri Lankan driver keeps to.
+const left=u=>[u[1],-u[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],turn=(a,b)=>atan2(dot(b,left(a)),dot(a,b)),unit=a=>{const l=hypot(a[0],a[1])||1;return [a[0]/l,a[1]/l]},spin=(v,t)=>{const l=left(v),c=cos(t),s=sin(t);return [v[0]*c+l[0]*s,v[1]*c+l[1]*s]}
+
+// How an edge is finished. wide: paving or verge beside the road. rise: height of the kerb.
+const PAVED={name:'paved',raised:3,wide:1.9,rise:KERB},NARROW={name:'paved',raised:3,wide:1.55,rise:KERB},STONE={name:'stone',raised:2,wide:.17,rise:.13},SLAB={name:'slab',raised:1,wide:.62,rise:.035},VERGE={name:'verge',raised:0,wide:.95,rise:0}
+// Surface and lane layout, as the shader knows them. Adding .5 clears the markings.
+const PLAIN=0,DASHED=1,DOUBLE=2,ONEWAY=3,CONCRETE=4,DUSTY=5
+// Where things are painted, in metres out from the mouth of a junction.
+const ZEBRA=[.25,2.55],STOP=3.3,CLEAR=3.75,SOLID=15
+
+// The stretch of a straight line from (x,z) along u, len long, that lies inside one road piece of half width h.
+function inside(x,z,ux,uz,len,g,h){
+ const px=x-g.x,pz=z-g.z,a=px*g.e[0]+pz*g.e[1],o=px*g.n[0]+pz*g.n[1],da=ux*g.e[0]+uz*g.e[1],dn=ux*g.n[0]+uz*g.n[1];let lo=1e9,hi=-1e9,p=-1e9,q=1e9
+ if(abs(dn)<1e-9){if(abs(o)>=h)q=-1e9}else{const m=(-h-o)/dn,n=(h-o)/dn;p=min(m,n);q=max(m,n)}
+ if(abs(da)<1e-9){if(a<=0||a>=g.d)q=-1e9}else{const m=-a/da,n=(g.d-a)/da;p=max(p,min(m,n));q=min(q,max(m,n))}
+ if(q>p){lo=p;hi=q}
+ for(const c of [0,g.d]){const b=(a-c)*da+o*dn,s=b*b-(a-c)**2-o*o+h*h;if(s>0){const r=sqrt(s);lo=min(lo,-b-r);hi=max(hi,-b+r)}}
+ lo=max(lo,0);hi=min(hi,len);return hi>lo?[lo,hi]:null
+}
+// Takes the stretch a..b out of a list of stretches.
+function cut(free,a,b){const out=[];for(const f of free){const p=f[0],q=f[1];if(b<=p||a>=q)out.push(f);else{if(a-p>1e-6)out.push([p,a]);if(q-b>1e-6)out.push([b,q])}}return out}
+// How far apart two road pieces are, centre line to centre line.
+function apart(g,o){
+ const end=(x,z,k)=>{const a=clamp((x-k.x)*k.e[0]+(z-k.z)*k.e[1],0,k.d);return hypot(x-k.x-k.e[0]*a,z-k.z-k.e[1]*a)},c=g.e[0]*o.e[1]-g.e[1]*o.e[0]
+ if(abs(c)>1e-6){const u=o.x-g.x,v=o.z-g.z,a=(u*o.e[1]-v*o.e[0])/c,b=(u*g.e[1]-v*g.e[0])/c;if(a>=0&&a<=g.d&&b>=0&&b<=o.d)return 0}
+ return min(end(g.x,g.z,o),end(g.X,g.Z,o),end(o.x,o.z,g),end(o.X,o.Z,g))
+}
+
+// Collects triangles for one material, in metres from the corner of the cell, which keeps thin layers apart far from the map centre.
+// Each batch keeps its working memory from cell to cell, so building leaves little to clean up.
+class Batch{
+ constructor(names){this.names=Object.entries(names);this.size=6+this.names.reduce((n,[,k])=>n+k,0);this.a=new Float32Array(4096*this.size);this.i=[];this.n=0}
+ start(ox,oz){this.ox=ox;this.oz=oz;this.n=this.i.length=0;return this}
+ add(x,y,z,nx,ny,nz,a,b,c,d,e,f,g,h,i,j,k,l,m,n){
+  let q=this.n*this.size,v=this.a;if(q+this.size>v.length){this.a=new Float32Array(v.length*2);this.a.set(v);v=this.a}
+  v[q]=x-this.ox;v[q+1]=y;v[q+2]=z-this.oz;v[q+3]=nx;v[q+4]=ny;v[q+5]=nz;v[q+6]=a;v[q+7]=b
+  if(this.size>8){v[q+8]=c;if(this.size>9){v[q+9]=d;v[q+10]=e;v[q+11]=f;v[q+12]=g;v[q+13]=h;v[q+14]=i;v[q+15]=j;v[q+16]=k;v[q+17]=l;v[q+18]=m;v[q+19]=n}}
+  return this.n++}
+ quad(a,b,c,d){this.i.push(a,b,c,a,c,d)}
+ mesh(material){
+  const g=new T.BufferGeometry(),{a:v,size:w,n,i:from}=this,p=new Float32Array(n*3),N=new Int8Array(n*4),list=new (n>65535?Uint32Array:Uint16Array)(from.length);let m=0
+  for(let k=0,q=0;k<n;k++,q+=w)for(let j=0;j<3;j++){p[k*3+j]=v[q+j];N[k*4+j]=v[q+3+j]*127}
+  // Each face turns its front towards its stated normal. Faces without area are left out.
+  for(let k=0;k<from.length;k+=3){const a=from[k],b=from[k+1],c=from[k+2],A=a*w,B=b*w,C=c*w,x1=v[B]-v[A],y1=v[B+1]-v[A+1],z1=v[B+2]-v[A+2],x2=v[C]-v[A],y2=v[C+1]-v[A+1],z2=v[C+2]-v[A+2],s=(y1*z2-z1*y2)*v[A+3]+(z1*x2-x1*z2)*v[A+4]+(x1*y2-y1*x2)*v[A+5]
+   if(s>1e-7){list[m++]=a;list[m++]=b;list[m++]=c}else if(s<-1e-7){list[m++]=a;list[m++]=c;list[m++]=b}}
+  if(!m)return null
+  g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(N,4,true));let at=6
+  for(const [name,k] of this.names){const d=new Float32Array(n*k);for(let j=0,q=at;j<n;j++,q+=w)for(let u=0;u<k;u++)d[j*k+u]=v[q+u];g.setAttribute(name,new T.BufferAttribute(d,k));at+=k}
+  g.setIndex(new T.BufferAttribute(list.slice(0,m),1))
+  const o=new T.Mesh(g,material);o.position.set(this.ox,0,this.oz);o.custom=true;o.receiveShadow=true;o.userData.road=true;o.updateMatrix();o.matrixAutoUpdate=false;return o
+ }
+}
+
+export function createRoads({surf,street}){
+ if(!surf)return null
+ const looks=roadSurfaces(surf),wrapped=new WeakMap(),B={road:new Batch({uv:2,edge:4,lane:4,junc:4}),kerb:new Batch({stone:3}),paver:new Batch({uv:2}),verge:new Batch({uv:2})}
+ let index,cells,nodes=new Map(),hoods=new Map(),sides=new Map(),loaded=null,waiting=false
+ // What is worked out about a road holds until the next part of the map arrives.
+ const fresh=()=>{if(index.data===loaded)return;loaded=index.data;nodes.clear();hoods.clear();sides.clear()}
+
+ // ---- The road network
+ const wrap=t=>{let g=wrapped.get(t);if(g)return g
+  const h=t.w/2,e=[(t.u-t.x)/t.d,(t.v-t.z)/t.d],rank=t.w<6?0:t.w<8?1:t.w<9.5?2:t.w<11?3:t.w<13?4:5,main=rank>1,name=t.n||t.id,roll=hash(name),way=t.id
+  // Named streets are kept up better than the small lanes behind them.
+  const edge=rank>2?PAVED:main?(roll<.62?NARROW:STONE):t.n?(roll<.34?SLAB:roll<.5?STONE:VERGE):roll<.2?SLAB:VERGE
+  const style=main?(t.one==='yes'?ONEWAY:rank>4?DOUBLE:DASHED):!t.n&&roll>.72?CONCRETE:!t.n&&roll>.36?DUSTY:PLAIN
+  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one:t.one==='yes',way,i:t.i,edge,style,tone:hash(name+'~'),line:rank>2||rank===2&&roll<.3?1:0,own:!!street?.ownsRoad(t)}
+  // Wider roads lie over narrower ones, and no two crossing ways share a level, so nothing flickers where they overlap.
+  g.y=.004+rank*.0024+(Math.abs(way)%5)*.0004
+  wrapped.set(t,g);return g}
+ const order=(a,b)=>a.way-b.way||a.i-b.i,ahead=(a,b)=>order(a,b)<0
+ const around=(x,z,X,Z)=>index.search({minX:min(x,X),minY:min(z,Z),maxX:max(x,X),maxY:max(z,Z)}).map(q=>wrap(q.t))
+ const hood=g=>{let l=hoods.get(g);if(!l){l=around(min(g.x,g.X)-10,min(g.z,g.Z)-10,max(g.x,g.X)+10,max(g.z,g.Z)+10).filter(o=>o!==g).sort(order);l.touching=l.filter(o=>apart(g,o)<g.h+o.h+.3);hoods.set(g,l)}return l}
+ const at=(g,end)=>end?[g.X,g.Z]:[g.x,g.z]
+
+ // A node joins the ends of road pieces. mate: the arm a road carries on into.
+ function node(x,z){
+  const key=round(x*20)+','+round(z*20);let N=nodes.get(key);if(N)return N
+  const arms=[];for(const g of around(x,z,x,z).sort(order))for(const end of [0,1]){const [a,b]=at(g,end);if(abs(a-x)<.03&&abs(b-z)<.03)arms.push({g,end,o:end?[-g.e[0],-g.e[1]]:g.e,mate:null})}
+  // The same piece mapped twice counts once.
+  N={x,z,key,arms:arms.filter((a,i)=>!arms.slice(0,i).some(b=>{const [p,q]=at(a.g,1-a.end),[u,v]=at(b.g,1-b.end);return abs(p-u)<.05&&abs(q-v)<.05}))}
+  const A=N.arms,pairs=[];for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const a=A[i],b=A[j],c=-dot(a.o,b.o);if(a.g.w===b.g.w&&c>.17)pairs.push({a,b,c,score:c+(a.g.way===b.g.way?.4:0)+(a.g.t.n&&a.g.t.n===b.g.t.n?.2:0)})}
+  pairs.sort((p,q)=>q.score-p.score);for(const {a,b} of pairs)if(!a.mate&&!b.mate){a.mate=b;b.mate=a}
+  const top=max(...A.map(a=>a.g.rank)),angle=(a,b)=>abs(turn(a.o,b.o))
+  const first=pairs.find(p=>p.a.mate===p.b&&p.a.g.rank===top&&p.c>.5);N.through=first?[first.a,first.b]:[]
+  // Side roads leave at a real angle. Where a road only splits or joins, traffic flows on.
+  const side=A.filter(a=>!N.through.includes(a)&&(N.through.length?N.through.every(b=>angle(a,b)>.6):A.some(b=>b!==a&&angle(a,b)>.6)))
+  N.cross=A.length>2&&side.some(a=>a.g.main)&&top>1;N.light=A.length>2&&top>2&&(A.some(a=>a.g.own)||N.cross||side.length>0&&hash(key)<.2)
+  nodes.set(key,N);return N
+ }
+ // How far out along one arm the junction reaches.
+ const mouth=(N,a)=>{let e=1.5;for(const b of N.arms){if(a===b)continue;const t=abs(turn(a.o,b.o));if(t>.44&&t<2.7)e=max(e,(b.g.h+a.g.h*cos(t))/sin(t))}return min(e,18)}
+ const mark=(N,a)=>!a.g.main?0:N.light?2:N.cross&&!N.through.includes(a)?1:0
+ // Follow the road from one end of a piece to the next junction that has painted lines.
+ function ahead_(g,end){
+  let far=0,p=g,e=end
+  for(let k=0;k<12;k++){const N=node(...at(p,e)),a=N.arms.find(q=>q.g===p&&q.end===e);if(!a)return null;const kind=mark(N,a);if(kind)return {kind,far:far-mouth(N,a),end,side:g.one?(end?0:null):end?1:-1}
+   if(!a.mate)return null;p=a.mate.g;e=1-a.mate.end;far+=p.d;if(far>32)return null}
+  return null
+ }
+ // Two carriageways that overlap share the space between their centre lines.
+ const beside=g=>hood(g).filter(o=>o.w===g.w&&g.main&&abs(dot(o.n,g.e))<.3).filter(o=>{for(const i of [0,1])for(const j of [0,1]){const [x,z]=at(g,i),[u,v]=at(o,j);if(abs(x-u)<.03&&abs(z-v)<.03&&dot(g.e,o.e)*(i?-1:1)*(j?-1:1)<0)return false}return true})
+ function shared(g,list,s,k){ // k: 1 left, -1 right
+  const x=g.x+g.e[0]*s,z=g.z+g.e[1]*s,n=[g.n[0]*k,g.n[1]*k];let best=null
+  for(const o of list){const c=dot(n,o.n),w=[o.x-x,o.z-z],D=dot(w,o.n)/c,r=(n[0]*D-w[0])*o.e[0]+(n[1]*D-w[1])*o.e[1];if(D>0&&D<g.w+.5&&r>-.5&&r<o.d+.5&&(!best||D/2<best.lim))best={lim:D/2,kind:g.one&&o.one&&dot(g.e,o.e)>0?-2:-1}}
+  return best
+ }
+ // Where the two sides of a piece run inside other road.
+ function covers(g){let out=sides.get(g);if(out)return out
+  out=[[],[]];sides.set(g,out);for(const o of hood(g).touching){
+   for(const s of [0,1]){const k=s?-1:1,x=g.x+g.n[0]*g.h*k,z=g.z+g.n[1]*g.h*k;let c=inside(x,z,...g.e,g.d,o,o.h-EPS)
+    if(c&&c[1]-c[0]>.01)c=inside(x,z,...g.e,g.d,o,o.h);else{c=abs(dot(o.n,g.e))<.02&&ahead(o,g)?inside(x,z,...g.e,g.d,o,o.h+.02):null;if(c&&c[1]-c[0]<1)c=null}
+    if(c)out[s].push({a:c[0],b:c[1],o})}}
+  return out
+ }
+
+ // ---- Road surface
+ function ribbon(g,B){
+  const c=covers(g),list=beside(g),ends=[0,1].map(end=>{const [x,z]=at(g,end),N=node(x,z),a=N.arms.find(q=>q.g===g&&q.end===end);return {N,a,b:a?.mate}}),lo=[0,0],hi=[g.d,g.d],pies=[]
+  let y=g.y;if(hood(g).touching.some(o=>o.y===g.y&&o.way!==g.way&&ahead(o,g)))y+=.0002
+  const mates=ends.map(q=>q.b?.g)
+  const rim=(s,k)=>{const q=list.length&&shared(g,list,s,k?-1:1);if(q)return [q.lim,q.kind];let v=1;for(const {a,b,o} of c[k]){if(mates.includes(o))continue;if(s>a&&s<b)return [g.h,0];v=min(v,max(a-s,s-b)/1.2)}return [g.h,v]}
+  const from=ends.map((q,end)=>{
+   const out=end?g.e:[-g.e[0],-g.e[1]],s=end?g.d:0
+   if(q.b){const t=turn(out,q.b.o),A=abs(t),m=g.h*tan(A/2),tight=m>g.d*.5||m>q.b.g.d*.5;if(A<.008)return
+    const k=(end?-t:t)>0?0:1,sign=k?-1:1,no=[g.n[0]*sign,g.n[1]*sign],K=ceil(A/2/.16);if(!tight)(end?hi:lo)[1-k]=end?g.d-m:m
+    pies.push({s,si:tight?s:end?g.d-m:m,xi:tight?0:-sign*g.h,sign,k,arc:Array.from({length:K+1},(_,i)=>spin(no,t*i/K/2)),N:q.N})}
+   else pies.push({s,si:s,xi:0,sign:0,arc:Array.from({length:11},(_,i)=>spin(g.n,(end?-1:1)*PI*i/10)),N:q.N,lone:q.N.arms.length<2})
+  })
+  // Places where the cross-section changes: junctions, side roads, shared middles.
+  const stops=[0,g.d],near_=[0,1].map(end=>ahead_(g,end));if(near_[0]&&near_[1]){const room=near_[0].far+near_[1].far+g.d;for(const q of near_)q.kind=room<6?.5:room<13?min(q.kind,1):q.kind}
+  const J=(q,s)=>(q.end?g.d-s:s)+q.far
+  for(const q of near_)if(q)for(const m of [0,q.kind>1?CLEAR:.6,SOLID]){const s=m-q.far;stops.push(q.end?g.d-s:s)}
+  for(const k of [0,1])for(const {a,b,o} of c[k])if(!mates.includes(o))stops.push(a-1.2,a,b,b+1.2)
+  if(list.length)for(let s=4;s<g.d;s+=4)stops.push(s)
+  const S=[...new Set(stops.filter(s=>s>=0&&s<=g.d).map(s=>round(s*1000)/1000))].sort((a,b)=>a-b)
+  const n=round(g.d/6.5),Q=s=>n?s/g.d*n:g.i%2*.5,shift=(g.i*17.3+g.way%97)%400
+  const put=(s,x,zone,mid,ss=s)=>{const [l,kl]=rim(mid===undefined?clamp(ss,.01,g.d-.01):clamp(ss+Math.sign(mid-ss)*.01,0,g.d),0),[r,kr]=rim(mid===undefined?clamp(ss,.01,g.d-.01):clamp(ss+Math.sign(mid-ss)*.01,0,g.d),1);return [x,s+shift,l-x,kl,r+x,kr,zone.style,zone.solid?.5:Q(s),g.h,g.tone,zone.f?J(zone.f,s):99,zone.f?.side??0,zone.f?.kind??0,g.line]}
+  const zoneAt=m=>{let f=null,style=g.style,solid=false;for(const q of near_)if(q){const j=J(q,m);if(j<SOLID&&(!f||j<J(f,m)))f=q}
+   if(f){const j=J(f,m);if(j<(f.kind>1?CLEAR:.6)||f.kind<1)style+=.5;else if(g.style!==ONEWAY)solid=true;if(f.side===null||f.kind<1)f=j<CLEAR&&f.kind>1?{...f,side:9}:null}
+   return {style,solid,f}}
+  for(let i=1;i<S.length;i++){const a=S[i-1],b=S[i],m=(a+b)/2;if(b-a<.002)continue
+   const zone=zoneAt(m),v=(s,k)=>{const ss=clamp(s,lo[k],hi[k]),[l]=rim(clamp(s+Math.sign(m-s)*.01,0,g.d),k),x=(k?-1:1)*min(g.h,l<g.h?l+.3:l);return B.add(g.x+g.e[0]*ss+g.n[0]*x,y,g.z+g.e[1]*ss+g.n[1]*x,0,1,0,...put(ss,x,zone,m,s))}
+   B.quad(v(a,0),v(b,0),v(b,1),v(a,1))}
+  for(const p of pies){const zone={...zoneAt(clamp(p.s,.01,g.d-.01)),f:null};if(!p.sign)zone.style=Math.floor(zone.style)+.5
+   const X=p.N.x,Z=p.N.z,c=p.sign?B.add(g.x+g.e[0]*p.si+g.n[0]*p.xi,y,g.z+g.e[1]*p.si+g.n[1]*p.xi,0,1,0,...put(p.si,p.xi,zone)):B.add(X,y,Z,0,1,0,0,p.s+shift,g.h,+p.lone,9,0,zone.style,0,g.h,g.tone,99,0,0,0)
+   let was;p.arc.forEach((d,i)=>{const w=p.sign?B.add(X+d[0]*g.h,y,Z+d[1]*g.h,0,1,0,...put(p.s,p.sign*g.h,zone)):B.add(X+d[0]*g.h,y,Z+d[1]*g.h,0,1,0,dot(d,g.n)*g.h,p.s+dot(d,g.e)*g.h+shift,0,+p.lone,9,0,zone.style,0,g.h,g.tone,99,0,0,0);if(i)B.i.push(c,was,w);was=w})}
+ }
+
+ // ---- The outline: every stretch of road edge that is not inside another road, walked with the land on the left.
+ function outline(list){
+  const out=[],add=(x,z,X,Z,g,N)=>{const d=hypot(X-x,Z-z);if(d<.03)return;const u=[(X-x)/d,(Z-z)/d];out.push({p:[x,z],q:[X,Z],u,n:left(u),len:d,g,N,prev:null,next:null})}
+  const seen=new Set()
+  for(const g of list){
+   covers(g).forEach((c,s)=>{const k=s?-1:1,x=g.x+g.n[0]*g.h*k,z=g.z+g.n[1]*g.h*k;let free=[[0,g.d]];for(const {a,b} of c)free=cut(free,a,b)
+    for(const [a,b] of free){const A=[x+g.e[0]*a,z+g.e[1]*a],Z=[x+g.e[0]*b,z+g.e[1]*b];s?add(...Z,...A,g):add(...A,...Z,g)}})
+   for(const end of [0,1]){
+    const N=node(...at(g,end));if(seen.has(N)||!N.arms.length)continue;seen.add(N)
+    const h=max(...N.arms.map(a=>a.g.h)),own=N.arms.find(a=>a.g.h===h).g;let free=[[0,PI*2]]
+    for(const a of N.arms){const w=a.g.h<h-EPS?asin(a.g.h/h):PI/2,m=atan2(a.o[0],a.o[1]);for(const k of [-PI*2,0,PI*2])free=cut(free,m-w+k,m+w+k)}
+    if(!free.length)continue
+    // An arc that runs over north is one arc.
+    if(free.length>1&&free[0][0]<1e-6&&free.at(-1)[1]>PI*2-1e-6){const a=free.shift(),b=free.pop();free.push([b[0],a[1]+PI*2])}
+    const others=around(N.x-h,N.z-h,N.x+h,N.z+h).filter(o=>!N.arms.some(a=>a.g===o)).sort(order)
+    for(const [a,b] of free){if(b-a<.012)continue;const K=ceil((b-a)/.21)
+     for(let i=K;i>0;i--){const A=a+(b-a)*i/K,Z=a+(b-a)*(i-1)/K,x=N.x+sin(A)*h,z=N.z+cos(A)*h,X=N.x+sin(Z)*h,V=N.z+cos(Z)*h,d=hypot(X-x,V-z),u=[(X-x)/d,(V-z)/d];let open=[[0,d]]
+      for(const o of others){const c=inside(x,z,...u,d,o,o.h-EPS)&&inside(x,z,...u,d,o,o.h);if(c)open=cut(open,...c)}
+      for(const [p,q] of open)add(x+u[0]*p,z+u[1]*p,x+u[0]*q,z+u[1]*q,own,N)}}
+   }
+  }
+  const grid=new Map(),key=(x,z)=>Math.floor(x)+','+Math.floor(z);for(const s of out){const k=key(...s.p);grid.has(k)?grid.get(k).push(s):grid.set(k,[s])}
+  const links=[];for(const s of out)for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of grid.get(key(s.q[0]+i,s.q[1]+j))||[]){const d=hypot(o.p[0]-s.q[0],o.p[1]-s.q[1]);if(o!==s&&d<.2)links.push({s,o,d})}
+  links.sort((a,b)=>a.d-b.d||order(a.s.g,b.s.g)||order(a.o.g,b.o.g));for(const {s,o} of links)if(!s.next&&!o.prev){s.next=o;o.prev=s}
+  return out
+ }
+
+ // ---- Kerbs, pavements and verges along the outline
+ function borders(pieces,home,B,rails){
+  const {road,kerb,paver,verge}=B
+  const onRail=(x,z)=>rails.some(r=>{const s=clamp((x-r.x)*r.e[0]+(z-r.z)*r.e[1],0,r.d);return hypot(x-r.x-r.e[0]*s,z-r.z-r.e[1]*s)<2.3})
+  // Free ground to the next road, straight out from a point on the edge.
+  const gap=(s,x,z,a,b)=>{let best=99,o=null;for(const g of hood(s.g)){if(g===a||g===b)continue;const c=inside(x,z,...s.n,9,g,g.h);if(c&&c[0]>.02&&c[0]<best){best=c[0];o=g}}return {best,o}}
+  const depth=(s,t,a,b)=>{const x=s.p[0]+s.u[0]*t,z=s.p[1]+s.u[1]*t,{best,o}=gap(s,x,z,a,b),W=s.g.edge.wide;if(!o)return [W,0]
+   if(s.g.edge.raised>2&&best<7&&o.main&&abs(dot(o.n,s.g.e))<.35)return [best/2+.02,1] // a strip between two carriageways is paved right across
+   const room=o.main||!s.g.main?best/2:best-.5;return room<W?[max(room,.02),1]:[W,0]}
+  const corners=new Map()
+  function corner(i){const j=i.next;if(!j)return null;let c=corners.get(i);if(c!==undefined)return c
+   const t=turn(i.u,j.u),C=[(i.q[0]+j.p[0])/2,(i.q[1]+j.p[1])/2],a=i.g.edge,b=j.g.edge,same=a.name===b.name,lead=same?null:a.raised>b.raised?i:j
+   if(t<.2){const k=min(1/max(cos(t/2),.3),1.7),m=unit([i.n[0]+j.n[0],i.n[1]+j.n[1]]);c={t,C,lead,same,join:[m[0]*k,m[1]*k],t1:0,t2:0,m1:0,m2:0}}
+   else{
+    let P=lead===j?0:depth(i,max(0,i.len-2.2),j.g)[0],R=lead===i?0:depth(j,min(j.len,2.2),i.g)[0];const W=tan(t/2),room=.48*min(i.len,j.len)
+    let r=min(.5/(1-cos(t/2)),6,room/W);if(lead)r=min(r,(P||R)*.94)
+    const det=i.n[0]*j.n[1]-i.n[1]*j.n[0],solve=()=>[(P*j.n[1]-R*i.n[1])/det,(i.n[0]*R-j.n[0]*P)/det];let M=solve(),m1=-dot(M,i.u),m2=dot(M,j.u);const k=min(1,.48*i.len/max(m1,1e-6),.48*j.len/max(m2,1e-6));if(k<1){P*=k;R*=k;M=solve();m1*=k;m2*=k;if(lead)r=min(r,(P||R)*.94)}
+    const T_=r*W,round_=!lead&&r>min(P,R)+.02,O=[C[0]-i.u[0]*T_+i.n[0]*r,C[1]-i.u[1]*T_+i.n[1]*r],K=max(2,ceil(t/.22)),arc=[]
+    for(let q=0;q<=K;q++){const n=spin(i.n,t*q/K),w=max(0,r-P-(R-P)*q/K);arc.push({x:O[0]-n[0]*r,z:O[1]-n[1]*r,n,b:round_?[O[0]-n[0]*w,O[1]-n[1]*w]:[C[0]+M[0],C[1]+M[1]]})}
+    c={t,C,lead,same,arc,t1:T_,t2:T_,m1:round_?T_:max(m1,0),m2:round_?T_:max(m2,0),M:[C[0]+M[0],C[1]+M[1]],round:round_,paint:(lead||i).g.edge.raised>2&&max(i.g.rank,j.g.rank)>2}
+   }
+   corners.set(i,c);return c}
+
+  // One run of edge: F holds points from the road outwards, each with its back point b, kerb height y and paint.
+  function sweep(F,look,frame,closed){
+   if(F.length<2)return
+   const fu=frame.u,fn=frame.n,fp=frame.p,run=(x,z)=>(x-road.ox)*fu[0]+(z-road.oz)*fu[1],out=(x,z)=>(x-fp[0])*fn[0]+(z-fp[1])*fn[1],slab=look.name==='slab',R=look.raised;let length=run(F[0].x,F[0].z),was=null
+   for(let i=0;i<F.length;i++){
+    const f=F[i],a=f.n[0],b=f.n[1],x=f.x,z=f.z,y=f.y,deep=max(0,(f.b[0]-x)*a+(f.b[1]-z)*b),w=min(slab?look.wide:.16,deep),e=min(.035,w),top=max(y-.03,0),paint=f.paint?1:0,row=[];if(i)length+=hypot(x-F[i-1].x,z-F[i-1].z)
+    let bx=f.b[0],bz=f.b[1]
+    if(R){
+     if(deep<=w){bx=x+a*w;bz=z+b*w}
+     if(R>1)row.push(kerb.add(x-a*.34,.0205,z-b*.34,0,1,0,length,-1,0),kerb.add(x,.0275,z,0,1,0,length,-.66,0))
+     row.push(kerb.add(x,-.02,z,-a,0,-b,length,0,paint),kerb.add(x,top,z,-a,0,-b,length,top+.02,paint),kerb.add(x,top,z,-a*.7,.7,-b*.7,length,top+.02,paint),kerb.add(x+a*e,y,z+b*e,-a*.7,.7,-b*.7,length,top+.05,paint))
+     const v=slab?2:.25;row.push(kerb.add(x+a*e,y,z+b*e,0,1,0,length,v,paint),kerb.add(x+a*w,y,z+b*w,0,1,0,length,v+w,paint))
+    }
+    let p0=0,p1=0;if(R>2){const X=x+a*w,Z=z+b*w;p0=paver.add(X,y,Z,0,1,0,run(X,Z),out(X,Z));p1=paver.add(f.b[0],y,f.b[1],0,1,0,run(f.b[0],f.b[1]),out(f.b[0],f.b[1]))}
+    const v0=R?verge.add(bx,y,bz,0,1,0,.45,0):verge.add(x,.0035,z,0,1,0,0,0),v1=R?verge.add(bx+a*.5,-.115,bz+b*.5,0,1,0,1,0):verge.add(bx,-.1,bz,0,1,0,1,0)
+    if(was){for(let k=0;k<row.length;k+=2)kerb.quad(was.row[k],row[k],row[k+1],was.row[k+1]);if(R>2)paver.quad(was.p0,p0,p1,was.p1);if(!f.shut&&!F[i-1].shut)verge.quad(was.v0,v0,v1,was.v1)}
+    was={row,p0,p1,v0,v1}
+   }
+  }
+  const lift=(look,x,z)=>look.rise>.05&&rails.length&&onRail(x,z)?.02:look.rise
+  for(const s of pieces){
+   if(!home(s.g))continue
+   const A=s.prev&&corner(s.prev),Z=corner(s),look=s.g.edge,mine=c=>!c||c.same||c.lead===s
+   let t0=A?A.t2:0,t1=s.len-(Z?Z.t1:0),m0=A?A.m2:0,m1=s.len-(Z?Z.m1:0);if(t0>t1)t0=t1=(t0+t1)/2;if(m0>m1)m0=m1=(m0+m1)/2
+   const spot=(t,b,y,paint,shut)=>({x:s.p[0]+s.u[0]*t,z:s.p[1]+s.u[1]*t,n:s.n,b,y,paint,shut})
+   // The other road's pavement comes round the corner and drops to the level of this one.
+   if(A&&!mine(A)&&!A.join&&m0>t0){const L=A.lead.g.edge;sweep([t0,m0].map((t,i)=>spot(t,A.M,i?.03:L.rise,A.paint)),L,A.lead)}
+   if(Z&&!mine(Z)&&!Z.join&&t1>m1){const L=Z.lead.g.edge;sweep([m1,t1].map((t,i)=>spot(t,Z.M,i?L.rise:.03,Z.paint)),L,Z.lead)}
+   const from=mine(A)||A.join?t0:m0,to=mine(Z)||Z.join?t1:m1
+   if(to-from>.01){
+    const near=(c,m,t)=>c?.paint&&abs(t-m)<7.2,marks=[from,to,clamp(m0,from,to),clamp(m1,from,to)],step=rails.length?1.5:7
+    for(let t=from+step;t<to-.4;t+=step)marks.push(t);if(A?.paint)marks.push(min(to,t0+7.2));if(Z?.paint)marks.push(max(from,t1-7.2))
+    if(!mine(A)||A?.join&&!A.same)marks.push(min(to,from+1));if(!mine(Z)||Z?.join&&!Z.same)marks.push(max(from,to-1))
+    const list=[...new Set(marks.map(t=>round(t*1000)/1000))].sort((a,b)=>a-b),F=[];let old
+    for(const t of list){
+     const [D,shut]=depth(s,clamp(t,.02,s.len-.02),s.prev?.g,s.next?.g),x=s.p[0]+s.u[0]*t,z=s.p[1]+s.u[1]*t;let b=[x+s.n[0]*D,z+s.n[1]*D]
+     if(A&&t<=m0+.002)b=A.join?[x+A.join[0]*D,z+A.join[1]*D]:mine(A)||look.raised?A.M&&!A.round?A.M:b:[x,z]
+     if(Z&&t>=m1-.002)b=Z.join?[x+Z.join[0]*D,z+Z.join[1]*D]:mine(Z)||look.raised?Z.M&&!Z.round?Z.M:b:[x,z]
+     let y=lift(look,x,z);if(look.raised>1&&(A?.join&&!A.same&&t<from+.5||Z?.join&&!Z.same&&t>to-.5))y=.03
+     const paint=near(A,t0,t)||near(Z,t1,t)||look.raised>2&&shut&&D<3.6?1:0
+     F.push(spot(t,b,y,paint,shut))
+    }
+    // Paint changes at a stone joint, not along it.
+    const runs=[[F[0]]];for(let i=1;i<F.length;i++){const both=F[i].paint&&F[i-1].paint?1:0;if(i>1&&both!==old)runs.push([{...F[i-1]}]);runs.at(-1).push({...F[i]});old=both;runs.at(-1).forEach(f=>f.paint=both)}
+    for(const R of runs)sweep(R,look,s)
+   }
+   if(Z?.arc){const lead=Z.lead||s,L=lead.g.edge;sweep(Z.arc.map(q=>({...q,y:lift(L,q.x,q.z),paint:Z.paint,shut:0})),L,lead)
+    // Asphalt between the rounded kerb and the corner.
+    const g=s.g.rank>=s.next.g.rank?s.g:s.next.g,y=.0032,corner_=(x,z,d)=>road.add(x,y,z,0,1,0,2.2,(x+z)%50,d,1,9,0,PLAIN,0,g.h,g.tone,99,0,0,0),c=corner_(Z.C[0],Z.C[1],.5);let was;Z.arc.forEach((q,i)=>{const v=corner_(q.x,q.z,0);if(i)road.i.push(c,was,v);was=v})}
+  }
+ }
+ // Gully grates along the kerb and rails let into the road.
+ function fittings(cell,pieces,home,{kerb}){
+  const plate=(x,z,u,l,w,y,v)=>{const n=left(u),q=[[-l,-w],[l,-w],[l,w],[-l,w]].map(([a,b])=>kerb.add(x+u[0]*a+n[0]*b,y,z+u[1]*a+n[1]*b,0,1,0,a+l,v+b+w,0));kerb.quad(...q)}
+  for(const s of pieces)if(s.g.edge.raised>2&&!s.N&&home(s.g))for(let t=6+hash(s.g.way+'g'+s.g.i)*8;t<s.len-5;t+=26)plate(s.p[0]+s.u[0]*t-s.n[0]*.19,s.p[1]+s.u[1]*t-s.n[1]*.19,s.u,.3,.13,.031,4)
+  for(const r of railsOf(cell)){const e=r.e,n=left(e);for(const k of [-.8,.8]){const x=r.x+n[0]*k,z=r.z+n[1]*k;let free=[[0,r.d]];for(const g of around(r.x,r.z,r.x+e[0]*r.d,r.z+e[1]*r.d)){const c=!g.own&&inside(x,z,...e,r.d,g,g.h);if(c)free=cut(free,...c)}
+   let last=0;for(const [a,b] of [...free,[r.d,r.d]]){if(a-last>.1)plate(x+e[0]*(a+last)/2,z+e[1]*(a+last)/2,e,(a-last)/2,.085,.0225,6);last=b}}}
+ }
+
+ const railsOf=c=>c.rails_??=c.items.filter(q=>q.k==='t').map(q=>({x:q.x,z:q.z,d:q.d,e:[(q.u-q.x)/q.d,(q.v-q.z)/q.d]}))
+ function draw(cell){
+  fresh()
+  const ox=cell.i*SIZE,oz=cell.j*SIZE,home=g=>!g.own&&Math.floor((g.x+g.X)/2/SIZE)===cell.i&&Math.floor((g.z+g.Z)/2/SIZE)===cell.j
+  for(const o of cell.root.children.filter(o=>o.userData.road)){cell.root.remove(o);o.geometry.dispose()}
+  const mine=cell.items.filter(q=>q.k==='r').map(wrap).filter(home).sort(order)
+  if(mine.length){
+   for(const b of Object.values(B))b.start(ox,oz)
+   const rails=[];for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const c=cells.get((cell.i+i)+':'+(cell.j+j));if(c)for(const r of railsOf(c))if(abs(r.x-ox-SIZE/2)<140&&abs(r.z-oz-SIZE/2)<140)rails.push(r)}
+   // Top layers first, so hidden layers below cost nothing.
+   for(const g of [...mine].sort((a,b)=>b.y-a.y||order(a,b)))ribbon(g,B.road)
+   // The outline needs every road that touches one of ours, in this cell or the next.
+   const pieces=outline([...new Set(mine.flatMap(g=>[g,...hood(g).touching]))].sort(order));borders(pieces,home,B,rails);fittings(cell,pieces,home,B)
+   for(const k in B){const o=B[k].mesh(looks[k]||surf[k]);if(o)cell.root.add(o)}
+  }
+  cell.partRoads=!whole(cell);waiting||=cell.partRoads
+  return true
+ }
+ const whole=c=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(!cells.has((c.i+i)+':'+(c.j+j)))return false;return true}
+
+ return {
+  // roads: the index of loaded road pieces. loaded: the map of loaded cells. Without them the earlier drawing stays.
+  link(roads,map){index=roads;cells=map},
+  build:cell=>index?draw(cell):null,
+  // Cells at the rim of the loaded area are drawn before their neighbours arrive. Once those are in, draw them again, one a frame.
+  refine(){if(!waiting)return;let left_=false;for(const c of cells.values())if(c.partRoads&&c.root.parent){if(whole(c)){draw(c);return}left_=true}waiting=left_},
+  // Should this junction have traffic lights?
+  lights(x,z){fresh();return node(x,z).light},
+  // Where a traffic light stands for road t at the junction (x,z): how far back, and how far out from the centre line.
+  signal(t,x,z){fresh();const g=wrap(t),N=node(x,z),a=N.arms.find(q=>q.g===g);return a?[mouth(N,a)+(g.main?STOP:.8),g.h+.7]:[6,g.h+.5]},
+  // Height of the ground a person stands on: the pavement where there is one.
+  height(x,z){let h=0;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d),d=hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h;if(d<=0)return 0;if(!g.own&&g.edge.raised>2&&d<g.edge.wide)h=g.edge.rise}return h},
+  materials:looks
+ }
+}
