@@ -330,7 +330,7 @@ const plates=signs.map((str,i)=>sign(tex(512,128,c=>{
  c.fillStyle=['#126970','#d84b31','#214878','#147f54'][i%4];c.fillRect(0,0,512,128);c.fillStyle='white';c.textAlign='center';c.font='bold 58px Arial';c.fillText(str,256,58,475);c.font='36px LocalSI, LocalTA, Arial';c.fillText(localNames[i],256,106,475)
 })))
 const signPlane=new T.PlaneGeometry(),pool=matt({color:0x349aaa,side:T.DoubleSide,...photo&&{roughness:.12}}),green=photo?surf.earth:matt({color:0x8eb260,side:T.DoubleSide})
-const ground=mesh(new T.PlaneGeometry(1500,1500),photo?surf.earth:matt({color:0xffffff,map:grass}));ground.rotation.x=-PI/2;ground.receiveShadow=true;ground.renderOrder=3
+const ground=mesh(new T.PlaneGeometry(1500,1500),photo?surf.land:matt({color:0xffffff,map:grass}));ground.rotation.x=-PI/2;ground.receiveShadow=true;ground.renderOrder=3
 // Thin strips follow the sampled coastline. Two scrolling ripple layers, no reflection pass.
 const sea=photo?surf.sea:new T.MeshBasicMaterial({color:0xffffff})
 const clockSea=photo?surf.clock:{value:0}
@@ -427,11 +427,11 @@ function build(cell){
  }}
  }
  if(!gpu){groups.clear();sprites=[...cells.values()].flatMap(a=>a.sprites||[]);return}
- breakwater(cell)
+ if(!city.ground?.cell(cell)){breakwater(cell)
  for(let j=cell.j*160;j<(cell.j+1)*160;j+=10){
  let u=shore(j+5)
  if(Math.floor(u/160)==cell.i||cell.i==cx-2&&u<cell.i*160)box(u-550,-.115,j+5,1100,.16,10.08,0xffffff,0,sea)
- }
+ }}
 if(!city.roads?.build(cell))for(let q of items){let {k,x,z,u,v,a,d,w,n}=q;if(k!="r"||street?.ownsRoad(q))continue
  let X=(x+u)/2,Z=(z+v)/2,h=w*.001
  box(X,-.09,Z,w+3,.154,d+1,0xc7bdab,a)

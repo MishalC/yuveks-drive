@@ -15,9 +15,11 @@ export async function createSurfaces(r){
  const loader=new T.TextureLoader(),sharp=Math.min(8,r.capabilities.getMaxAnisotropy())
  const load=async(path,color)=>{const t=await loader.loadAsync(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=sharp;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;return t}
  const names=['road','paver','plaster','concrete','shutter','bark']
- const [wear,water,grassN,ballastN,grassC,ballastC,...pairs]=await Promise.all([load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/grass-n.jpg'),load('photo/ballast-n.jpg'),load('grass_path_2.webp',true),load('ballast.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),load('photo/'+n+'-n.jpg')])])
+ const [map,zone,soil,wear,water,grassN,ballastN,grassC,ballastC,...pairs]=await Promise.all([fetch('photo/land.json').then(r=>r.json()),load('photo/land.webp'),load('photo/soil.jpg'),load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/grass-n.jpg'),load('photo/ballast-n.jpg'),load('grass_path_2.webp',true),load('ballast.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),load('photo/'+n+'-n.jpg')])])
  const maps=Object.fromEntries(names.map((n,i)=>[n,[pairs[i*2],pairs[i*2+1]]]))
- maps.grass=[grassC,grassN];maps.ballast=[ballastC,ballastN];maps.water=[null,water]
+ maps.grass=[grassC,grassN];maps.ballast=[ballastC,ballastN];maps.water=[null,water];maps.land=[soil,grassN]
+ zone.wrapS=zone.wrapT=T.ClampToEdgeWrapping;zone.flipY=false;zone.generateMipmaps=false;zone.minFilter=T.LinearFilter;zone.anisotropy=1;zone.needsUpdate=true
+ const spot={value:null}
  const clock={value:0},crossings={value:[-99,-99,-99,-99]}
 
  // code sets diffuseColor, rough and tilt. finish may adjust the normal or light afterwards.
@@ -109,9 +111,57 @@ export async function createSurfaces(r){
   float green=smoothstep(.36,.62,broad.g*.6+near_.g*.45);
   diffuseColor.rgb=pow(tc/vec3(.287,.235,.136),vec3(1.15))*mix(vec3(.215,.172,.108),vec3(.088,.112,.035),green);`,{metres:'vec2(0.)',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
 
+ // All open ground. The zone map says how built-up and how green a place is. The spot map, painted around the car as the
+ // streets load, holds closeness to walls in red, lawn in green, worn strips in blue and sand in alpha. With both at
+ // zero, as around the finished block, this is the same mix of earth and grass as the surface above.
+ // The ground and the tufts standing on it share one rule for where grass grows.
+ const plot='vec3 zone=texture2D(pZone,(m-vec2(-3840.,-30240.))/vec2(28800.,54912.)).rgb;float own=zone.b,urban=zone.r*own,lush=zone.g*own;vec4 spot=texture2D(pSpot,m/1280.)*own;',
+  grows='smoothstep(.36,.62,broad.g*.6+near_.g*.45+lush*.34-urban*urban*urban*.4-.08*own-spot.b*(.42+.45*lawn)-spot.r*.12-spot.a*.8+lawn*.5)',ground={pZone:{value:zone},pSpot:spot}
+ const land=make('land',`
+  vec2 m=vW.xz;vec4 broad=texture2D(pWear,m*.017),near_=texture2D(pWear,m*.11);
+  ${plot}spot*=smoothstep(305.,235.,length(vViewPosition));
+  vec3 d=mix(texture2D(pCol,m/3.1).rgb,texture2D(pCol,mat2(.8,.6,-.6,.8)*m/4.3).rgb,smoothstep(.4,.6,broad.g))*2.;
+  float lawn=smoothstep(.3,.7,spot.g+(near_.g-.5)*.5),worn=spot.b,wall=spot.r;
+  float green=${grows};
+  float hard=own*smoothstep(.5,.62,urban*1.25-.3+wall*(.12+.36*urban)+worn*.3*urban+(.5-broad.g)*.7+(.5-near_.g)*.35-lush*.22-lawn*.9-spot.a);
+  vec3 soil=mix(vec3(.215,.172,.108),vec3(.232,.15,.088),own*smoothstep(1500.,8000.,m.x));soil=mix(soil,vec3(.34,.285,.195),max(worn*.35*own,spot.a));
+  vec3 grass=mix(vec3(.088,.112,.035),mix(vec3(.108,.124,.036),vec3(.07,.11,.03),near_.b),own*max(lawn,.5+lush*.5))*(1.+.06*lawn*sin(dot(m,vec2(.62,.27))));
+  grass*=mix(vec3(1.),mix(vec3(.84,.9,.86),vec3(1.4,1.14,.95),smoothstep(.38,.62,broad.g*.7+near_.g*.3)),own);
+  vec3 c=mix(soil*pow(d.g,1.15),grass*mix(pow(d.g,1.15),d.r,own),green);
+  float t=broad.g*.65+near_.g*.35;vec3 slab=mix(mix(vec3(.2,.183,.155),vec3(.275,.25,.205),smoothstep(.4,.5,t)),vec3(.31,.25,.17),.8*smoothstep(.53,.66,t))*d.b*(.78+.44*near_.b)*(1.-.5*near_.r);
+  c=mix(c,slab,hard)*(1.-.3*wall*wall*own);
+  vec4 pk=texture2D(pNor,m/3.1);tilt=(pk.xy*2.-1.)*(.9-.6*hard-.4*spot.a);rough=.97-.08*hard;
+  diffuseColor.rgb=c;`,{metres:'vec2(0.)',uniforms:ground,extra:'uniform sampler2D pZone,pSpot;',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
+
+ // Grass tufts on a grid that moves with the car. The graphics chip looks up where grass grows and folds the rest away.
+ const middle={value:new T.Vector2()}
+ const tuft=make('land',`float y=vTuft.x;diffuseColor.rgb=mix(vec3(.05,.066,.018),mix(vec3(.13,.16,.045),vec3(.215,.19,.085),vTuft.y),y)*(.8+.4*y);rough=.8;`,{attributes:'attribute vec2 seat;varying vec2 vTuft;',metres:'vec2(0.)',normal:'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',uniforms:{...ground,middle},options:{side:T.DoubleSide},
+  extra:'uniform sampler2D pZone,pSpot;',pass:`
+   {vec2 at=floor(middle/TUFT)+seat,h=fract(sin(vec2(dot(at,vec2(12.9898,78.233)),dot(at,vec2(39.346,11.135))))*43758.5453);vec2 m=(at+h)*TUFT;
+   vec4 broad=textureLod(pWear,m*.017,0.),near_=textureLod(pWear,m*.11,0.);${plot}
+   float lawn=smoothstep(.3,.7,spot.g+(near_.g-.5)*.5),g=${grows},tall=own*smoothstep(.45,.9,g)*(1.-smoothstep(.55,.8,spot.b))*(1.-smoothstep(.75,.95,spot.r));
+   tall*=(.1+.3*h.x*h.x+.16*h.y*lush)*mix(1.,.3,lawn)*(1.-smoothstep(.72,1.,length(m-middle)/(TUFT*REACH)));
+   float a=h.x*6.2832,c=cos(a),s=sin(a);vec3 p=position;p.xz*=.7+.6*h.y;p.xz=mat2(c,-s,s,c)*p.xz;p.xz+=p.y*p.y*(.25*(h-.5)+.05*sin(clock*1.7+m.x*.7+m.y*.4));
+   transformed=tall<.03?vec3(0.,-9.,0.):vec3(m.x,-.1,m.y)+p*vec3(tall*1.5+.05,tall,tall*1.5+.05);vTuft=vec2(position.y,fract(h.x*7.+h.y*3.));vW=transformed;}`})
+ const withTuft=tuft.onBeforeCompile;tuft.onBeforeCompile=sh=>{withTuft(sh);sh.vertexShader=`#define TUFT ${tuft.userData.spacing.toFixed(3)}\n#define REACH ${tuft.userData.reach.toFixed(1)}\nuniform sampler2D pWear,pZone,pSpot;uniform vec2 middle;uniform float clock;\n`+sh.vertexShader}
+ tuft.userData={spacing:.95,reach:22,middle}
+
+ // The railway bed: crushed stone, half-buried sleepers and rust that has run off the rails. uv holds metres across and along the track.
  const gravel=make('ballast',`
-  vec2 m=vW.xz;vec3 tc=texture2D(pCol,m/1.9).rgb;vec4 pk=texture2D(pNor,m/1.9);float blot=texture2D(pWear,m*.09).g;tilt=(pk.xy*2.-1.)*1.3;rough=.95;
-  diffuseColor.rgb=pow(tc/vec3(.369,.363,.249),vec3(1.5))*vec3(.17,.15,.125)*(.6+.75*blot);`,{metres:'vec2(0.)',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
+  vec2 m=vW.xz;vec3 tc=texture2D(pCol,m/1.9).rgb;vec4 pk=texture2D(pNor,m/1.9);vec3 wide_=texture2D(pWear,m*.09).rgb;float blot=wide_.g,side=abs(vM.x);tilt=(pk.xy*2.-1.)*1.3;rough=.95;
+  vec3 c=pow(tc/vec3(.369,.363,.249),vec3(1.5))*vec3(.17,.15,.125)*(.6+.75*blot);
+  if(side>2.25+.75*tc.g+.5*blot)discard;
+  float f=fwidth(vM.y)/.68+.02,q=abs(fract(vM.y/.68)-.5),wood=clamp((.19-q)/f+.5,0.,1.);wood=mix(wood,.38,smoothstep(.3,.8,f))*(1.-smoothstep(1.24,1.32+fwidth(vM.x),side))*smoothstep(.25,.5,blot+tc.g*.5);
+  float grain=texture2D(pWear,vec2(vM.y*.9,vM.x*.11)).b;c=mix(c,mix(vec3(.085,.066,.05),vec3(.2,.172,.14),grain)*(.75+.5*blot),wood*.95);tilt*=1.-.8*wood;
+  c*=mix(vec3(1.),vec3(.95,.6,.4),.75*exp(-pow((side-.84)/.26,2.)));c*=1.-.35*exp(-pow(side/.3,2.))*wide_.b*2.*step(side,2.);
+  diffuseColor.rgb=c;`,{normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
+
+ // Beach sand. It darkens and shines where the last wave has wet it: uv.x is the height above the sea.
+ const sand=make('land',`
+  vec2 m=vW.xz;vec3 near_=texture2D(pWear,m*.11).rgb,a=texture2D(pCol,m/2.6).rgb;vec4 pk=texture2D(pNor,m/1.9);float high=vM.x,lap=.16+.1*sin(clock*.5+m.y*.045+near_.g*3.)+.12*near_.g;
+  float wet=1.-smoothstep(lap,lap+.22,high),foam=smoothstep(.05,.0,abs(high-lap+.09))*smoothstep(.35,.6,near_.b)*.55;
+  tilt=(pk.xy*2.-1.)*mix(.75,.12,wet);rough=mix(.96,.32,wet);
+  vec3 c=vec3(.34,.285,.195)*mix(.82,1.2,a.g)*(.8+.4*near_.g);c*=mix(vec3(1.),vec3(.5,.47,.45),wet);diffuseColor.rgb=mix(c,vec3(.62,.63,.6),foam);`,{normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
 
  const rock=make('concrete',`
   vec3 g=abs(normalize(cross(dFdx(vW),dFdy(vW))));g=pow(g,vec3(4.));g/=g.x+g.y+g.z;
@@ -130,7 +180,25 @@ export async function createSurfaces(r){
   float foam=(1.-smoothstep(1.,13.,shoreward+b.z*5.))*smoothstep(.1,.75,swell*.5+c.z*.9)+smoothstep(.7,.78,crest)*smoothstep(220.,30.,away)*.5;
   foam*=smoothstep(.3,.62,c.z*.6+b.z*.4);foam=clamp(foam,0.,.85);
   diffuseColor.rgb=mix(deep,vec3(.62,.64,.62),foam);rough=mix(.12+.3*smoothstep(10.,300.,away),.9,foam);`,
-  {attributes:'varying float vCoast;',pass:'vCoast=(.5-position.x)*1100.;',metres:'vec2(0.)',normal:'vec3 eyeward=cameraPosition-vW;eyeward.y=0.;tilt+=vec2(1.,-1.)*normalize(eyeward).xz*.085*smoothstep(30.,300.,length(eyeward));normal=normalize((viewMatrix*vec4(tilt.x,1.,-tilt.y,0.)).xyz);'})
+  {attributes:'attribute float coast;varying float vCoast;',pass:`
+  #ifdef USE_INSTANCING
+  vCoast=(.5-position.x)*1100.;
+  #else
+  vCoast=coast;
+  #endif
+  `,metres:'vec2(0.)',normal:'vec3 eyeward=cameraPosition-vW;eyeward.y=0.;tilt+=vec2(1.,-1.)*normalize(eyeward).xz*.085*smoothstep(30.,300.,length(eyeward));normal=normalize((viewMatrix*vec4(tilt.x,1.,-tilt.y,0.)).xyz);'})
+
+ // Lakes, canals and rivers: the sea's ripples, calmer and greener. uv.x holds the width of the water, because the far
+ // bank with its trees and houses hides the low sky from a narrow canal and from little of a wide lake.
+ const lake=make('water',`
+  vec2 m=vW.xz;float away=length(vViewPosition),t=clock;
+  vec3 a=texture2D(pNor,m/61.+t*vec2(.004,.0015)).xyz,b=texture2D(pNor,m.yx/17.+t*vec2(-.006,.008)).xyz,c=texture2D(pNor,m/5.3+t*vec2(.02,-.012)).xyz;
+  tilt=((a.xy*2.-1.)*.4+(b.xy*2.-1.)*.34+(c.xy*2.-1.)*.3*smoothstep(90.,8.,away))*mix(.13,.03,smoothstep(10.,200.,away));
+  float scum=smoothstep(.56,.72,texture2D(pWear,m*.021).g)*(1.-smoothstep(30.,160.,vM.x));
+  diffuseColor.rgb=mix(mix(vec3(.05,.062,.028),vec3(.022,.046,.036),smoothstep(15.,150.,vM.x)),vec3(.075,.115,.03),scum*.5);rough=.07+.25*smoothstep(10.,300.,away)+.3*scum;`,
+  {normal:'normal=normalize((viewMatrix*vec4(tilt.x,1.,-tilt.y,0.)).xyz);',
+  light:`{vec3 up=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);float az=atan(up.z,up.x),bank=clamp(11./vM.x,.025,.8)*(.75+.5*texture2D(pWear,vec2(az*1.3+vW.x*.0011,.31+vW.z*.0011)).g+.35*texture2D(pWear,vec2(az*5.,.7)).g);
+   reflectedLight.indirectSpecular*=mix(vec3(.2,.235,.15),vec3(1.),smoothstep(bank*.75,bank*1.15+.01,up.y));}`})
 
  // Window glass over a simple room seen with real parallax. pane holds width, height, a seed and the kind of room.
  const glass=make('',`
@@ -171,5 +239,5 @@ export async function createSurfaces(r){
   sh.vertexShader='attribute vec4 finish;varying vec4 vFinish;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
   sh.fragmentShader='varying vec4 vFinish;\n'+sh.fragmentShader.replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFinish.x,.06,1.);').replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;')
  }
- return {road,paver,plaster,concrete,shutter,bark,earth,gravel,rock,sea,glass,leaf,cloth,metal,car,clock,crossings,wear}
+ return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,rock,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot}
 }
