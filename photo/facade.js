@@ -2,7 +2,7 @@
 // shader, so a wall is two triangles at any distance and never changes shape as the car comes near.
 // Parts that stand proud of the wall are boxes drawn by the second material. They slide into the wall with distance.
 import * as T from 'three'
-import {sunDirection} from './look.js'
+import {sunDirection,CRISP} from './look.js'
 
 // The same dice in both languages, so boxes land on the windows the shader draws.
 export const dice=(i,j,s)=>{let n=(Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(s,2246822519))|0;n=Math.imul(n^(n>>>13),1274126177);return (n^(n>>>16))>>>0}
@@ -266,7 +266,7 @@ export function createFacades(surf){
   Object.assign(sh.uniforms,uniforms);const [head,sky]=ambient(sh)
   sh.vertexShader='invariant gl_Position;attribute vec4 span,grid,open,look,tint,trim;varying vec4 vSpan,vGrid,vOpen,vLook,vTint,vTrim;varying vec3 vN,vP,vE,vAir;\n'+head+swap(sh.vertexShader,[['#include <begin_vertex>',`#include <begin_vertex>
    vSpan=span;vGrid=grid;vOpen=open*.05;vLook=look;vTint=vec4(tint.rgb*tint.rgb,tint.a*12.75);vTrim=vec4(trim.rgb*trim.rgb,floor(trim.a*255.+.5));vN=normal;vP=position;vE=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;${sky}`]])
-  sh.fragmentShader=common+wallHead+swap(sh.fragmentShader,[['#include <map_fragment>','vec3 col_=vec3(0.);{'+wallBody+'}'],['#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.04,1.);'],['#include <metalnessmap_fragment>','float metalnessFactor=metal;'],
+  sh.fragmentShader=CRISP+common+wallHead+swap(sh.fragmentShader,[['#include <map_fragment>','vec3 col_=vec3(0.);{'+wallBody+'}'],['#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.04,1.);'],['#include <metalnessmap_fragment>','float metalnessFactor=metal;'],
    ['#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(gN,0.)).xyz);'],...(sky?[corners]:[]),['#include <lights_fragment_end>',after]])
  }
  wall.customProgramCacheKey=()=>'photo-facade'
@@ -283,7 +283,7 @@ export function createFacades(surf){
   sh.vertexShader=head+'varying vec3 vIn,vSize,vHue,vFace;varying vec4 vSort;\n'+swap(sh.vertexShader,[
    ['#include <beginnormal_vertex>',place+`vec3 objectNormal=bU*normal.x+bN*normal.z+vec3(0.,normal.y,0.);if(abs(normal.y)>.5&&push.y>0.)objectNormal=normalize(vec3(0.,size.z,0.)+bN*push.y)*normal.y;`],
    ['#include <begin_vertex>','vec3 transformed=box_;vIn=vec3(position.x*size.x,position.y*size.y,position.z*size.z);vSize=size;vHue=hue.rgb*hue.rgb;vFace=normal;vSort=vec4(sort.xyw,hue.a*255.);']])
-  sh.fragmentShader=common+'varying vec3 vIn,vSize,vHue,vFace;varying vec4 vSort;\n'+swap(sh.fragmentShader,[['#include <map_fragment>',`{
+  sh.fragmentShader=CRISP+common+'varying vec3 vIn,vSize,vHue,vFace;varying vec4 vSort;\n'+swap(sh.fragmentShader,[['#include <map_fragment>',`{
    float kind=floor(vSort.x+.5),seed=vSort.z;vec2 at=abs(vFace.x)>.5?vIn.zy:abs(vFace.y)>.5?vIn.xz:vIn.xy,gx=dFdx(at),gy=dFdy(at),px=abs(gx)+abs(gy)+1e-4,mm=at+seed*vec2(.71,.37);
    vec3 tc=texture2D(pCol,mm/2.7).rgb,c=vHue;float blot=texture2D(pWear,mm*.06+.3).g,run=texture2D(pWear,vec2(mm.x*.4,mm.y*.05)).b,fine=texture2D(pWear,mm*.3).g;
    vec3 grain=pow(tc*vec3(2.4,2.67,2.79),vec3(1.35));rough=.92;metal=0.;mirror=1.;lit=1.;glow=vec3(0.);gN=vec3(0.);
