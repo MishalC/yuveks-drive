@@ -27,6 +27,7 @@ import {createTrees,createPlants} from './photo/plants.js'
 import {createRoads} from './photo/roads.js'
 import {createBuildings} from './photo/buildings.js'
 import {createGround} from './photo/ground.js'
+import {settle} from './photo/rails.js'
 import {createFurniture} from './photo/furniture.js'
 // The photo look is the default. Add ?look=old to the address to compare with the earlier one.
 const wantPhoto=new URLSearchParams(location.search).get('look')!=='old'
@@ -115,6 +116,7 @@ worker.onmessage=({data})=>{
  if(photo)for(const t of roads)if(expressway(t)||t.h0!==undefined)t.back??={...t,w:5}
  streets=photo?roads.filter(t=>!t.back):roads
  roadIndex.clear().load(roads.map(t=>{const r=10+(t.back?skirt(t):0);return {minX:min(t.x,t.u)-r,maxX:max(t.x,t.u)+r,minY:min(t.z,t.v)-r,maxY:max(t.z,t.v)+r,t}}))
+ if(photo)settle(rails,roads)
  pending=data.cells.sort((a,b)=>hypot(a.i-cx,a.j-cz)-hypot(b.i-cx,b.j-cz))
  readyWorld()
 }

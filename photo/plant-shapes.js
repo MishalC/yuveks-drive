@@ -207,9 +207,9 @@ export function createShapes(){
   // Neem by a shop front: thin, leaning and open.
   neem:tree(4.2,5,{seed:44,lobes:SPREAD(3.1,4.1,6.6,7),leaf:.92,near:['fine'],mass:'plume',tint:[.05,.085,.018],bark:'mango',trunk:.1,fork:2.9,lean:.16,airy:true,skirt:.25,cards:6,warp:.2}),
   rain:tree(12,7,{seed:33,lobes:SPREAD(9.2,6.2,10.6,17),leaf:1.3,near:['fine'],mass:'plume',tint:[.038,.07,.016],bark:'rough',trunk:.44,fork:2.9,mains:6,skirt:.2,tufts:.74,cards:5,warp:.1},[30,78,330]),
-  coconut:{levels:of(palm,{seed:11,count:23,len:4.5,rise:[1.42,-.35],arc:[.55,1.05],start:.14,leaflet:1,pairs:44,wide:.05,hang:.34,tint:[.046,.082,.018],dead:2,nuts:true}),ends:[22,60,320],wide:5.5,tall:0},
+  coconut:{levels:of(palm,{seed:11,count:23,len:4.5,rise:[1.42,-.35],arc:[.55,1.05],start:.14,leaflet:1,pairs:44,wide:.05,hang:.34,tint:[.05,.073,.024],dead:2,nuts:true}),ends:[22,60,320],wide:5.5,tall:0},
   coconutTrunk:{levels:[trunk(0,{wide:.13,foot:.12,rings:30,tint:BARK.palm}),trunk(1,{wide:.13,foot:.12,rings:30,tint:BARK.palm})],ends:[40,320],wide:4,tall:4},
-  areca:{levels:of(palm,{seed:71,count:9,len:2.1,rise:[1.35,.25],arc:[.9,1.5],start:.12,leaflet:.66,pairs:24,wide:.062,hang:.16,tint:[.048,.088,.019],lift:.5,sheath:.95,strips:5}),ends:[18,48,240],wide:2.6,tall:0},
+  areca:{levels:of(palm,{seed:71,count:9,len:2.1,rise:[1.35,.25],arc:[.9,1.5],start:.12,leaflet:.66,pairs:24,wide:.062,hang:.16,tint:[.051,.078,.024],lift:.5,sheath:.95,strips:5}),ends:[18,48,240],wide:2.6,tall:0},
   arecaTrunk:{levels:[trunk(0,{wide:.085,foot:.05,rings:44,tint:[.24,.23,.18],bend:.12}),trunk(1,{wide:.085,foot:.05,rings:44,tint:[.24,.23,.18],bend:.12})],ends:[26,240],wide:4,tall:4},
   banana:{levels:of(banana),ends:[20,60,200],wide:3.2,tall:1.6},
   frangipani:{levels:of(frangipani),ends:[20,60,220],wide:3,tall:2},
