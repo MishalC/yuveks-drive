@@ -161,7 +161,7 @@ export function createGround(env){
  // as the car moves, so a long coast costs the same few draws as a short one.
  const shelves=new Map(),heaps=new Set(),seat=new T.Matrix4(),turned=new T.Euler(),away=new T.Vector3(),hue=new T.Color()
  function shelf(name,g,m,{from=0,reach,room,radius=2,cast=false}){const o=new T.InstancedMesh(g,m,room);o.count=0;o.visible=o.frustumCulled=o.matrixAutoUpdate=false;o.castShadow=cast;o.receiveShadow=true;o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.setColorAt(0,hue.set(0xffffff));o.instanceColor.setUsage(T.DynamicDrawUsage);s.add(o);shelves.set(name,{o,from,reach,room,radius})}
- const NEAR=46;for(const i of [0,1,2]){shelf('rock'+i,surf.boulders[i],surf.rock,{reach:NEAR,room:150});shelf('far'+i,surf.boulders[i+3],surf.rock,{from:NEAR,reach:300,room:620})}
+ const NEAR=46;for(const i of [0,1,2]){shelf('rock'+i,surf.boulders[i],surf.rock,{reach:NEAR,room:300});shelf('far'+i,surf.boulders[i+3],surf.rock,{from:NEAR,reach:300,room:940})}
  // Notes one thing. heap: the list of the cell. Angles turn round y first, then tip.
  const lay=(heap,name,x,y,z,w,h,d,turn,tip,roll,tint)=>{seat.makeRotationFromEuler(turned.set(tip,turn,roll,'YXZ')).scale(away.set(w,h,d)).setPosition(x,y,z);hue.set(tint);(heap.lists[name]??=[]).push(...seat.elements,hue.r,hue.g,hue.b)}
  const ball=new T.Sphere(),sight=new T.Frustum(),clip=new T.Matrix4();let laid=0,drawn=-1,seen=[]
@@ -208,7 +208,7 @@ export function createGround(env){
  const sleeper=wood([[0,0,0,2.5,.16,.235]],1.5)
  // One bay of the low fence between the track and the pavement: a post and three rails, stretched a little to fit.
  const BAY=2.5,bay=wood([[0,.5,0,.15,1.16,.14,'y'],[BAY/2,.95,.06,BAY,.1,.05,'x',1],[BAY/2,.63,.06,BAY,.1,.05,'x',2],[BAY/2,.3,.06,BAY,.1,.05,'x',3]],.6)
- shelf('sleeper',sleeper,surf.track,{reach:62,room:420});shelf('bay',bay,surf.track,{reach:230,room:190,cast:true})
+ shelf('sleeper',sleeper,surf.track,{reach:62,room:760});shelf('bay',bay,surf.track,{reach:230,room:380,cast:true})
  function track(list,root,heap){
   const bed=new Pile(),steel=new Pile()
   for(const {x,z,a,d} of list){
