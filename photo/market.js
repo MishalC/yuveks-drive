@@ -9,7 +9,7 @@ const {hypot,sin,cos,abs,min,max,floor,round,atan2}=Math
 
 // A steady run of numbers from 0 to 1 that starts from one whole number.
 const roll=seed=>{let h=Math.imul(seed|0,2654435761)>>>0||1;return ()=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return h/4294967296}}
-const SLAB=['#8d8579','#7c766c','#9a8f7e','#6f6a62','#8a6a58'].map(h=>parts.ink(h)),NEAR=66,SHADE=22
+const SLAB=['#8d8579','#7c766c','#9a8f7e','#6f6a62','#8a6a58'].map(h=>parts.ink(h)),NEAR=62,SHADE=22
 
 // The sheet of pictures is started while the player is still in the garage.
 if(typeof window!=='undefined'&&!/[?&]look=old\b/.test(location.search))parts.warm()
@@ -25,12 +25,12 @@ export function createMarket({s,surf}){
   sh.fragmentShader='uniform sampler2D pTar,pBrick;\n'+sh.fragmentShader.replace('float roughnessFactor=clamp(rough,.03,1.);',`
    {vec2 m=vW.xz,e=min(m-vec2(${MARKET.x0}.,${MARKET.z0}.),vec2(${MARKET.x1}.,${MARKET.z1}.)-m);float in_=smoothstep(0.,14.,min(e.x,e.y));if(in_>0.){
     vec3 c=diffuseColor.rgb;float green=1.-smoothstep(-.06,.06,(c.r-c.g)/max(c.r,.01));
-    vec4 a=texture2D(pWear,m*.0131+.2),b=texture2D(pWear,m*.083),d=texture2D(pWear,m*.37);float k=a.g+(b.g-.5)*.24,bare=in_*(1.-green*smoothstep(.56,.66,b.b*.6+d.g*.4));
-    vec3 tar=texture2D(pTar,m/3.3).rgb,brick=texture2D(pBrick,m/2.1).rgb;float g=dot(tar,vec3(.333));
-    vec3 road=vec3(.092,.087,.079)*(.45+.55*g/.09)*(.8+.5*b.b),slab=vec3(.142,.132,.114)*(.72+.5*b.g)*(.8+.2*g/.09),dirt=vec3(.128,.104,.077)*(.6+.8*d.g);
+    vec4 a=texture2D(pWear,m*.0131+.2),b=texture2D(pWear,m*.083);vec3 tar=texture2D(pTar,m/3.3).rgb;float g=dot(tar,vec3(.333));vec2 d=vec2(clamp(g*5.,0.,1.),b.r);float k=a.g+(b.g-.5)*.24,bare=in_*(1.-green*smoothstep(.56,.66,b.b*.6+d.x*.4));
+    vec3 brick=texture2D(pBrick,m/2.1).rgb;
+    vec3 road=vec3(.092,.087,.079)*(.45+.55*g/.09)*(.8+.5*b.b),slab=vec3(.142,.132,.114)*(.72+.5*b.g)*(.8+.2*g/.09),dirt=vec3(.128,.104,.077)*(.6+.8*d.x);
     vec2 j=abs(fract(m/vec2(2.9,3.4))-.5)*vec2(2.9,3.4),w=fwidth(m)+.012;slab*=1.-.55*max(1.-smoothstep(w.x*.5,w.x*1.5,1.45-j.x),1.-smoothstep(w.y*.5,w.y*1.5,1.7-j.y));
-    vec3 h=mix(road,slab,smoothstep(.47,.52,k));h=mix(h,brick*vec3(.62,.55,.52)*(.6+.6*b.g),smoothstep(.6,.612,k));h=mix(h,dirt,smoothstep(.46,.74,b.g*.55+d.b*.3+a.b*.25)*.7);
-    float wet=smoothstep(.57,.63,a.b*.55+b.b*.45),oil=smoothstep(.6,.72,d.g*.5+b.r*.5);h*=(1.-.24*wet)*(1.-.35*oil);
+    vec3 h=mix(road,slab,smoothstep(.47,.52,k));h=mix(h,brick*vec3(.62,.55,.52)*(.6+.6*b.g),smoothstep(.6,.612,k));h=mix(h,dirt,smoothstep(.46,.74,b.g*.55+d.y*.3+a.b*.25)*.7);
+    float wet=smoothstep(.57,.63,a.b*.55+b.b*.45),oil=smoothstep(.6,.72,d.x*.5+b.r*.5);h*=(1.-.24*wet)*(1.-.35*oil);
     vec2 q=m/.42,i=floor(q),f=fract(q)-.5;vec3 z=fract(sin(vec3(dot(i,vec2(12.9,78.2)),dot(i,vec2(39.3,11.1)),dot(i,vec2(73.1,52.2))))*43758.5);float fine=1.-smoothstep(.02,.1,fwidth(q.x)+fwidth(q.y));
     if(z.x<.07){vec2 o=f-(z.yz-.5)*.6;float t=z.y*6.3;o=vec2(o.x*cos(t)-o.y*sin(t),o.x*sin(t)+o.y*cos(t));h=mix(h,z.z<.5?vec3(.42,.4,.36):z.z<.7?vec3(.3,.08,.05):z.z<.85?vec3(.07,.13,.25):vec3(.3,.24,.1),fine*step(abs(o.x),.13+.1*z.z)*step(abs(o.y),.07+.06*z.y));}
     diffuseColor.rgb=mix(c,h,bare);rough=mix(rough,mix(.95,.62,wet*.7),bare);}}
@@ -43,9 +43,9 @@ export function createMarket({s,surf}){
   material=parts.marketSurface(parts.drawSheet(goods?.image),surf.wear)
   const warm=new T.Mesh(new T.PlaneGeometry(.01,.01),material);warm.geometry.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(12),3));warm.visible=false;warm.castShadow=warm.receiveShadow=true;s.add(warm) // so it is made ready behind the loading screen
  }
- function hang(root,X,Z,far,shadow=true){
+ function hang(root,X,Z,far,name){
   if(!parts.written())return null
-  const o=new T.Mesh(parts.cut(),material);o.custom=true;o.castShadow=shadow;o.receiveShadow=true;o.position.set(X,0,Z);o.updateMatrix();o.matrixWorld.copy(o.matrix);o.matrixAutoUpdate=false
+  const o=new T.Mesh(parts.cut(),material);o.custom=true;o.name=name;o.castShadow=true;o.receiveShadow=true;o.position.set(X,0,Z);o.updateMatrix();o.matrixWorld.copy(o.matrix);o.matrixAutoUpdate=false
   const b=o.geometry.boundingSphere;o.userData.spot=[b.center.x+X,b.center.z+Z,b.radius,far];root.add(o);return o
  }
 
@@ -60,7 +60,7 @@ export function createMarket({s,surf}){
  function finish(c){
   const w=fronts.get(c.key);if(!w||w.cell!==c)return
   if(w.mesh){c.root.remove(w.mesh);w.mesh.geometry.dispose();w.mesh=null}
-  parts.clear();parts.join(w.list);w.list=[];w.mesh=hang(c.root,c.X,c.Z,0)
+  parts.clear();parts.join(w.list);w.list=[];w.mesh=hang(c.root,c.X,c.Z,0,'market fronts')
  }
 
  // ---- Stalls
@@ -91,7 +91,7 @@ export function createMarket({s,surf}){
    parts.clear();for(const q of list.slice(from,from+12)){const F=frames(q),r=roll(q.key);if(q.kind==='rail'){parts.railing(F,q.w,false);continue}ground(parts.frame(q.x-X,q.z-Z,q.turn),q,r);if(q.kind==='stall'){const m=parts.stall(F,q.w,q.deep,r);made.set(q,m);parts.hoarding(F,q.w,m.H,r,q.under,shown)}else if(r()<.8)parts.umbrella(F,(r()-.5)*(q.w-1.4),-min(.45+r()*.5,q.deep-.25),r)}
    some.push(parts.take())
   })
-  jobs.push(()=>{parts.clear();parts.join(some);hang(root,X,Z,0);stats.stalls+=list.length})
+  jobs.push(()=>{parts.clear();parts.join(some);hang(root,X,Z,0,'market stalls');stats.stalls+=list.length})
   const sets=new Map();for(const q of list){const c=floor(q.x/42)+','+floor(q.z/42),l=sets.get(c);l?l.push(q):sets.set(c,[q])}
   const gap=l=>{let d=1e9;for(const q of l)d=min(d,hypot(q.x-x,q.z-z));return d}
   for(const [l,d] of [...sets.values()].map(l=>[l,gap(l)]).sort((a,b)=>a[1]-b[1])){const bits=[];for(let from=0;from<l.length;from+=5){const job=()=>{
@@ -107,7 +107,7 @@ export function createMarket({s,surf}){
     }
    }
    bits.push(parts.take());if(from+5<l.length)return
-   parts.join(bits);const o=hang(root,X,Z,NEAR);if(o)h.near.push(o)
+   parts.join(bits);const o=hang(root,X,Z,NEAR,'market goods');if(o)h.near.push(o)
   };job.later=d>32;jobs.push(job)}}
   return jobs
  }

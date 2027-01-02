@@ -93,8 +93,8 @@ export function marketSurface(map,wear){
   sh.uniforms.pWear={value:wear}
   sh.vertexShader='varying vec3 vAt;\n'+sh.vertexShader.replace('#include <color_vertex>','vColor=color*color;').replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=(modelMatrix*vec4(position,1.)).xyz;')
   sh.fragmentShader='varying vec3 vAt;uniform sampler2D pWear;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   float mud=texture2D(pWear,vec2(vAt.x+vAt.z,vAt.y*.5)*.23).g,drip=texture2D(pWear,vec2((vAt.x-vAt.z)*.7,vAt.y*.06)).b;
-   diffuseColor.rgb*=(.72+.5*mud)*(1.-.3*smoothstep(.5,.75,drip))*mix(1.,.55,exp(-max(vAt.y,0.)*2.6));`)
+   vec3 wear=texture2D(pWear,vec2(vAt.x+vAt.z,vAt.y*.35)*.23).rgb;
+   diffuseColor.rgb*=(.72+.5*wear.g)*(1.-.25*smoothstep(.5,.75,wear.b))*mix(1.,.55,exp(-max(vAt.y,0.)*2.6));`)
  }
  m.customProgramCacheKey=()=>'pettah-market';return m
 }
@@ -147,17 +147,17 @@ export const CLOTHS=['#a8383a','#c9a24a','#3d5f8c','#4f7a58','#b0724a','#96527a'
 // One market stall. r() gives steady numbers from 0 to 1. fine: also write the small things seen only from close by. Returns how high it reaches.
 export function stall(F,w,deep,r){
  const H=2.35+r()*.75,back=H-.15-r()*.35,side=WALLS[floor(r()*6)],tin=TIN[floor(r()*6)],rust=r()<.45,sells=floor(r()*4),a=(w-.05)/2
- // Sides and back, seen from both sides.
- for(const s of [-1,1]){const u=s*a,p=s>0?0:-deep,q=s>0?-deep:0,hp=s>0?H:back,hq=s>0?back:H;F.face([u,0,p],[u,0,q],[u,hq,q],[u,hp,p],PIC.tin,side[0]);F.face([u-s*.03,0,q],[u-s*.03,0,p],[u-s*.03,hp,p],[u-s*.03,hq,q],PIC.goods((sells+(s>0?1:2))%4),DIMMER)}
- F.face([a,0,-deep],[-a,0,-deep],[-a,back,-deep],[a,back,-deep],rust?PIC.rust:PIC.tin,side[0])
+ // Sides and back, seen from both sides. Written last: what stands in front is drawn first, so what it hides costs nothing.
+ const behind=()=>{for(const s of [-1,1]){const u=s*a,p=s>0?0:-deep,q=s>0?-deep:0,hp=s>0?H:back,hq=s>0?back:H;F.face([u,0,p],[u,0,q],[u,hq,q],[u,hp,p],PIC.tin,side[0]);F.face([u-s*.03,0,q],[u-s*.03,0,p],[u-s*.03,hp,p],[u-s*.03,hq,q],PIC.goods((sells+(s>0?1:2))%4),DIMMER)}
+ F.face([a,0,-deep],[-a,0,-deep],[-a,back,-deep],[a,back,-deep],rust?PIC.rust:PIC.tin,side[0])}
  // Goods to the roof, in two layers, and a counter with more of them.
- const near=-.5-r()*.5,[px,py,pw,ph]=PIC.goods(sells),part=min(1,w/3.9),from=r()*(1-part);F.face([-a,0,-deep*.72],[a,0,-deep*.72],[a,H,-deep*.72],[-a,H,-deep*.72],PIC.goods((sells+1)%4),DIMMER)
- const door=r()<.55?.62+r()*.3:0,hand=r()<.5?-1:1,u0=hand>0?-a:-a+door,u1=hand>0?a-door:a;F.face([u0,0,near],[u1,0,near],[u1,H-.05,near],[u0,H-.05,near],[px+from*pw,py,part*pw,ph],DIM)
- const T=.62+r()*.3;F.box((u0+u1)/2,0,near+.38,u1-u0-.05,T,.72,[px+from*pw,py+ph*.55,part*pw,ph*.45],FULL,PIC.plain,WOOD)
+ const near=-.5-r()*.5,[px,py,pw,ph]=PIC.goods(sells),part=min(1,w/3.9),from=r()*(1-part),rear=()=>F.face([-a,0,-deep*.72],[a,0,-deep*.72],[a,H,-deep*.72],[-a,H,-deep*.72],PIC.goods((sells+1)%4),DIMMER)
+ const door=r()<.55?.62+r()*.3:0,hand=r()<.5?-1:1,u0=hand>0?-a:-a+door,u1=hand>0?a-door:a
+ const T=.62+r()*.3;F.box((u0+u1)/2,0,near+.38,u1-u0-.05,T,.72,[px+from*pw,py+ph*.55,part*pw,ph*.45],FULL,PIC.plain,WOOD);F.face([u0,0,near],[u1,0,near],[u1,H-.05,near],[u0,H-.05,near],[px+from*pw,py,part*pw,ph],DIM)
  // Roof, and cloth stretched out over the pavement.
  const over=.25+r()*.35,slip=(r()-.5)*.1;F.slope(slip,w+.1,back+.16,-deep-.15,H+.12,over,rust?PIC.rust:PIC.tin,tin[0],DARK);F.face([-a,H+.02,over],[a,H+.02,over],[a,H+.13,over],[-a,H+.13,over],PIC.plain,side[1])
  if(r()<.72){const t=TARP[floor(r()*10)],out=1.05+r()*.75,y=H-.02-r()*.15,y1=max(2.02,y-.25-r()*.4),pic=r()<.35?PIC.stripe:PIC.cloth,k=w*(.9+r()*.16),d=.14+r()*.14;F.slope(slip,k,y,.02,y1,out,pic,t[0],t[1]);F.face([slip-k/2,y1-d,out],[slip+k/2,y1-d,out],[slip+k/2,y1,out],[slip-k/2,y1,out],pic,t[0]);F.face([slip+k/2,y1-d,out-.01],[slip-k/2,y1-d,out-.01],[slip-k/2,y1,out-.01],[slip+k/2,y1,out-.01],pic,t[1]);if(out>1.2&&r()<.6)for(const s of [-1,1])F.rod(s*a*.94,0,.5,s*a*.94,y-(y-y1)*.5/out,.5,.022,STEEL)}
- return {H,near,u0,u1,T}
+ rear();behind();return {H,near,u0,u1,T}
 }
 // A shirt, a dress, a folded cloth or a bag, cut along its outline on the sheet. Numbers are picture points: four corners, then the part to show.
 const CUTS=[[[36,124,92,124,92,10,36,10,38,14,52,108],[20,62,36,50,40,10,10,34,20,36,16,16],[92,50,108,62,118,34,88,10,92,36,16,16]],[[48,56,80,56,80,10,48,10,50,14,28,38],[16,126,112,126,80,54,48,54,44,60,40,62]],[[24,126,104,126,106,8,22,8,26,10,76,114]],[[12,124,116,124,110,44,18,44,22,50,84,70],[34,46,40,46,46,20,40,20,24,54,20,10],[88,46,94,46,88,20,82,20,24,54,20,10],[40,26,88,26,82,18,46,18,24,54,20,10]]]
@@ -215,7 +215,7 @@ export function mural(F,L,H,r){const K=min(L*.8,3.5+r()*4),tall=r()<.35,h=min(H*
 export function shopfront(F,L,o,r,shown){
  const {G,H,shops:k,floors,step}=o,w=L/k,B=boards(r,shown)
  for(let i=0;i<k;i++){
-  const c=(i+.5)*w-L/2,out=.1+r()*.22,tall=max(.5,G-2.9)*(.84+r()*.16),W=w-.08-r()*.2;F.box(c,2.84,out/2,W,tall,out,B(),FULL,PIC.plain,STEEL)
+  const c=(i+.5)*w-L/2,out=.1+r()*.22,tall=max(.5,G-2.9)*(.84+r()*.16),W=w-.08-r()*.2;F.box(c,2.84,out/2,W,tall,out,B(),FULL,PIC.plain,STEEL,false)
   // Cloth or tin over the door.
   const q=r();if(q<.5){const t=q<.26?TARP[floor(r()*10)]:TIN[floor(r()*6)],far=.9+r()*.7,pic=q<.26?r()<.4?PIC.stripe:PIC.cloth:r()<.4?PIC.rust:PIC.tin,d=.3+r()*.35;F.slope(c,w-.1,2.84,out,2.84-d,out+far,pic,t[0],t[1]);F.face([c-w/2+.05,2.7-d,out+far],[c+w/2-.05,2.7-d,out+far],[c+w/2-.05,2.84-d,out+far],[c-w/2+.05,2.84-d,out+far],pic,t[0])}
   // The business upstairs has a board of its own, and so has the one above it.
