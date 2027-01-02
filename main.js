@@ -681,9 +681,9 @@ function cityLife(){
  let a=t.a+(X===t.x&&Z===t.z?PI:0),[back,out]=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):[6,t.w/2+.5],u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
  let light=phase(a)
  extras.push([u,w,6,light])
- if(city.furniture?.signal(u,w,a,light,t,part))continue
+ if(!city.furniture?.signal(u,w,a,light,t,part)){
  part(u,2,w,.12,4,.12,a,0x313740);part(u,3.7,w,.55,1.38,.32,a,0x171e27)
- for(let i=0;i<3;i++)part(u-.18*sin(a),4.12-i*.42,w-.18*cos(a),.32,.32,.06,a,i==light?[0xff2424,0xffb915,0x25ee76][i]:0x394044)
+ for(let i=0;i<3;i++)part(u-.18*sin(a),4.12-i*.42,w-.18*cos(a),.32,.32,.06,a,i==light?[0xff2424,0xffb915,0x25ee76][i]:0x394044)}
  if(!street?.ownsRoad(t))for(let i=-3;i<=3;i++)part(X-8*sin(a)+i*.86*cos(a),.038,Z-8*cos(a)-i*.86*sin(a),.48,.012,2.5,a,0xe7e0ca)
  }
  if(rails.length&&(!train.length||time>train.end)){
@@ -1042,6 +1042,7 @@ function loop(now){
  if(gpu&&(time>=nextCull||abs(lastCullYaw-follow)>.08||lastView!==view)){
   updateVisibility();nextCull=time+.1;lastCullYaw=follow;lastView=view
  }
+ city.furniture?.frame(cells)
  if(photo)look.aim(x,z,follow)
  else{sun.target.position.set(x,0,z);sun.position.set(x-45,62,z+28)}
  if(time-lastUI>.125){
