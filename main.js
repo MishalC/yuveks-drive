@@ -646,7 +646,7 @@ function layout(){
  }
  if(street)for(const {x:X,Z,a} of street.spots)if(hypot(X-x,Z-z)<170){if(parked.length>=14)parked.pop();parked.unshift({X,Z,t:{a,i:0}})}
 }
-const rise=(X,Z)=>street?street.height(X,Z):0
+const rise=(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0
 function cityLife(){
  if(time>=nextBuild){layout();nextBuild=time+1.2}
  let count=0;extras=[]
