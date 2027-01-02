@@ -16,10 +16,10 @@ export async function createSurfaces(r){
  const loader=new T.TextureLoader(),sharp=Math.min(8,r.capabilities.getMaxAnisotropy())
  const load=async(path,color)=>{const t=await loader.loadAsync(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=sharp;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;return t}
  const flat=new Set(['asphalt','brick','stained']) // these draw their own bumps
- const names=['concrete','bark','asphalt','brick','laterite','painted','stained','clay','tin','roller']
- const [map,zone,soil,wear,water,grassN,ballastN,grassC,ballastC,...pairs]=await Promise.all([fetch('photo/land.json').then(r=>r.json()),load('photo/land.webp'),load('photo/soil.jpg'),load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/grass-n.jpg'),load('photo/ballast-n.jpg'),load('grass_path_2.webp',true),load('ballast.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),flat.has(n)?null:load('photo/'+n+'-n.jpg')])])
+ const names=['concrete','bark','asphalt','brick','laterite','stained','clay','tin','roller','boulders','gravel','track']
+ const [map,stones,zone,soil,wear,water,render,renderN,grassN,grassC,...pairs]=await Promise.all([fetch('photo/land.json').then(r=>r.json()),fetch('photo/boulders.bin').then(r=>r.arrayBuffer()),load('photo/land.webp'),load('photo/soil.jpg'),load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/plaster.webp'),load('photo/plaster-n.jpg'),load('photo/grass-n.jpg'),load('grass_path_2.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),flat.has(n)?null:load('photo/'+n+'-n.jpg')])])
  const maps=Object.fromEntries(names.map((n,i)=>[n,[pairs[i*2],pairs[i*2+1]]]))
- maps.grass=[grassC,grassN];maps.ballast=[ballastC,ballastN];maps.water=[null,water];maps.land=[soil,grassN]
+ maps.grass=[grassC,grassN];maps.plaster=[render,renderN];maps.water=[null,water];maps.land=[soil,grassN]
  zone.wrapS=zone.wrapT=T.ClampToEdgeWrapping;zone.flipY=false;zone.generateMipmaps=false;zone.minFilter=T.LinearFilter;zone.anisotropy=1;zone.needsUpdate=true
  const spot={value:null}
  const clock={value:0},crossings={value:[-99,-99,-99,-99]}
@@ -48,7 +48,7 @@ export async function createSurfaces(r){
  // The finished Marine Drive block. Its asphalt and paving follow the same rules as the roads of the whole map.
  const road=make('asphalt',`
   vec2 m=vW.xz;${asphalt}
-  float x=abs(vM.x),half_=vRoad.x,main_=vRoad.y;vec3 c=${tarmac('.3')};
+  float x=abs(vM.x),half_=vRoad.x,main_=vRoad.y;grain=mix(1.,grain,.75);vec3 c=${tarmac('.04')};
   float inLane=main_>.5?min(abs(x-half_*.25),abs(x-half_*.71)):abs(x-half_*.5),band=max(0.,1.-abs(inLane-.78)*1.7),oil=max(0.,1.-inLane*2.2);
   c*=1.+.17*band*(.45+wear.b);c*=1.-.2*oil*(.4+wear.b);rough-=.08*band;c*=1.-.36*wear.r*smoothstep(.68,.9,slow);
   float e=half_-x;c=mix(c,vec3(.2,.155,.112)*(.5+.5*grain),(.36*smoothstep(.95,.1,e+.8*(wear.b-.5)+.2*(wear.g-.5))+.34*smoothstep(.2,.02,e))*smoothstep(-.12,-.02,e));
@@ -68,14 +68,21 @@ export async function createSurfaces(r){
  // vM.y is metres from the kerb on the finished block. The sea front lays the same blocks by map position, with no kerb, so no dirt from one.
  const paver=make('brick',paving('vM','.3','(abs(vM.y-4.)<5.?vM.y-.16:9.)'),{normal:''})
 
- // Tint comes from the vertex colour. The height of the roof edge tells the rain where to run from.
- const plaster=make('painted',`
-  vec3 tc=texture2D(pCol,vM/2.7).rgb,mould=texture2D(pStain,vM.yx*vec2(1.,-1.)/3.3).rgb*vec3(4.02,4.39,5.32);vec4 pk=texture2D(pNor,vM/2.7);tilt=(pk.xy*2.-1.)*.75;rough=.94;
-  float blot=texture2D(pWear,vM*.043+.3).g,run=texture2D(pWear,vec2(vM.x*.23+vTop*.1,vM.y*.031)).b,fall=max(vTop-vW.y,0.);
-  float stain=smoothstep(.47,.74,run+.24*exp(-fall*.6))*(.16+.62*exp(-fall*.3));
-  stain=max(stain,smoothstep(.42,.74,blot+.34*exp(-vW.y*1.1))*exp(-vW.y*.75)*.7);
-  vec3 c=pow(tc*vec3(2.4,2.67,2.79),vec3(1.2));c*=.8+.32*blot;c*=mix(vec3(1.),clamp(mould,0.,1.3)*vec3(.62,.62,.55),clamp(stain*1.35,0.,1.));
-  diffuseColor.rgb=c;`,{options:{vertexColors:true},attributes:'attribute float top;varying float vTop;',pass:'vTop=top;',extra:'uniform sampler2D pStain;',uniforms:{pStain:{value:maps.stained[0]}}})
+ // Tint comes from the vertex colour. wash holds the height of the roof edge, and for the wall under a window how far it is to the
+ // two ends of the sill and down from it: that is where the rain runs.
+ const plaster=make('plaster',`
+  vec3 pl=texture2D(pCol,vM/2.7).rgb*2.,mould=texture2D(pStain,vM.yx*vec2(1.,-1.)/3.3).rgb*vec3(4.02,4.39,5.32);vec4 pk=texture2D(pNor,vM/2.7);tilt=(pk.xy*2.-1.)*.8;rough=.94;
+  float blot=texture2D(pWear,vM*.043+.3).g,run=texture2D(pWear,vec2(vM.x*.23+vWash.x*.1,vM.y*.031)).b,fine=texture2D(pWear,vM*.21).g,drip=smoothstep(.4,.62,texture2D(pWear,vec2(vM.x*.47,vM.y*.05+.3)).b+.12*(fine-.5)),fall=max(vWash.x-vW.y,0.),end_=min(vWash.y,vWash.z);
+  float low=exp(-max(vW.y-.1,0.)*.9),stain=smoothstep(.47,.74,run+.24*exp(-fall*.6))*(.16+.62*exp(-fall*.3));
+  stain=max(stain,exp(-vWash.w*1.1)*smoothstep(0.,.03,end_)*(.3+.7*smoothstep(.34,.0,end_))*drip*.8*step(vWash.w,8.));
+  stain=max(stain,smoothstep(.42,.74,blot+.34*low*low)*low*.7);
+  float skim=mix(pl.r,pl.g,smoothstep(.35,.7,fract(vWash.x*.317)));vec3 c=skim*mix(vec3(1.07,.97,.83),vec3(1.),smoothstep(.55,1.05,skim))*(.8+.32*blot);
+  // Flakes, and squares painted again in a paint that does not quite match.
+  c=mix(c,vec3(.5,.48,.44)*pl.g,smoothstep(.64,.68,fine*.5+blot*.42+.12*low+(pl.r-1.)*.35)*.55);
+  vec2 o=vM/vec2(2.3,1.45),k=floor(o);vec4 t=fract(sin(vec4(dot(k,vec2(12.9,78.2)),dot(k,vec2(39.3,11.1)),dot(k,vec2(73.1,52.2)),dot(k,vec2(21.7,93.9)))+vWash.x)*437.5);o=abs(o-k-.5-(t.yz-.5)*.3)*vec2(2.3,1.45)-vec2(.25+.45*t.w,.18+.28*t.y);
+  float mend=step(t.x,.06)*smoothstep(.03,-.03,max(o.x,o.y)+(fine-.5)*.16);c=mix(c,mix(vec3(1.1),vec3(.84,.86,.88),step(.6,t.w)),mend*.8);stain*=1.-.75*mend;
+  c*=mix(vec3(1.),clamp(mould,0.,1.3)*vec3(.62,.62,.55),clamp(stain*1.35,0.,1.));c=mix(c,vec3(.34,.24,.16),clamp(.7*low*low*low*smoothstep(.25,.7,fine*.6+run*.4+.15*low),0.,.75));
+  diffuseColor.rgb=c;`,{options:{vertexColors:true},attributes:'attribute vec4 wash;varying vec4 vWash;',pass:'vWash=wash;',extra:'uniform sampler2D pStain;',uniforms:{pStain:{value:maps.stained[0]}}})
 
  const concrete=make('concrete',`
   vec3 tc=texture2D(pCol,vM/2.71).rgb;vec4 pk=texture2D(pNor,vM/2.71);float blot=texture2D(pWear,vW.xz*.061+vW.y*.05).g,run=texture2D(pWear,vec2(vM.x*.4,vM.y*.05)).b;
@@ -136,15 +143,30 @@ export async function createSurfaces(r){
  const withTuft=tuft.onBeforeCompile;tuft.onBeforeCompile=sh=>{withTuft(sh);sh.vertexShader=`#define TUFT ${tuft.userData.spacing.toFixed(3)}\n#define REACH ${tuft.userData.reach.toFixed(1)}\nuniform sampler2D pWear,pZone,pSpot;uniform vec2 middle;uniform float clock;\n`+sh.vertexShader}
  tuft.userData={spacing:.95,reach:22,middle}
 
- // The railway bed: crushed stone, half-buried sleepers and rust that has run off the rails. uv holds metres across and along the track.
- const gravel=make('ballast',`
-  vec2 m=vW.xz;vec3 tc=texture2D(pCol,m/1.9).rgb;vec4 pk=texture2D(pNor,m/1.9);vec3 wide_=texture2D(pWear,m*.09).rgb;float blot=wide_.g,side=abs(vM.x);tilt=(pk.xy*2.-1.)*1.3;rough=.95;
-  vec3 c=pow(tc/vec3(.369,.363,.249),vec3(1.5))*vec3(.17,.15,.125)*(.6+.75*blot);
-  if(side>2.25+.75*tc.g+.5*blot)discard;
-  float f=fwidth(vM.y)/.68+.02,q=abs(fract(vM.y/.68)-.5),wood=clamp((.19-q)/f+.5,0.,1.);wood=mix(wood,.38,smoothstep(.3,.8,f))*(1.-smoothstep(1.24,1.32+fwidth(vM.x),side))*smoothstep(.25,.5,blot+tc.g*.5);
-  float grain=texture2D(pWear,vec2(vM.y*.9,vM.x*.11)).b;c=mix(c,mix(vec3(.085,.066,.05),vec3(.2,.172,.14),grain)*(.75+.5*blot),wood*.95);tilt*=1.-.8*wood;
-  c*=mix(vec3(1.),vec3(.95,.6,.4),.75*exp(-pow((side-.84)/.26,2.)));c*=1.-.35*exp(-pow(side/.3,2.))*wide_.b*2.*step(side,2.);
+ // The railway bed: dark track stone, sleepers pressed into it, rust that has run off the rails, and weeds along the sides.
+ // uv holds metres across and along the track.
+ const gravel=make('gravel',`
+  vec2 m=vW.xz;vec3 wide_=texture2D(pWear,m*.09).rgb,near_=texture2D(pWear,m.yx*.31).rgb,tc=mix(texture2D(pCol,m/1.7).rgb,texture2D(pCol,mat2(.8,.6,-.6,.8)*m/2.3).rgb,smoothstep(.44,.56,wide_.g));float blot=wide_.g,side=abs(vM.x),lum=dot(tc,vec3(.33))/.066;
+  if(side>2.5+.22*lum+1.3*(near_.g-.3))discard;
+  tilt=(texture2D(pNor,m/1.7).xy*2.-1.)*1.25;rough=.95;vec3 c=tc*(.62+.8*blot);
+  // Dust and soil fill the stone towards the sides, and grass takes hold there and between the two tracks.
+  float soil=smoothstep(1.5,2.7,side+1.6*(near_.b-.5)),green=soil*smoothstep(.5,.66,near_.g*.55+wide_.g*.5+.05*lum);c=mix(c,vec3(.15,.118,.082)*(.4+.6*lum)*(.7+.6*near_.g),soil*.55);c=mix(c,mix(vec3(.066,.08,.027),vec3(.13,.125,.05),near_.b)*(.35+.65*lum),green*.9);
+  // Flat sleepers for a distance. Close by, real ones lie over these.
+  float f=fwidth(vM.y)/.68+.02,q=abs(fract(vM.y/.68)-.5),wood=clamp((.17-q)/f+.5,0.,1.);wood=mix(wood,.34,smoothstep(.3,.8,f))*(1.-smoothstep(1.2,1.27+fwidth(vM.x),side))*smoothstep(.3,.45,blot+.1*lum);
+  c=mix(c,vec3(.098,.077,.059)*(.6+.8*near_.b),wood*.85);tilt*=1.-.7*wood;
+  c*=mix(vec3(1.),vec3(.92,.6,.42),.6*exp(-pow((side-.84)/.22,2.)));c*=1.-.3*exp(-pow(side/.3,2.))*wide_.b*2.*step(side,2.);
   diffuseColor.rgb=c;`,{normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
+
+ // Old wood above and rust below on one sheet: sleepers, the fence beside the track, and the rails. Each piece of wood takes its own plank.
+ // Below uv.y -1 lies the strip on top of a rail that the wheels keep bare.
+ const track=make('track',`
+  vec3 tc=texture2D(pCol,vM).rgb;vec4 pk=texture2D(pNor,vM);float near_=1.-smoothstep(.004,.02,max(fwidth(vM.x),fwidth(vM.y))),blot=texture2D(pWear,vW.xz*.23+vW.y*.4).g;tilt=(pk.xy*2.-1.)*1.1*near_;rough=.66+.3*pk.b;
+  diffuseColor.rgb=tc*(.6+.8*blot);
+  if(vM.y<-1.){float bare=1.-smoothstep(.45,.85,abs(vM.y+2.));diffuseColor.rgb=mix(vec3(.075,.045,.03),vec3(.25,.225,.2),bare*(.55+.6*blot));rough=mix(.8,.42,bare);tilt=vec2(0.);}`,{options:{vertexColors:true},metres:`uv;
+  #ifdef USE_INSTANCING
+  vM+=vec2(instanceMatrix[3].x*.37,uv.y>.5?floor(fract(instanceMatrix[3].z*.717+instanceMatrix[3].x*.31)*4.)*.125:0.);
+  #endif
+  `})
 
  // Beach sand. It darkens and shines where the last wave has wet it: uv.x is the height above the sea.
  const sand=make('land',`
@@ -153,12 +175,16 @@ export async function createSurfaces(r){
   tilt=(pk.xy*2.-1.)*mix(.75,.12,wet);rough=mix(.96,.32,wet);
   vec3 c=vec3(.34,.285,.195)*mix(.82,1.2,a.g)*(.8+.4*near_.g);c*=mix(vec3(1.),vec3(.5,.47,.45),wet);diffuseColor.rgb=mix(c,vec3(.62,.63,.6),foam);`,{normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
 
- const rock=make('concrete',`
-  vec3 g=abs(normalize(cross(dFdx(vW),dFdy(vW))));g=pow(g,vec3(4.));g/=g.x+g.y+g.z;
-  vec3 tc=texture2D(pCol,vW.zy*.55).rgb*g.x+texture2D(pCol,vW.xz*.55).rgb*g.y+texture2D(pCol,vW.xy*.55).rgb*g.z;
-  float blot=texture2D(pWear,vW.xz*.31+vW.y*.2).g,dark=texture2D(pWear,vW.zx*.9+vW.y*.5).g;rough=.9;
-  tilt=(vec2(dark,blot)-.5)*1.3;
-  diffuseColor.rgb=pow(tc/vec3(.272,.241,.163),vec3(1.2))*(.5+.85*blot)*(.6+.7*dark)*mix(vec3(.3,.29,.25),vec3(1.),smoothstep(-.1,.7,vW.y));`,{metres:'vec2(0.)',normal:'normal=bend(normal,-vViewPosition,vW.xz+vW.yy,tilt);'})
+ // Sea wall boulders, from scans. They are dark and slick where the waves reach, and dusty on the land side.
+ const rock=make('boulders',`
+  vec3 tc=texture2D(pCol,vM).rgb;vec4 pk=texture2D(pNor,vM);float blot=texture2D(pWear,vW.xz*.31+vW.y*.2).g,run=texture2D(pWear,vW.zx*.9+vW.y*.5).g;tilt=(pk.xy*2.-1.)*1.15;rough=.6+.38*pk.b;
+  float sea=-.035-1.065*max(1.-smoothstep(-2080.,-1900.,vW.z),smoothstep(5420.,5600.,vW.z)),high=vW.y-sea+.5*(blot-.5)+.25*(run-.5),wet=1.-smoothstep(.1,.42,high),weed=wet*smoothstep(.4,.6,run);
+  vec3 c=tc*(.62+.72*blot);c=mix(c,vec3(dot(c,vec3(.333)))*vec3(1.08,1.,.88)*1.25,.35*smoothstep(.7,1.2,high));
+  c*=mix(vec3(1.),vec3(.3,.29,.27),wet);c=mix(c,vec3(.02,.026,.012),weed*.6);rough=mix(rough,.3,wet);diffuseColor.rgb=c;`)
+ // Close shapes, then far ones. Two metres across, standing on the ground.
+ const boulders=(()=>{const n=new Uint32Array(stones,0,12);let at=48;const take=(A,k)=>{const a=new A(stones,at,k);at+=a.byteLength;return a}
+  return [0,1,2,3,4,5].map(i=>{const v=n[i*2],t=n[i*2+1],g=new T.BufferGeometry(),p=take(Int16Array,v*4),uv=take(Uint16Array,v*2),N=take(Int8Array,v*4),list=take(Uint16Array,t);at+=t%2*2
+   g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from({length:v*3},(_,k)=>p[Math.floor(k/3)*4+k%3]/8000),3));g.setAttribute('uv',new T.BufferAttribute(uv,2,true));g.setAttribute('normal',new T.BufferAttribute(N,4,true));g.setIndex(new T.BufferAttribute(list,1));g.userData=i<3?{reach:46}:{from:46,reach:300};return g})})()
 
  // Reflects the real sky at a grazing angle, darkens when looked into, and breaks white on the rocks.
  const sea=make('water',`
@@ -229,5 +255,5 @@ export async function createSurfaces(r){
   sh.vertexShader='attribute vec4 finish;varying vec4 vFinish;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
   sh.fragmentShader='varying vec4 vFinish;\n'+sh.fragmentShader.replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFinish.x,.06,1.);').replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;')
  }
- return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,rock,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot,photos:maps}
+ return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,track,rock,boulders,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot,photos:maps}
 }

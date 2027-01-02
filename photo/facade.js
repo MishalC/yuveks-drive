@@ -61,8 +61,9 @@ const wallBody=`
  float kind=floor(vGrid.z+.5),seed=floor(vLook.x+.5),age=vLook.z/255.,away=length(vE);int marks=int(vLook.y+.5);
  vec3 N=normalize(vN),e=vE/away,U=abs(N.y)>.98?vec3(1.,0.,0.):normalize(vec3(N.z,0.,-N.x)),V=cross(N,U);
  bool wall=kind<15.5;vec2 at=wall||abs(kind-21.5)<.6?vec2(vSpan.x,vP.y):vSpan.xy,gx=dFdx(at),gy=dFdy(at),px=abs(gx)+abs(gy)+1e-4,mm=at+seed*vec2(3.71,1.93);
- vec3 tc=texture2D(pCol,mm/2.7).rgb,mould=texture2D(pStain,mm.yx*vec2(1.,-1.)/3.3).rgb*vec3(4.02,4.39,5.32);vec4 pk=texture2D(pNor,mm/2.7);float blot=texture2D(pWear,mm*.043+.3).g,run=texture2D(pWear,vec2(mm.x*.23,mm.y*(wall?.031:.09))).b,fine=texture2D(pWear,mm*.21).g;
- vec3 grain=pow(tc*vec3(2.4,2.67,2.79),vec3(1.35)),c=vTint.rgb,S=vec3(dot(toSun,U),dot(toSun,V),dot(toSun,N));vec2 tilt=(pk.xy*2.-1.)*.75;
+ vec3 pl=texture2D(pCol,mm/2.7).rgb*2.,mould=texture2D(pStain,mm.yx*vec2(1.,-1.)/3.3).rgb*vec3(4.02,4.39,5.32);vec4 pk=texture2D(pNor,mm/2.7);float blot=texture2D(pWear,mm*.043+.3).g,run=texture2D(pWear,vec2(mm.x*.23,mm.y*(wall?.031:.09))).b,fine=texture2D(pWear,mm*.21).g;
+ // Scuffed house paint on some walls, rough render on others, and on old ones more of the render.
+ float skim=mix(pl.r,pl.g,smoothstep(.3,.8,fract(seed*.618)*.7+age*.6));vec3 grain=skim*mix(vec3(1.07,.97,.83),vec3(1.),smoothstep(.55,1.05,skim)),c=vTint.rgb,S=vec3(dot(toSun,U),dot(toSun,V),dot(toSun,N));vec2 tilt=(pk.xy*2.-1.)*.75;
  rough=.94;metal=0.;mirror=1.;lit=1.;open_=1.;glow=vec3(0.);vec3 bn=N;
  if(wall){
   float u=at.x,y=at.y,L=vSpan.y,H=vSpan.z,G=vSpan.w,plan=floor(vGrid.w/8.+.01),ground=floor(vGrid.w-plan*8.+.5),n=max(1.,floor(vGrid.y+.5)),k=max(1.,floor(vGrid.x+.5)),fh=(H-G)/max(n-1.,1.),j=0.,y0=0.,ch=G,over=vLook.w*.05,parapet=vTint.a,top=H+parapet;
@@ -83,7 +84,8 @@ const wallBody=`
   if(y>H)type=0.;
   bool stock=low&&ground==1.;
   bool arch=type==6.||(low&&ground==6.);
-  // Paint, then weather: rain runs from the top and from window sills, dust splashes up from the ground.
+  // Paint, then weather: sun and dust take the strength out of it, rain runs from the top and from window sills, dirt splashes up from the ground.
+  c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.07,1.,.88),.14+.26*age);
   if((marks&64)!=0){float q=dice(floor(u/(L/max(1.,floor(L/4.6+.5)))),77.,seed).x;c=mix(c,patchwork(q),step(.3,fract(q*7.3))*.85);}
   if((marks&128)!=0&&j<.5)c=mix(c,vTrim.rgb*.8,EDGY(1.05-y));
   // A second paint: pillars, bands at the floors, panels under the windows, a frame round the front, or the whole ground floor.
@@ -98,15 +100,19 @@ const wallBody=`
   vec3 bare=vec3(.3,.29,.265)*(.75+.5*blot);
   float fall=exp(-.3*max(top-y,0.)),low_=exp(-.75*max(y,0.)),foot=low_*low_*low_*low_,sheltered=step(.1,over),stain=smoothstep(.47,.74,run+.24*fall*fall*(1.-sheltered))*(.12+.66*fall*(1.-.75*sheltered));
   if(kind==0.&&!low)stain=max(stain,smoothstep(.4,.7,run*.72+blot*.3+.12*fall)*.8);stain=max(stain,smoothstep(.42,.74,blot+.34*low_*low_)*low_*.7)*(.35+1.1*age);
-  if(type>.5&&type<3.5&&d>.5){float b=max(d-p.y,0.);stain=max(stain,step(p.y,d)*exp(-b*1.6)*smoothstep(.16,.0,abs(abs(p.x)-a))*smoothstep(.3,.6,run+.15)*(.25+.5*age));}
-  vec3 flake=mix(c,bare*1.5,smoothstep(.66,.7,fine*.5+blot*.45+.13*low_+(tc.g-.375)*.9)*age*.8);
+  // Streaks under a sill, strongest at its two ends, and under the slab at each floor.
+  float drip=smoothstep(.4,.62,run+.12*(fine-.5));if(type>.5&&type<3.5&&d>.5){float b=max(d-p.y,0.);stain=max(stain,step(p.y,d)*exp(-b*1.15)*smoothstep(.14,.0,abs(p.x)-a)*(.3+.7*smoothstep(.3,.0,a-abs(p.x)))*drip*(.38+.55*age));}
+  if((marks&32)!=0&&y<H)stain=max(stain,exp(-(y<G?G-y:ch-p.y)*1.7)*drip*(.22+.5*age));
+  vec3 flake=mix(c,bare*1.5,smoothstep(.66,.7,fine*.5+blot*.45+.13*low_+(pl.r-1.)*.35)*age*.8);
+  // Here and there a square has been mended and painted again, and the new paint does not match.
+  {vec2 o=vec2(u/2.3,y/1.45),k=floor(o);vec4 t=dice(k.x,k.y+31.,seed);o=abs(o-k-.5-(t.yz-.5)*.3)*vec2(2.3,1.45)-vec2(.25+.45*t.w,.18+.28*t.y);float mend=step(t.x,.035+.075*age)*smoothstep(.03,-.03,max(o.x,o.y)+(fine-.5)*.16);flake=mix(flake,c*mix(vec3(1.16),vec3(.84,.86,.88),step(.6,t.w)),mend*.85);stain*=1.-.75*mend;}
   bool clad=plan==6.&&y>G-.1&&type<.5;
   if(clad){ // flat metal panels with open joints
    vec2 o=abs(fract(vec2(u/1.22,(y-G)/2.44*2.)+.5)-.5)*vec2(1.22,1.22);float joint=max(stroke(o.x,.012,px.x),stroke(o.y,.012,px.y));c*=(.86+.2*blot)*(.95+.1*dice(floor(u/1.22+.5),floor((y-G)/1.22+.5),seed).y)*(1.-.72*joint);c=mix(c,c*.6,clamp(stain*.5,0.,.6));rough=.36;tilt=(dice(floor(u/1.22+.5),floor((y-G)/1.22+.5),seed).zw-.5)*.02;mirror=1.3;
   }else{
    c=flake*grain*(.76+.3*blot);float wet=clamp(stain*1.35+.1*age,0.,1.);
    // Black and green growth from the mould photo where the wall stays wet. Where it is thickest the old plaster shows through.
-   c*=mix(vec3(1.),clamp(mould,0.,1.3)*vec3(.66,.66,.58),wet);c=mix(c,mould*vec3(.17,.165,.135),smoothstep(.5,1.,wet)*.55);c=mix(c,vec3(.2,.125,.075),.55*foot*smoothstep(.3,.7,fine+.2));}
+   c*=mix(vec3(1.),clamp(mould,0.,1.3)*vec3(.66,.66,.58),wet);c=mix(c,mould*vec3(.17,.165,.135),smoothstep(.5,1.,wet)*.55);c=mix(c,vec3(.17,.118,.078),clamp(.62*low_*low_*low_*smoothstep(.25,.7,fine*.6+run*.4+.15*low_)+.3*foot,0.,.75));}
   // A side with no windows still shows its floors: the edge of each slab, and where one day's plaster met the next.
   if(kind==0.&&!low&&!clad){c*=1.-.3*stroke(abs(p.y-.04),.02,px.y)*step(.5,j);c*=1.-.1*step(.5,fract(floor((y-G*.3)/1.5)*.5+floor(u/5.3)*.5));}
   vec3 skin=c;
@@ -258,7 +264,7 @@ const after=`#include <lights_fragment_end>
 
 export function createFacades(surf){
  // The photos and the wear map are already loaded by the shared surfaces.
- const {painted,stained,clay,tin,roller}=surf.photos,uniforms={pCol:{value:painted[0]},pNor:{value:painted[1]},pStain:{value:stained[0]},pClay:{value:clay[0]},pClayN:{value:clay[1]},pTin:{value:tin[0]},pTinN:{value:tin[1]},pRoll:{value:roller[0]},pRollN:{value:roller[1]},
+ const {plaster,stained,clay,tin,roller}=surf.photos,uniforms={pCol:{value:plaster[0]},pNor:{value:plaster[1]},pStain:{value:stained[0]},pClay:{value:clay[0]},pClayN:{value:clay[1]},pTin:{value:tin[0]},pTinN:{value:tin[1]},pRoll:{value:roller[0]},pRollN:{value:roller[1]},
   pWear:{value:surf.wear},pSign:{value:signSheet()},pGoods:{value:goodsSheet()},toSun:{value:sunDirection},eye:{value:new T.Vector3()}}
 
  const wall=new T.MeshStandardMaterial({roughness:1,metalness:0})
@@ -285,8 +291,8 @@ export function createFacades(surf){
    ['#include <begin_vertex>','vec3 transformed=box_;vIn=vec3(position.x*size.x,position.y*size.y,position.z*size.z);vSize=size;vHue=hue.rgb*hue.rgb;vFace=normal;vSort=vec4(sort.xyw,hue.a*255.);']])
   sh.fragmentShader=CRISP+common+'varying vec3 vIn,vSize,vHue,vFace;varying vec4 vSort;\n'+swap(sh.fragmentShader,[['#include <map_fragment>',`{
    float kind=floor(vSort.x+.5),seed=vSort.z;vec2 at=abs(vFace.x)>.5?vIn.zy:abs(vFace.y)>.5?vIn.xz:vIn.xy,gx=dFdx(at),gy=dFdy(at),px=abs(gx)+abs(gy)+1e-4,mm=at+seed*vec2(.71,.37);
-   vec3 tc=texture2D(pCol,mm/2.7).rgb,c=vHue;float blot=texture2D(pWear,mm*.06+.3).g,run=texture2D(pWear,vec2(mm.x*.4,mm.y*.05)).b,fine=texture2D(pWear,mm*.3).g;
-   vec3 grain=pow(tc*vec3(2.4,2.67,2.79),vec3(1.35));rough=.92;metal=0.;mirror=1.;lit=1.;glow=vec3(0.);gN=vec3(0.);
+   vec3 c=vHue;float skim=texture2D(pCol,mm/2.7).g*2.,blot=texture2D(pWear,mm*.06+.3).g,run=texture2D(pWear,vec2(mm.x*.4,mm.y*.05)).b,fine=texture2D(pWear,mm*.3).g;
+   vec3 grain=skim*mix(vec3(1.07,.97,.83),vec3(1.),smoothstep(.55,1.05,skim));rough=.92;metal=0.;mirror=1.;lit=1.;glow=vec3(0.);gN=vec3(0.);
    open_=mix(.62,1.,smoothstep(0.,.3,vIn.z))*(vFace.y<-.5?.5:1.);
    if(kind<.5){c*=grain*(.8+.35*blot);c*=mix(vec3(1.),texture2D(pStain,mm/2.9).rgb*vec3(2.5,2.7,2.9),smoothstep(.3,.62,run+.12)*(vFace.y>.5?1.:.8));}
    else if(kind<1.5){ // air conditioner

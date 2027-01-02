@@ -51,12 +51,13 @@ const SIGNS=[
 ]
 
 // Collects faces for one material. Corners may come in any order round the face. The stated normal decides the front.
+// e: the extra numbers, the same for the whole face or one list for each corner. Missing ones become 9, which means far away.
 class Batch{
  constructor(extra){this.p=[];this.n=[];this.m=[];this.c=[];this.e=[];this.i=[];this.extra=extra}
  face(P,n,uv,c,e){
   const [a,b,d]=P,x1=b[0]-a[0],y1=b[1]-a[1],z1=b[2]-a[2],x2=d[0]-a[0],y2=d[1]-a[1],z2=d[2]-a[2],k=this.p.length/3
   const good=(y1*z2-z1*y2)*n[0]+(z1*x2-x1*z2)*n[1]+(x1*y2-y1*x2)*n[2]>0
-  P.forEach((q,j)=>{this.p.push(...q);this.n.push(...n);this.m.push(...uv[j]);if(c)this.c.push(c.r,c.g,c.b);if(e)this.e.push(...e)})
+  P.forEach((q,j)=>{this.p.push(...q);this.n.push(...n);this.m.push(...uv[j]);if(c)this.c.push(c.r,c.g,c.b);if(e){const v=e[j]?.length?e[j]:e;this.e.push(...v);for(let n=v.length;n<this.extra[1];n++)this.e.push(9)}})
   for(let j=2;j<P.length;j++)good?this.i.push(k,k+j-1,k+j):this.i.push(k,k+j,k+j-1)
  }
  mesh(material,cast){
@@ -82,7 +83,7 @@ export function createStreet({surf,near,trees}){
  const signs=new T.MeshStandardMaterial({map:art,roughness:.42})
 
  let B
- const begin=()=>{B={road:new Batch(['lane',2]),paver:new Batch(),concrete:new Batch(),plaster:new Batch(['top',1]),shutter:new Batch(),glass:new Batch(['pane',4]),metal:new Batch(),steel:new Batch(),cloth:new Batch(),signs:new Batch(),earth:new Batch()}}
+ const begin=()=>{B={road:new Batch(['lane',2]),paver:new Batch(),concrete:new Batch(),plaster:new Batch(['wash',4]),shutter:new Batch(),glass:new Batch(['pane',4]),metal:new Batch(),steel:new Batch(),cloth:new Batch(),signs:new Batch(),earth:new Batch(),kerb:new Batch(['stone',3])}}
  const finish=root=>{
   // Window bars and grilles are finer than a pixel from about 85 m. They go in slices that are left out past that.
   if(B.metal.i.length){
@@ -93,7 +94,7 @@ export function createStreet({surf,near,trees}){
     for(const i of list)box.expandByPoint(v.fromArray(p,i*3));g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere());const o=new T.Mesh(g,surf.metal);o.custom=true;o.receiveShadow=true;o.userData.far=85;root.add(o)
    }
   }
-  for(const [k,b] of Object.entries(B))if(b.i.length)root.add(b.mesh(k==='signs'?signs:surf[k==='steel'?'metal':k],!['road','paver','glass','signs','earth','metal'].includes(k)))}
+  for(const [k,b] of Object.entries(B))if(b.i.length)root.add(b.mesh(k==='signs'?signs:k==='kerb'?surf.roads.kerb:surf[k==='steel'?'metal':k],!['road','paver','glass','signs','earth','metal','kerb'].includes(k)))}
 
  // ---- Solid pieces placed in a wall's own frame: u along it, y up, n out of it.
  const frame=(A,Z,out)=>{const L=hypot(Z[0]-A[0],Z[1]-A[1]),x=(Z[0]-A[0])/L,z=(Z[1]-A[1])/L;let nx=z,nz=-x;if(nx*out[0]+nz*out[1]<0){nx=-nx;nz=-nz}
@@ -122,7 +123,7 @@ export function createStreet({surf,near,trees}){
  }
  // Wall with one opening. The four sides of the opening are real faces.
  function pierced(f,u,U,y,Y,a,A,d,D,deep,c,e,sill=true){
-  const p=B.plaster;if(a>u)front(p,f,u,a,y,Y,0,c,e);if(A<U)front(p,f,A,U,y,Y,0,c,e);if(d>y)front(p,f,a,A,y,d,0,c,e);if(D<Y)front(p,f,a,A,D,Y,0,c,e)
+  const p=B.plaster;if(a>u)front(p,f,u,a,y,Y,0,c,e);if(A<U)front(p,f,A,U,y,Y,0,c,e);if(d>y){const w=A-a,h=d-y,T=e[0];front(p,f,a,A,y,d,0,c,[[T,0,w,h],[T,w,0,h],[T,w,0,0],[T,0,w,0]])};if(D<Y)front(p,f,a,A,D,Y,0,c,e)
   side(p,f,a,d,D,-deep,0,1,c,e);side(p,f,A,d,D,-deep,0,-1,c,e);level(p,f,a,A,-deep,0,D,-1,c,e);if(sill)level(p,f,a,A,-deep,0,d,1,c,e)
  }
  function conditioner(f,u,y,n=.08){
@@ -252,11 +253,9 @@ export function createStreet({surf,near,trees}){
   const at=(i,o,y)=>[points[i][0]+N[i][0]*o,y,points[i][1]+N[i][1]*o]
   for(let i=0;i<points.length;i++){const w=points[i][2]??width;inner.push([at(i,w,0)[0],at(i,w,0)[2]]);if(!i)continue
    const l=hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]),r=run+l,j=i-1,n=[-(N[i][0]+N[j][0])/2,0,-(N[i][1]+N[j][1])/2],v=points[j][2]??width
-   const c=hex(painted(points[j])?(i%2?'#d9d6cb':'#2b2b2b'):'#b3ada0'),K=KERB+.008
-   B.concrete.face([at(j,0,-.05),at(i,0,-.05),at(i,0,K-.03),at(j,0,K-.03)],n,[[run,0],[r,0],[r,.2],[run,.2]],c)
-   B.concrete.face([at(j,0,K-.03),at(i,0,K-.03),at(i,.035,K),at(j,.035,K)],[n[0]*.7,.7,n[2]*.7],[[run,.2],[r,.2],[r,.25],[run,.25]],c)
-   B.concrete.face([at(j,.035,K),at(i,.035,K),at(i,.16,K),at(j,.16,K)],UP,[[run,.25],[r,.25],[r,.38],[run,.38]],c)
-   B.concrete.face([at(j,-.38,.024),at(i,-.38,.024),at(i,0,.03),at(j,0,.03)],UP,[[run,1],[r,1],[r,1.38],[run,1.38]],hex('#7d796f'))
+   // The stones, paint and gutter of the whole map: see kerb in road-surfaces.js for what the numbers mean.
+   const K=KERB+.008,top=K-.03,paint=painted(points[j])?1:0,stone=(o,y,e,w,N,a,b)=>B.kerb.face([at(j,o,y),at(i,o,y),at(i,e,w),at(j,e,w)],N,[[0,0],[0,0],[0,0],[0,0]],null,[[run,a,paint],[r,a,paint],[r,b,paint],[run,b,paint]])
+   stone(-.38,.024,0,.03,UP,-1,-.66);stone(0,-.05,0,top,n,-.03,top+.02);stone(0,top,.035,K,[n[0]*.7,.7,n[2]*.7],top+.02,top+.05);stone(.035,K,.16,K,UP,.25,.375)
    B.paver.face([at(j,.16,KERB),at(i,.16,KERB),at(i,w,KERB),at(j,v,KERB)],UP,[[run,.16],[r,.16],[r,w],[run,v]])
    run=r}
   return inner
@@ -285,12 +284,13 @@ export function createStreet({surf,near,trees}){
   for(const t of T.ShapeUtils.triangulateShape(yard,[]))B.concrete.face(t.map(i=>[yard[i].x,KERB-.006,yard[i].y]),UP,t.map(i=>[yard[i].x,yard[i].y]),hex('#a49c8c'))
   // Sea side: kerb, a narrow walk, then a bank down to the railway.
   const west=[],w=Math.ceil(b-a);for(let i=0;i<=w;i++)west.push(MAIN.at(b-(b-a)*i/w,-HALF))
-  const shore=edge(west,1.75,()=>false)
+  const shore=edge(west,1.75,()=>true)
   for(let i=1;i<shore.length;i++){const p=shore[i-1],q=shore[i],out=o=>{const t=b-(b-a)*o/w,[x,z]=MAIN.at(t,-HALF-3.2);return [x,-.1,z]},y=KERB+.01;B.concrete.face([[p[0],y,p[1]],[q[0],y,q[1]],...[i,i-1].map(j=>{const [x,z]=MAIN.at(b-(b-a)*j/w,-HALF-1.9);return [x,y,z]})],UP,[[0,i],[0,i+1],[.15,i+1],[.15,i]],hex('#a8a295'))
    const c=j=>{const [x,z]=MAIN.at(b-(b-a)*j/w,-HALF-1.9);return [x,KERB+.01,z]};B.earth.face([c(i-1),c(i),out(i),out(i-1)],[-.2,.98,0],[[0,0],[0,0],[0,0],[0,0]])}
   // Side street surface, a touch lower so the main road lies over it.
   if(from)ribbon(from,HALF-1,from.end,-SIDE-.1,SIDE+.1,SIDE,.016,false)
-  for(let t=a+5;t<b-4;t+=12+rnd()*6){const [x,z]=MAIN.at(t,-HALF-2.55);grow.palm(x,z)}
+  // The real sea side is open: one palm is left here and there, between the paving and the fence.
+  for(let t=a+5,i=round(a);t<b-4;t+=12+rnd()*6,i++){const [x,z]=MAIN.at(t,-HALF-2.15);if(i%7===3)grow.palm(x,z)}
   // Poles and overhead lines on the land side.
   let last=null
   for(let t=a+(from?13:4);t<b-(to?10:0);t+=33+rnd()*4){

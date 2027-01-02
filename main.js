@@ -148,7 +148,7 @@ if(photo)$('#shade').style.background='linear-gradient(#0a162433,transparent 18%
 const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshLambertMaterial(o),sign=map=>photo?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshBasicMaterial({map})
 const street=photo?createStreet({surf,near}):null
 // Each part of the map has its own file. A hook that returns nothing leaves the earlier drawing in place.
-const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{market:env.market=createMarket(env),roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
+const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rails:()=>rails,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{market:env.market=createMarket(env),roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
 city.roads?.link(roadIndex,cells)
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
 const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster','veranda','tower','glass','weathered','glazing','kiosk','arcade','ballast'].map(async name=>{

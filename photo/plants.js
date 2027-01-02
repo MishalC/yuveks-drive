@@ -192,7 +192,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   if(w>=9){const k=2*(w/2+2.1)+1.6;plot.spots.push([x-ox*k,z-oz*k,5,7])}
   // t metres along the road, o metres out from its edge, on this side (1) or across (-1).
   const at=(t,o,g=1)=>{const k=g>0?o-2.1:-(w+2.1+o);return [x+ax*t+ox*k,z+az*t+oz*k]}
-  if(n==='Marine Drive'||n.includes('Galle Face')){const [X,Z]=at((r()-.5)*5,2.1+r()*.5);if(sow('coconut',X,Z,r,1,-.7)&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3);return true}
+  if(n==='Marine Drive'||n.includes('Galle Face')){const [X,Z]=at((r()-.5)*5,2.1+r()*.5);if(n==='Marine Drive'&&dice(X,Z,31)()>.16)return true;if(sow('coconut',X,Z,r,1,-.7)&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3);return true}
   let code=0;for(let i=0;i<n.length;i++)code=code*31+n.charCodeAt(i)|0
   const avenue=here==='leafy'&&w>=6&&['rain','ironwood',null,'ironwood','mango'][abs(code)%5],V=verge(w)
   for(const g of [1,-1]){

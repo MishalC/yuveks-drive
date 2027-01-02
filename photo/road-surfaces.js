@@ -51,6 +51,7 @@ export function roadSurfaces(surf){
   vec2 m=vW.xz;${asphalt}
   float s=vUv.y,style=floor(vLane.x+.1),open=step(vLane.x-style,.25),half_=vLane.z,tone=vLane.w,code=floor(vJunc.w+.5),raw=step(3.5,code),lines=code-4.*raw,wide=step(2.5,lines),x=vUv.x+wide,far=abs(x);half_-=1.6*wide; // wide: an expressway, its lanes moved over by a paved shoulder on the left
   float dl=vEdge.x,dr=vEdge.z,kl=clamp(vEdge.y,0.,1.),kr=clamp(vEdge.w,0.,1.),small=step(half_,3.9);
+  grain=mix(1.,grain,.75+.25*min(tone,1.)); // newer asphalt is smoother
   vec3 c=${tarmac('clamp(tone+.4*small,0.,1.1)')};
   c*=1.-.2*wide*vec3(.85,1.,1.25);
   // Tyres polish two pale bands in every lane. Oil drips between them.
