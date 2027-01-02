@@ -31,6 +31,8 @@ const wantPhoto=new URLSearchParams(location.search).get('look')!=='old'
 const $=s=>document.querySelector(s),{sin,cos,abs,min,max,floor,ceil,PI,hypot,atan2}=Math,clamp=T.MathUtils.clamp
 let seed=899,rand=()=>((seed=seed*16807%2147483647)/2147483647),pick=a=>a[Math.floor(rand()*a.length)]
 import RBush from 'rbush'
+import {send} from './send.js'
+import {ringBuffers,onDirect3D} from './rings.js'
 let choices=[
  ['kia','Kia Sorento','SUV','Obsidian black','#14181b',32,5.8,.218],
  ['alto','Suzuki Alto','Hatchback','Cherry red','#ee2725',25,4.7,.279],
@@ -62,6 +64,7 @@ window.onkeydown=e=>{if(e.target.tagName=='SELECT')return
  if(e.key=='Enter'&&e.target===document.body)$('#go').click()}
 async function start(){
 const context=$('#view').getContext('webgl2',{antialias:!wantPhoto,...wantPhoto&&{alpha:false,depth:false},powerPreference:'high-performance'}),gpu=!!context
+if(gpu&&onDirect3D(context))ringBuffers(context)
 const r=gpu?new T.WebGLRenderer({context,canvas:$('#view'),antialias:!wantPhoto,powerPreference:'high-performance'}):{shadowMap:{},setPixelRatio(){},setSize(w,h){$('#view').width=w*ratio;$('#view').height=h*ratio;$('#view').style.width=w+'px';$('#view').style.height=h+'px'},render:lite},s=new T.Scene(),photo=gpu&&wantPhoto&&!!context.getExtension('EXT_color_buffer_float'),cam=new T.PerspectiveCamera(59,1,photo?.25:.14,3500)
 const initialRatio=gpu?min(devicePixelRatio,1.35):.75
 let ratio=initialRatio
@@ -644,7 +647,7 @@ const parkedModels=photo?fleet.parked:gpu?Array.from({length:14},(_,i)=>{
 const kerb=photo&&createKerb({fleet,roadIndex,rails:()=>rails,paint:city.roads,stops:()=>city.furniture?.stops||[],street,height:env.rise,origin,built:(X,Z,dx,dz)=>wallAt(X,Z,dx,dz,24)<24,market:atlas.starts.find(([n])=>n==='Pettah')})
 let lanes=[] // the roads traffic can start on, listed again with every layout
 const scenery=new T.InstancedMesh(cube,solid,1800),tool=new T.Object3D(),tone=new T.Color()
-scenery.frustumCulled=false;scenery.castShadow=scenery.receiveShadow=true
+scenery.instanceMatrix.setUsage(T.DynamicDrawUsage);scenery.frustumCulled=false;scenery.castShadow=scenery.receiveShadow=true
 if(gpu)s.add(scenery)
 let extras=[],actors=[],signals=[],parked=[],train=[],nextBuild=0
 const phase=(a)=>{let t=(time+(abs(sin(a))>.71?10:0))%20;return t<8?2:t<10?1:0}
@@ -736,7 +739,7 @@ function cityLife(){
  for(let i of [-5,5])part(X+i*sin(a),.36,Z+i*cos(a),2.3,.7,2.6,a,0x1d2124)
  break
  }}
- scenery.count=count;scenery.instanceMatrix.needsUpdate=true;if(scenery.instanceColor)scenery.instanceColor.needsUpdate=true
+ scenery.count=count;scenery.visible=count>0;send(scenery.instanceMatrix,count);if(scenery.instanceColor)send(scenery.instanceColor,count)
 }
 
 // Distance to the first building wall from the car towards the camera.

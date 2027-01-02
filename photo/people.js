@@ -1,5 +1,6 @@
 // People for the photo look. One set of body parts and clothes, made by people-assets.mjs, is drawn once for everybody near, once for
 // everybody further away and once for the far ones. Each person switches on the parts they wear and has own build, age, skin, clothes and way of moving.
+import {send} from '../send.js'
 import * as T from 'three'
 import {hash} from './people-places.js'
 const {sin,cos,abs,min,max,PI,floor,round,hypot,sqrt}=Math,LIMIT=44,NEAR=9,MIDDLE=24
@@ -205,7 +206,7 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
    const seen=sight.intersectsSphere(ball),shaded=far<60;if(!seen&&!shaded)return
    const a=pose(p,p.look);const who=p.look.man?0:1;if(seen){put(groups[far<NEAR?2:far<MIDDLE?1:0][who],p,a);if(sighted.count<LIMIT)sighted.setMatrixAt(sighted.count++,at.matrix)}if(shaded)put(shades[far<11?1:0][who],p,a)
   },
-  end(){for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)list.needsUpdate=true}
+  end(){for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)send(list,crowd.count)}
  }
  function put({crowd,list:{array:v}},p,a){
   const n=crowd.count;if(n>=LIMIT)return;const q=p.look,i=n*ROW+16

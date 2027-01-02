@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {own as ownShape} from './vehicle-data.js'
 import {shape,wheelOf,BUS,TUK,BIKE,HATCH,LORRY,STOOD,KEI,MICRO,KINDS} from './traffic-shapes.js'
 import {sunDirection,SUN} from './look.js'
+import {send} from '../send.js'
 
 // Half width, height, half length of each kind.
 const BULK=[[.79,1.3,2.1],[.92,1.5,2.25],[.84,1.5,2.25],[.87,1.85,2.35],[1.15,2.6,4.8],[.65,1.6,1.32],[.35,1.4,1],[.75,1.3,1.74],[.9,1.9,2.6],[.35,1,1],[.74,1.5,1.7],[.74,1.7,1.74]].map(a=>new T.Vector3(...a))
@@ -146,7 +147,7 @@ export function createTraffic({wear}){
   const extra=mesh.geometry.attributes.iPaint;if(extra){const b=extra.data.array,u=m.userData,j=i*12,w=wheels[u.kind],p=u.own.paint.value,t=u.trim;b[j]=p.r;b[j+1]=p.g;b[j+2]=p.b;b[j+3]=u.plate;b[j+4]=t.r;b[j+5]=t.g;b[j+6]=t.b;b[j+7]=mix;b[j+8]=w[0];b[j+9]=w[1];b[j+10]=u.turn;b[j+11]=u.brake}
   return true
  }
- const sent=mesh=>{mesh.visible=mesh.count>0;if(!mesh.visible)return;mesh.instanceMatrix.needsUpdate=true;const b=mesh.geometry.attributes.iPaint?.data;if(b)b.needsUpdate=true}
+ const sent=mesh=>{mesh.visible=mesh.count>0;if(!mesh.visible)return;send(mesh.instanceMatrix,mesh.count);const b=mesh.geometry.attributes.iPaint?.data;if(b)send(b,mesh.count)}
  // Where it is drawn: its place (height included), which way it faces, its lean to the side, and `pitch`, nose up, on a slope.
  const at=(m,roll=0,pitch=m.pitch||0)=>{const k=SIZE[m.userData.kind],c=Math.cos(m.rotation.y),s=Math.sin(m.rotation.y),e=Math.cos(roll)*k,f=Math.sin(roll)*k,u=Math.cos(pitch),v=Math.sin(pitch),a=m.at,p=m.position;a[0]=c*e;a[1]=f;a[2]=-s*e;a[4]=-c*f*u-s*k*v;a[5]=e*u;a[6]=s*f*u-c*k*v;a[8]=s*k*u-c*f*v;a[9]=e*v;a[10]=c*k*u+s*f*v;a[12]=p.x;a[13]=p.y;a[14]=p.z}
  const seen=[];let full=26,close=14,asked=0
