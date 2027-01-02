@@ -74,8 +74,8 @@ export function createPlaces({near,starts=[]}){
   for(const {X,Z,list:arms} of signals)for(const t of arms){
    if(t.w<9||t.d<14)continue
    const a=t.a+(X===t.x&&Z===t.z?PI:0),b=busy(X,Z),own=street?.ownsRoad(t),back=own?9.5:8,post=own?street.signal(t.n==='Marine Drive')[0]:6,id=t.id+'.'+t.i+'.x'
-   for(let k=0;k<(b>.6?3:b>.3?2:1);k++){
-    let off=(k-.8)*.75;const aside=back+off-post;if(abs(aside)<.8)off=post-back+(aside<0?-.8:.8) // not against the post of the lights
+   for(let k=0,last=-9;k<(b>.6?3:b>.3?2:1);k++){
+    let off=(k-.8)*.75;const aside=back+off-post;if(abs(aside)<.8)off=post-back+(aside<0?-.8:.8);last=off=max(off,last+.65) // not against the post of the lights, nor each other
     const h=hash(id+k),ends=[-1,1].map(n=>{const o=t.w/2+LANE-.1;return [X-(back+off)*sin(a)+n*o*cos(a),Z-(back+off)*cos(a)-n*o*sin(a)]})
     if(ends.some(([x,z])=>near(x,z).best<CLEAR-.25||housed(x,z)))continue
     const from=part(h,4)<.5?0:1;all.push({key:h,mode:'cross',ends,at:from,road:t,x:ends[from][0],z:ends[from][1]})
