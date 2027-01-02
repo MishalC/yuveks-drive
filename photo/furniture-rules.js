@@ -7,7 +7,7 @@ const turnOf=a=>abs(atan2(sin(a),cos(a))),FAST=/Expressway|Outer Circular|Elevat
 export const chance=(a,b,c)=>{let h=Math.imul(a|0,374761393)+Math.imul(b|0,668265263)+Math.imul(c|0,1274126177)|0;h=Math.imul(h^h>>>13,1103515245);h=Math.imul(h^h>>>16,2246822519);return ((h^h>>>13)>>>0)/4294967296}
 const choose=(list,v)=>list[min(list.length-1,floor(v*list.length))]
 
-export function createRules({near,street,towns}){
+export function createRules({near,street,towns,market}){
  const held=new Map(),seg=new Map(),nodes=new Map(),units=new Map(),spotKey=(x,z)=>(round(x*10)+1e6)*4e6+round(z*10)+1e6
  const ends=t=>[[t.x,t.z],[t.u,t.v]]
 
@@ -37,7 +37,7 @@ export function createRules({near,street,towns}){
  const inside=(p,x,z)=>{let odd=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if(b>z!==d>z&&x<(c-a)*(z-b)/(d-b)+a)odd=!odd}return odd}
  const away=(x,z,a,b,c,d)=>{const u=c-a,v=d-b,l=u*u+v*v,t=l?min(1,max(0,((x-a)*u+(z-b)*v)/l)):0;return [hypot(x-a-u*t,z-b-v*t),a+u*t,b+v*t]}
  const blocked=(x,z,r)=>{for(const [a,b,c,d,{p}] of solid){if(x<a-r||x>c+r||z<b-r||z>d+r)continue;if(inside(p,x,z))return true;if(r)for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];if(away(x,z,p[i][0],p[i][1],q[0],q[1])[0]<r)return true}}return false}
- const clear=(x,z,edge,r)=>{if(near(x,z).best<edge)return false;for(const t of rails)if(abs(t.x-x)<70&&abs(t.z-z)<70&&away(x,z,t.x,t.z,t.u,t.v)[0]<2.3+r)return false;return !blocked(x,z,r)&&!street?.covers(x,z)}
+ const clear=(x,z,edge,r)=>{if(near(x,z).best<edge)return false;for(const t of rails)if(abs(t.x-x)<70&&abs(t.z-z)<70&&away(x,z,t.x,t.z,t.u,t.v)[0]<2.3+r)return false;return !blocked(x,z,r)&&!street?.covers(x,z)&&!market?.covers(x,z,r)}
  // A footprint along the road: tested at its corners and middles.
  const room=(x,z,a,long,deep,edge)=>{const c=cos(a),s=sin(a);for(const u of [-.5,0,.5])for(const v of [-.5,.5]){const X=x+s*u*long+c*v*deep,Z=z+c*u*long-s*v*deep;if(!clear(X,Z,edge,.25))return false}return true}
 

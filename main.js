@@ -14,6 +14,7 @@ import {createTraffic} from './photo/traffic.js'
 import {createCabin} from './photo/cabin.js'
 import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
+import {createMarket} from './photo/market.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
 import {createTrees,createPlants} from './photo/plants.js'
@@ -123,7 +124,7 @@ if(photo)$('#shade').style.background='linear-gradient(#0a162433,transparent 18%
 const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshLambertMaterial(o),sign=map=>photo?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshBasicMaterial({map})
 const street=photo?createStreet({surf,near}):null
 // Each part of the map has its own file. A hook that returns nothing leaves the earlier drawing in place.
-const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
+const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{market:env.market=createMarket(env),roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
 city.roads?.link(roadIndex,cells)
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
 const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster','veranda','tower','glass','weathered','glazing','kiosk','arcade','ballast'].map(async name=>{
@@ -651,7 +652,7 @@ function layout(){
  let side=(t.i%2?1:-1),q=t.w/2+1.1
  for(let n of [-1,1])if(!photo&&actors.length<28)actors.push({t,n,q})
  let off=side*(q+1.8),X=t.x+sin(t.a)*t.d*.48+cos(t.a)*off,Z=t.z+cos(t.a)*t.d*.48-sin(t.a)*off
- if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z))parked.push({X,Z,t})
+ if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z)&&!city.market?.covers(X,Z,.8))parked.push({X,Z,t})
  }
  if(street)for(const {x:X,Z,a} of street.spots)if(hypot(X-x,Z-z)<170){if(parked.length>=14)parked.pop();parked.unshift({X,Z,t:{a,i:0}})}
  if(photo)places.plan({x,z,yaw,roads,cells,signals,street,paint:city.roads})
@@ -1119,7 +1120,7 @@ function loop(now){
  if(gpu&&(time>=nextCull||abs(lastCullYaw-camYaw)>.08||abs(lastCullPitch-orbit.pitch)>.06||lastView!==view)){
   updateVisibility();nextCull=time+.1;lastCullYaw=camYaw;lastCullPitch=orbit.pitch;lastView=view
  }
- city.furniture?.frame(cells)
+ city.market?.frame(cells,x,z);city.furniture?.frame(cells)
  if(!orbit.yaw||abs(wrap(camYaw-shadowYaw))>.35)shadowYaw=camYaw
  if(photo)look.aim(x,z,shadowYaw)
  else{sun.target.position.set(x,0,z);sun.position.set(x-45,62,z+28)}
