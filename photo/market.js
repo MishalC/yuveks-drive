@@ -55,7 +55,7 @@ export function createMarket({s,surf}){
   const shops=f.ground===GROUND.shops&&f.L>1.8;if(!shops&&(f.hidden||f.L<5||h.H<8||h.H>24||h.kind!=='shop'&&h.kind!=='flats'||h.upper===WALL.none))continue
   const r=roll(h.q.id*31+round(f.ux*60)+round(f.uz*40)*3),F=parts.frame((f.A[0]+f.B[0])/2-c.X,(f.A[1]+f.B[1])/2-c.Z,atan2(f.nx,f.nz));if(!shops&&r()>.75)continue;parts.clear()
   if(!shops){parts.mural(F,f.L,h.H,r);open(c).list.push(parts.take());continue}
-  parts.shopfront(F,f.L,{G:h.G,H:h.H,shops:max(1,floor(f.L/4.6+.5)),floors:h.floors,step:h.F,main:f.road>=9,lower:f.road<6||f.gap<1.8,roof:h.roof==='flat'||h.floors<2},r,open(c).shown);open(c).list.push(parts.take())
+  parts.shopfront(F,f.L,{G:h.G,H:h.H,shops:max(1,floor(f.L/4.6+.5)),floors:h.floors,step:h.F,main:f.road>=9,lower:f.road<6||f.gap<1.8,roof:h.roof==='flat'||h.floors<2,rails:f.up===WALL.balcony||f.up===WALL.loggia||f.up===WALL.corridor},r,open(c).shown);open(c).list.push(parts.take())
  }}
  function finish(c){
   const w=fronts.get(c.key);if(!w||w.cell!==c)return
