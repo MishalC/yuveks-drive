@@ -115,7 +115,7 @@ if(photo)$('#shade').style.background='linear-gradient(#0a162433,transparent 18%
 const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshLambertMaterial(o),sign=map=>photo?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshBasicMaterial({map})
 const street=photo?createStreet({surf,near}):null
 // Each part of the map has its own file. A hook that returns nothing leaves the earlier drawing in place.
-const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box},city=photo?{roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
+const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
 city.roads?.link(roadIndex,cells)
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
 const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster','veranda','tower','glass','weathered','glazing','kiosk','arcade','ballast'].map(async name=>{
@@ -644,7 +644,7 @@ function layout(){
  if(street)for(const {x:X,Z,a} of street.spots)if(hypot(X-x,Z-z)<170){if(parked.length>=14)parked.pop();parked.unshift({X,Z,t:{a,i:0}})}
  if(photo)places.plan({x,z,yaw,roads,cells,signals,street,paint:city.roads})
 }
-const rise=(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0,movingCars=photo?[player,...traffic.map(c=>c.m)]:[];let walked=0
+const {rise}=env,movingCars=photo?[player,...traffic.map(c=>c.m)]:[];let walked=0
 function cityLife(){
  if(time>=nextBuild){layout();nextBuild=time+1.2}
  let count=0;extras=[]
@@ -678,9 +678,9 @@ function cityLife(){
  let a=t.a+(X===t.x&&Z===t.z?PI:0),spot=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):city.roads?city.roads.signal(t,X,Z):[6,t.w/2+.5];if(!spot)continue;let [back,out]=spot,u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
  let light=phase(a)
  extras.push([u,w,6,light])
- if(city.furniture?.signal(u,w,a,light,t,part))continue
+ if(!city.furniture?.signal(u,w,a,light,t,part)){
  part(u,2,w,.12,4,.12,a,0x313740);part(u,3.7,w,.55,1.38,.32,a,0x171e27)
- for(let i=0;i<3;i++)part(u-.18*sin(a),4.12-i*.42,w-.18*cos(a),.32,.32,.06,a,i==light?[0xff2424,0xffb915,0x25ee76][i]:0x394044)
+ for(let i=0;i<3;i++)part(u-.18*sin(a),4.12-i*.42,w-.18*cos(a),.32,.32,.06,a,i==light?[0xff2424,0xffb915,0x25ee76][i]:0x394044)}
  if(!city.roads&&!street?.ownsRoad(t))for(let i=-3;i<=3;i++)part(X-8*sin(a)+i*.86*cos(a),.038,Z-8*cos(a)-i*.86*sin(a),.48,.012,2.5,a,0xe7e0ca)
  }
  if(rails.length&&(!train.length||time>train.end)){
@@ -1065,6 +1065,7 @@ function loop(now){
  if(gpu&&(time>=nextCull||abs(lastCullYaw-follow)>.08||lastView!==view)){
   updateVisibility();nextCull=time+.1;lastCullYaw=follow;lastView=view
  }
+ city.furniture?.frame(cells)
  if(photo)look.aim(x,z,follow)
  else{sun.target.position.set(x,0,z);sun.position.set(x-45,62,z+28)}
  if(time-lastUI>.125){
