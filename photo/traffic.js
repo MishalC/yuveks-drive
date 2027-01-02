@@ -10,12 +10,12 @@ import {sunDirection,SUN} from './look.js'
 const BULK=[[.86,1.22,2.2],[.92,1.5,2.3],[.9,1.45,2.2],[.95,1.75,2.3],[1.15,2.6,4.8],[.62,1.5,1.25],[.35,1.3,1],[.74,1.25,1.7],[.9,1.9,2.6],[.35,1,1],[.74,1.4,1.7],[.74,1.6,1.72]].map(a=>new T.Vector3(...a))
 const SIZE=[.93,.92,.92,.93,.96,1,1,1,1,1,1,1]
 // What drives past, by slot. Three-wheelers are the most common thing on the road, and motorbikes thread between.
-const MIX=[KEI,TUK,BIKE,HATCH,BUS,TUK,LORRY,MICRO,TUK,BIKE,0,BUS,TUK,KEI,3,1,TUK,BIKE,MICRO,TUK,HATCH,BIKE,BUS,KEI,TUK,2,BIKE,TUK]
+const MIX=[KEI,TUK,BIKE,HATCH,BUS,TUK,LORRY,MICRO,TUK,BIKE,0,BUS,TUK,KEI,3,1,TUK,BIKE,MICRO,TUK,HATCH,BIKE,BUS,KEI,TUK,2,BIKE,TUK,MICRO,TUK,1,BIKE,HATCH,TUK]
 const WHITE='#e9e8e3',SILVER='#b4b8bb',GREY='#70757a',DARK='#25282c',BLACK='#101113'
-const PAINTS=[WHITE,SILVER,WHITE,BLACK,GREY,SILVER,WHITE,DARK,'#6a1518',SILVER,WHITE,'#1c2f52',BLACK,WHITE,GREY,'#7d1a1c','#8e8672'],SMALL=[WHITE,SILVER,'#7a1719',WHITE,GREY,BLACK,'#1e3f74',SILVER,WHITE,DARK,'#5f7f95',WHITE,'#8a2a22',SILVER],VANS=[WHITE,SILVER,WHITE,WHITE,GREY,'#c9c6b8',WHITE,DARK]
-const TUKS=['#a51b16','#15181a','#1f6b3a','#1c4f92','#a51b16','#8a1613','#14603a','#15181a','#1c4f92','#a51b16','#b98f14'],BIKES=['#8f1418','#15171a','#1b3f7c','#15171a','#6d1719','#2b2e33'],BUSES=['#e4e3dc','#dfe2e4','#1f5fa6','#e4e3dc','#a5201b','#e4e3dc'],LORRIES=['#dedcd3','#2f5f9a','#c9a544','#dedcd3','#7d2a22']
+const PAINTS=[WHITE,SILVER,WHITE,BLACK,GREY,SILVER,WHITE,DARK,'#6a1518',SILVER,WHITE,'#1c2f52',BLACK,WHITE,GREY,'#7d1a1c','#8e8672'],SMALL=[WHITE,SILVER,'#5c1517',WHITE,GREY,BLACK,'#1c3357',SILVER,WHITE,DARK,'#63798a',WHITE,'#6e1f1b',SILVER],VANS=[WHITE,SILVER,WHITE,WHITE,GREY,'#c9c6b8',WHITE,DARK]
+const TUKS=['#a51b16','#15181a','#1f6b3a','#1c4f92','#a51b16','#8a1613','#14603a','#15181a','#1c4f92','#a51b16','#b98f14'],BIKES=['#8f1418','#15171a','#1b3f7c','#2b2e33','#15171a','#7d1416','#3a4a52'],BUSES=['#e4e3dc','#dfe2e4','#1f5fa6','#e4e3dc','#9c1f1b','#e4e3dc','#2a6aa8'],LORRIES=['#dedcd3','#2f5f9a','#c9a544','#dedcd3','#7d2a22']
 // The second colour: a bus's window band, a lorry's boards, a rider's shirt.
-const BANDS=['#1f5fa6','#23507e','#e6e5de','#2a62a0','#e3d8b8','#1e6a8c'],BOARDS=['#541a17','#1f3f35','#6b4a22','#2a4160'],SHIRTS=['#dcdad2','#3b587c','#7c2f35','#c9b489','#4d6b58','#22252b']
+const BANDS=['#1f5fa6','#23507e','#e6e5de','#8f2320','#e3d8b8','#2a62a0','#e6e5de'],BOARDS=['#541a17','#1f3f35','#6b4a22','#2a4160'],SHIRTS=['#dcdad2','#3b587c','#7c2f35','#c9b489','#4d6b58','#22252b']
 const LOOKS=k=>({[TUK]:TUKS,[BUS]:BUSES,[BIKE]:BIKES,[STOOD]:BIKES,[LORRY]:LORRIES,[HATCH]:SMALL,[KEI]:SMALL,[MICRO]:VANS,3:VANS})[k]||PAINTS
 const PLATES=['CBL-4271','CAH-0924','BFK-3196','ABJ-0427'],OWN=12
 
@@ -64,12 +64,12 @@ const skin=dusty=>`vec3 base=vTint.rgb*vTint.rgb;float painted=step(.5,vTint.a),
      base*=texture2D(marks,q).rgb;}
     // Dust settles low on the body and as a thin film on top. It dulls the shine where it lies.
     ${dusty}
-    float low=smoothstep(.85,.1,vP.y)*(.08+.55*mottle*mottle)*(1.-.75*step(rough,.8)*step(.7,rough)),film=.035*streak*step(.2,vP.y);float dust=(low+film)*(1.-.6*glassy)*(1.-.5*step(.5,lamp));
+    float low=grime*smoothstep(.85+.25*(grime-1.),.1,vP.y)*(.08+.55*mottle*mottle)*(1.-.75*step(rough,.8)*step(.7,rough)),film=.035*grime*grime*streak*step(.2,vP.y);float dust=min(.9,low+film)*(1.-.6*glassy)*(1.-.5*step(.5,lamp));
     base=mix(base,vec3(.2,.168,.125),dust*.6);rough=mix(rough+.02*mottle,.88,smoothstep(.04,.9,dust)*.8);`
 const METAL='mix(vFinish.y,.34*(1.-smoothstep(.45,.8,min(paint.r,min(paint.g,paint.b)))*.75),painted)*(1.-dust*.7)'
 const LAMPS='if(lamp==5.)LIT+=vec3(1.9,.05,.03)*brake;else if(lamp==4.)LIT+=vec3(.5,.012,.01)*brake;else if(lamp==6.)LIT+=vec3(1.1)*back;else if(lamp==2.)LIT+=vec3(.9);else if(lamp==7.)LIT+=base*.5;'
 // Drawn in groups, every vehicle brings its own paint (and plate), second colour (and blend) and wheels (radius, spacing, turn, brake).
-const GIVEN='attribute vec4 iPaint,iTrim,iWheel;varying vec4 vPaint,vTrim;varying float vBrake;\n#define wheel iWheel.xyz\n',TAKEN='varying vec4 vPaint,vTrim;varying float vBrake;\n#define paint vPaint.rgb\n#define plate vPaint.a\n#define trim vTrim.rgb\n#define brake vBrake\n#define back 0.\n'
+const GIVEN='attribute vec4 iPaint,iTrim,iWheel;varying vec4 vPaint,vTrim;varying float vBrake;\n#define wheel iWheel.xyz\n',TAKEN='varying vec4 vPaint,vTrim;varying float vBrake;\n#define paint vPaint.rgb\n#define plate vPaint.a\n#define trim vTrim.rgb\n#define brake vBrake\n#define back 0.\n#define grime (1.15+fract(vPaint.a*.37+.2)*.9)\n'
 
 export function createTraffic({wear}){
  const sheet=marks(),plain=new T.MeshBasicMaterial()
@@ -83,7 +83,7 @@ export function createTraffic({wear}){
   const m=new T.MeshStandardMaterial({roughness:1,metalness:1});m.userData.own=own
   m.onBeforeCompile=sh=>{
    Object.assign(sh.uniforms,many?{}:own,{marks:{value:sheet},pWear:{value:wear}});vertex(sh,many)
-   sh.fragmentShader=(many?TAKEN:'uniform vec3 paint,trim;uniform float plate,brake,back;')+'uniform sampler2D marks,pWear;varying vec4 vTint,vFinish;varying vec3 vP;varying vec2 vMark;\n'+sh.fragmentShader
+   sh.fragmentShader=(many?TAKEN:'#define grime 1.\nuniform vec3 paint,trim;uniform float plate,brake,back;')+'uniform sampler2D marks,pWear;varying vec4 vTint,vFinish;varying vec3 vP;varying vec2 vMark;\n'+sh.fragmentShader
     .replace('#include <map_fragment>',skin('float mottle=texture2D(pWear,vP.zy*.31+plate*.17).g,streak=texture2D(pWear,vP.zx*.23+plate*.11).g,glassy=step(rough,.05);')+'\n    diffuseColor.rgb=base;')
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.05,1.);').replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=vFinish.w;reflectedLight.indirectSpecular*=vFinish.w;').replace('#include <metalnessmap_fragment>',`float metalnessFactor=${METAL};`)
     .replace('#include <emissivemap_fragment>',LAMPS.replaceAll('LIT','totalEmissiveRadiance'))
@@ -120,11 +120,11 @@ export function createTraffic({wear}){
  levels[BIKE]={4:mergeGeometries([...frame(),block(.42,.5,.24,0,1.16,-.13,'#fff',.36,.9),block(.6,.1,.4,0,1.15,.12,'#4a3022'),block(.4,.2,.55,0,.8,.02,'#26324a',0,.9),block(.24,.27,.29,0,1.5,-.02,'#0d0e10',0,.12)])};levels[STOOD]={4:mergeGeometries(frame()).rotateZ(-.17)}
 
  // One group for each kind and level: 0 glass, 1 and 2 full paint, 3 and 4 cheap paint. All share the vehicle's place, paint and wheels.
- const cars=new T.Group(),still=new T.Group(),moving=new T.Group(),skins=[tinted,paintwork(true),null,distant,distant],ROOM=[6,6,14,44,64];skins[2]=skins[1];moving.userData.reach=.001;cars.name='traffic'
+ const cars=new T.Group(),still=new T.Group(),moving=new T.Group(),skins=[tinted,paintwork(true),null,distant,distant],ROOM=[6,6,16,48,64];skins[2]=skins[1];moving.userData.reach=.001;cars.name='traffic'
  const grouped=(g,room)=>{const o=new T.BufferGeometry(),b=new T.InstancedInterleavedBuffer(new Float32Array(room*12),12);for(const k in g.attributes)o.setAttribute(k,g.attributes[k]);o.setIndex(g.index);b.setUsage(T.DynamicDrawUsage);['iPaint','iTrim','iWheel'].forEach((n,i)=>o.setAttribute(n,new T.InterleavedBufferAttribute(b,4,i*4)));o.boundingSphere=new T.Sphere(new T.Vector3(),5);return o}
  const many=(g,m,room,parent)=>{const o=new T.InstancedMesh(g,m,room);o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.frustumCulled=false;o.count=0;o.userData.reach=.001;parent.add(o);return o}
  const groups=levels.map(L=>ROOM.map((room,l)=>{const o=many(grouped(L[4],room),skins[l],room,cars);o.receiveShadow=l>0;o.renderOrder=l?l-6:5;return o})),shades=[still,moving].map(parent=>levels.map(L=>[3,4].map(l=>{const o=many(L[4],plain,l===3?10:60,parent);o.castShadow=true;o.layers.set(1);return o})))
- const patches=many(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2).translate(0,.012,0),patch,110,cars);patches.renderOrder=-7
+ const patches=many(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2).translate(0,.012,0),patch,150,cars);patches.renderOrder=-7
  const ready=(k,l,g)=>{levels[k][l]=g;const from=groups[k][l];from.geometry=grouped(g,ROOM[l]);if(l>2)for(const set of shades)set[k][l-3].geometry=g}
  const builder=new Worker('nearby.js'),all=[TUK,KEI,BUS,HATCH,MICRO,BIKE,0,STOOD,LORRY,1,3,2],jobs=[...all.map(i=>[i,3]),...[TUK,BIKE,STOOD].map(i=>[i,4]),...all.map(i=>[i,2]),...all.map(i=>[i,1])].map(([i,level])=>({photo:true,i,level}))
  let left=jobs.length
@@ -160,7 +160,7 @@ export function createTraffic({wear}){
   // A vehicle is only a place, a kind and its colours. draw() below shows it.
   make(kind,seed){
    const list=LOOKS(kind),band=({[BUS]:BANDS,[BIKE]:SHIRTS})[kind]||BOARDS,r=BULK[kind]
-   return {position:new T.Vector3(),rotation:{y:0},visible:false,at:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],userData:{kind,seed,own:{paint:{value:new T.Color(list[seed%list.length])}},trim:new T.Color(band[seed*3%band.length]),plate:seed*7%OWN,turn:seed%6,brake:0,level:0,reach:Math.hypot(r.x,r.y*.5,r.z)+1.2}}
+   return {position:new T.Vector3(),rotation:{y:0},visible:false,at:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],userData:{kind,seed,own:{paint:{value:new T.Color(list[seed%list.length])}},trim:new T.Color(band[(kind===BUS?seed:seed*3)%band.length]),plate:seed*7%OWN,turn:seed%6,brake:0,level:0,reach:Math.hypot(r.x,r.y*.5,r.z)+1.2}}
   },
   place:at,
   // Shows every vehicle in view at the detail its distance asks for. Called once a frame, after the camera has moved.
@@ -180,7 +180,7 @@ export function createTraffic({wear}){
    // In a crowd the full paint draws in to the nearest few. It moves slowly, so nothing changes at once.
    const ease=(v,to)=>v+(to-v)*Math.min(1,dt*1.5);full=ease(full,Math.min(27,Math.max(13,seen[7]?.far??99)));close=ease(close,Math.min(14,Math.max(6.5,seen[3]?.far??99)))
    for(const m of seen){
-    const u=m.userData,g=groups[u.kind],L=levels[u.kind],far=m.far,held=u.level;let l=far<close+(held===1?.8:0)?1:far<full?2:far<(held===3?64:60)?3:4
+    const u=m.userData,g=groups[u.kind],L=levels[u.kind],far=m.far,held=u.level;let l=far<close*(u.still?.75:1)+(held===1?.8:0)?1:far<full?2:far<(held===3?64:60)?3:4
     if(l===1&&!L[1])l=2
     u.level=l;if(!add(g[l],m,l<3?Math.min(1,Math.max(0,(far-full*.72)/(full*.26))):0)&&l<4)add(g[l===1?2:l+1],m,0)
     if(l===1&&L[0])add(g[0],m,Math.min(.985,Math.max(u.still?.9:.62,.62+.37*(far-close*.6)/(close*.38))))
