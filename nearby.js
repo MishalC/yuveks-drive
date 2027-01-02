@@ -1,6 +1,6 @@
 // Generate detailed traffic off the frame thread. Send one transferable mesh at a time.
 import {carArrays} from './ny/car-models.js'
-import {shape} from './photo/vehicle-data.js'
+import {shape} from './photo/traffic-shapes.js'
 self.onmessage=({data:i})=>{
  if(i.photo){ // the photo look asks for several detail levels, with glass as a separate piece
   const body=shape(i.i,i.level),glass=i.level<2?shape(i.i,i.level,'glass'):null
