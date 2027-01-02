@@ -114,7 +114,8 @@ export function createCabin(fleet,sel,colour,top){
    inside.value.copy(room.matrixWorld).invert().multiply(cam.matrixWorld)
    const s=Math.sin(yaw),c=Math.cos(yaw),left=(x,z)=>-x*c+z*s,on=(x,z)=>-x*s-z*c // packed space: x to the left, z ahead
    sun.value.set(left(sunDirection.x,sunDirection.z),sunDirection.y,on(sunDirection.x,sunDirection.z))
-   spin.setFromAxisAngle(axis,turn*made.most);wheel.quaternion.copy(spin)
+   // Handlebars turn less the faster it goes: a bike leans into a bend instead.
+   spin.setFromAxisAngle(axis,turn*made.most/(1+(v/made.calm)**2));wheel.quaternion.copy(spin)
    arms.forEach((o,i)=>{const e=i?-1:1 // the right hand first; it sits at -x here
     held.set(-e*made.hold[0],made.hold[1],made.hold[2]).applyQuaternion(spin).add(hub);elbow.set(-e*made.from[0],made.from[1],made.from[2])
     ahead.copy(held).sub(elbow).normalize();right.crossVectors(up.set(-e*Math.sin(made.roll),Math.cos(made.roll),0),ahead).normalize();up.crossVectors(ahead,right)
