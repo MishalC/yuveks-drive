@@ -144,8 +144,8 @@ export function createRoads({surf,street}){
   const rim=(s,k)=>{const q=list.length&&shared(g,list,s,k?-1:1);if(q)return [q.lim,q.kind];let v=1;for(const {a,b,o} of c[k]){if(mates.includes(o))continue;if(s>a&&s<b)return [g.h,0];v=min(v,max(a-s,s-b)/1.2)}return [g.h,v]}
   const from=ends.map((q,end)=>{
    const out=end?g.e:[-g.e[0],-g.e[1]],s=end?g.d:0
-   if(q.b){const t=turn(out,q.b.o),A=abs(t),m=g.h*tan(A/2),tight=m>g.d*.5||m>q.b.g.d*.5;if(A<.0006)return
-    const k=(end?-t:t)>0?0:1,sign=k?-1:1,no=[g.n[0]*sign,g.n[1]*sign],K=ceil(A/2/.16);if(!tight)(end?hi:lo)[1-k]=end?g.d-m:m
+   if(q.b){const t=turn(out,q.b.o),A=abs(t),m=g.h*tan(A/2),k=(end?-t:t)>0?0:1;if(A<.0006)return
+    const tight=m>g.d*.5||m>q.b.g.d*.5||list.length>0&&!!shared(g,list,s,k?1:-1),sign=k?-1:1,no=[g.n[0]*sign,g.n[1]*sign],K=ceil(A/2/.16);if(!tight)(end?hi:lo)[1-k]=end?g.d-m:m
     pies.push({s,si:tight?s:end?g.d-m:m,xi:tight?0:-sign*g.h,sign,k,arc:Array.from({length:K+1},(_,i)=>spin(no,t*i/K/2)),N:q.N})}
    else pies.push({s,si:s,xi:0,sign:0,arc:Array.from({length:11},(_,i)=>spin(g.n,(end?-1:1)*PI*i/10)),N:q.N,lone:q.N.arms.length<2})
   })

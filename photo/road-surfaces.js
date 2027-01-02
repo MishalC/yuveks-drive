@@ -33,17 +33,16 @@ export function roadSurfaces(surf){
   return pow(t/vec3(.287,.235,.136),vec3(1.15))*mix(vec3(.215,.172,.108),vec3(.088,.112,.035),smoothstep(.36,.62,wide_.g*.6+near_.g*.45));}`
 
  const road=surface('road',{uv:2,edge:4,lane:4,junc:4},{pCol:a.pCol,pNor:a.pNor,pWear},`
-  vec2 m=vW.xz;vec4 broad=texture2D(pWear,m*vec2(.031,.023)),fine=texture2D(pWear,m/11.3);
-  float pick=smoothstep(.4,.6,broad.g);vec2 a=m/4.04,b=m.yx/5.3+.37;
-  vec3 tc=mix(texture2D(pCol,a).rgb,texture2D(pCol,b).rgb,pick);vec4 pk=mix(texture2D(pNor,a),texture2D(pNor,b),pick);
-  tilt=(pk.xy*2.-1.)*1.15;rough=pk.b*.98;
+  // A slow sideways drift hides the repeat of the photo, which is cheaper than blending two copies.
+  vec2 m=vW.xz;vec4 broad=texture2D(pWear,m*vec2(.031,.023)),fine=texture2D(pWear,m/11.3);vec2 a=m/4.04+broad.gb*.55;
+  vec3 tc=texture2D(pCol,a).rgb;vec4 pk=texture2D(pNor,a);tilt=(pk.xy*2.-1.)*1.15;rough=pk.b*.98;
   float x=vUv.x,s=vUv.y,style=floor(vLane.x+.1),open=step(vLane.x-style,.25),half_=vLane.z,tone=vLane.w;
   float dl=vEdge.x,dr=vEdge.z,kl=clamp(vEdge.y,0.,1.),kr=clamp(vEdge.w,0.,1.);
   vec3 c=vec3(.13,.13,.131)*pow(tc/vec3(.245,.228,.216),vec3(1.1))*(.72+.56*broad.g)*(.86+.3*tone);
   // Tyres polish two bands in every lane. Oil drips between them.
-  float lane_=half_*(style==2.?.25:style==1.||style==3.?.5:.36),inLane=abs(mod(abs(x),lane_*2.)-lane_),band=exp(-pow((inLane-.78)/.3,2.)),oil=exp(-pow(inLane/.24,2.))*smoothstep(.35,.7,fine.b)*(style==0.||style>3.?.4:1.);
+  float lane_=half_*(style==2.?.25:style==1.||style==3.?.5:.36),inLane=abs(mod(abs(x),lane_*2.)-lane_),band=max(0.,1.-abs(inLane-.78)*1.9),oil=max(0.,1.-inLane*2.6)*smoothstep(.35,.7,fine.b)*(style==0.||style>3.?.4:1.);
   c*=1.-.2*band*(.6+.8*broad.b);c*=1.-.3*oil;rough-=.13*band;
-  float split=fine.r*smoothstep(.46,.62,texture2D(pWear,m*.013+.21).g+.12*broad.b);c*=1.-.62*split;tilt*=1.-.5*split;
+  float split=fine.r*smoothstep(.46,.66,broad.b*.75+.13);c*=1.-.62*split;tilt*=1.-.5*split;
   if(style==4.){ // small lanes paved in concrete, with a joint every few metres
    c=vec3(.235,.222,.196)*pow(tc/vec3(.245,.228,.216),vec3(.55))*(.68+.6*broad.g)*(1.-.35*split)*(.9+.2*tone);float w=fwidth(s)+.006,j=abs(fract(s/3.6)-.5)*3.6;c*=1.-.5*(1.-smoothstep(.008,.008+w,1.8-j));tilt*=.5;rough=.9;
   }
@@ -71,7 +70,7 @@ export function roadSurfaces(surf){
     float zebra=vJunc.z>1.5?LINE(abs(j-1.4),1.15,wj)*LINE(abs(mod(x+.12,.9)-.45),.24,w)*step(.75,clear_):0.;
     white=max(white,max(stop,zebra));yellow*=1.-step(abs(j-1.4),1.15)*step(1.5,vJunc.z);
    }
-   float worn=smoothstep(.16,.46,fine.g*.55+texture2D(pWear,m*.43).g*.5-.3*band-.1*broad.b),cover=max(white,yellow)*(.18+.74*worn);
+   float worn=smoothstep(.16,.46,fine.g*.6+tc.g*1.9-.3*band-.1*broad.b),cover=max(white,yellow)*(.18+.74*worn);
    c=mix(c,mix(vec3(.62,.6,.55),vec3(.58,.36,.055),step(white,yellow-.001))*(.75+.3*tc.g/.5),cover);rough=mix(rough,.62,cover);tilt*=1.-.45*cover;
   }
   // Blown sand and dirt collect along the kerb. Lanes without a kerb wear away at the edge.
