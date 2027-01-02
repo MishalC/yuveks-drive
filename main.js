@@ -2,7 +2,7 @@ import {fixedClock,rideState,ride,cameraRig} from './motion.js'
 import {createEngine} from './engine.js'
 import {controller} from './pad.js'
 import {createTouch} from './touch.js'
-import {createOrbit,place,clearance,wrap} from './orbit.js'
+import {createOrbit,place,clearance,ease,wrap} from './orbit.js'
 import {drive,powertrain} from './drive.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three'
@@ -61,15 +61,15 @@ onresize=resize;resize()
 const [key,title,,,,top,accel,steering]=choices[sel],origin=atlas.starts[+$('#area').value]
 let x,z,yaw,v,turn,follow,view=0,keys={},paused=false,time=0,audio,muted=true
 let motor=powertrain(),suspension=rideState(),rig=cameraRig(suspension,view,sel)
-// The player's camera turn. camYaw is where the camera really faces, camRoom is how near a building has pushed it.
-const orbit=createOrbit();let camYaw=0,camRoom=Infinity,lookedAt=0,shadowYaw=0
+// The player's camera turn. camYaw is where the camera really faces, arm.room is how near a building has pushed it.
+const orbit=createOrbit();let camYaw=0,arm={room:20,hold:0},lookedAt=0,shadowYaw=0
 let oldX,oldZ,oldYaw,oldFollow,started=false,tick=0
 const simulation=fixedClock(step)
 function sync(){
  if(!started||paused||document.hidden)return 0
  return simulation.advance(performance.now())
 }
-function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0;orbit.reset();camRoom=Infinity;suspension=rideState();oldX=x;oldZ=z;oldYaw=oldFollow=a;simulation.reset(performance.now())}
+function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0;orbit.reset();arm.room=20;suspension=rideState();oldX=x;oldZ=z;oldYaw=oldFollow=a;simulation.reset(performance.now())}
 reset()
 const worker=new Worker('stream.js'),cells=new Map()
 let roads=[],rails=[],sprites=[],parks=[],pending=[],active=false,cx,cz,first=true,stats={},readyWorld,rejectWorld,firstWorld=new Promise((a,b)=>{readyWorld=a;rejectWorld=b})
@@ -797,7 +797,7 @@ function pause(){$('#bench').textContent=sampleCount>2?fps+' FPS · '+frameStats
 dlg.onclose=()=>{paused=false;frameCount=0;fpsAt=last=performance.now();simulation.reset(last);if(!muted)audio?.enable(true)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&started)pause()})
 $('#pause').onclick=pause;$('#resume').onclick=()=>dlg.close();$('#reset').onclick=()=>{if(hypot(x-origin[1],z-origin[2])>220){location.reload();return}reset();dlg.close()}
-function nextView(){view=(view+1)%3;orbit.reset();camRoom=Infinity;$('#cam').title=['Chase','Wide chase','Cockpit'][view]}
+function nextView(){view=(view+1)%3;orbit.reset();arm.room=20;$('#cam').title=['Chase','Wide chase','Cockpit'][view]}
 // C, R3 and the camera button: a turned camera swings back behind, otherwise the view changes.
 function cameraKey(){if(orbit.turned())orbit.recentre();else nextView()}
 $('#cam').onclick=cameraKey;$('#sound').onclick=sound
@@ -1101,10 +1101,8 @@ function loop(now){
  const away=view!==2&&(abs(orbit.yaw)>.08||abs(orbit.pitch)>.08)
  if(away){
   const room=wallAt(rx,rz,sin(shot.heading),cos(shot.heading),shot.distance+.8)-.8
-  const want=room<shot.distance?max(2.4,room):shot.distance
-  camRoom=want<camRoom?want:min(want,camRoom+dt*6)
-  shot=place(rig,view,rx,rz,heading,orbit,camRoom)
- }else camRoom=Infinity
+  shot=place(rig,view,rx,rz,heading,orbit,ease(arm,room<shot.distance?max(2.4,room):20,dt))
+ }else arm.room=20
  camYaw=shot.heading
  cam.position.set(shot.px,shot.py,shot.pz)
  // Traffic waits behind the camera. Anything that still ends up between it and the player starts again elsewhere.

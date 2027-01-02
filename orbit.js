@@ -30,6 +30,14 @@ export function createOrbit(){
  return o
 }
 
+// How far back the camera may be, given the room there is now. It comes in quickly, then waits before easing out,
+// so a row of shops with gaps between them does not make it pump in and out.
+export function ease(cam,room,dt){
+ if(room<cam.room+.05){cam.room=max(room,cam.room-dt*22);cam.hold=1.2}
+ else if((cam.hold-=dt)<=0)cam.room=min(room,cam.room+dt*3)
+ return cam.room
+}
+
 // Where the camera goes and what it looks at. rig comes from motion.js, follow is the car's smoothed heading.
 // near cuts the camera's distance when a wall is in the way.
 export function place(rig,view,x,z,follow,o,near=Infinity){

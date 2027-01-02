@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {steering,pedal,createTouch} from './touch.js'
-import {createOrbit,place,clearance,wrap,LIMITS} from './orbit.js'
+import {createOrbit,place,clearance,ease,wrap,LIMITS} from './orbit.js'
 import {cameraRig,rideState} from './motion.js'
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} vs ${b}`)
 
@@ -38,6 +38,7 @@ t.release();assert.deepEqual([t.steer,t.gas,t.brake,t.hand,t.looking],[0,0,0,fal
 el.brake.send('pointermove',5,1000,670);assert.equal(t.brake,0)
 el.gas.send('pointerdown',7,1100,700,{pointerType:'mouse',button:2});assert.equal(t.gas,0)
 assert(syncs>8)
+el.zone.send('pointerdown',8,44,700);el.zone.send('pointermove',8,2,700);close(t.steer,1);t.release()
 
 // Camera: nothing turned means exactly the usual picture, in every view.
 const o=createOrbit()
@@ -67,6 +68,10 @@ assert(o.turned());o.recentre();assert(!o.turned());for(let i=0;i<120;i++)o.sett
 const rig0=cameraRig(rideState(),0,0);o.reset();o.turn(1.57,0,0)
 const w=place(rig0,0,0,0,0,o,2.4),down=(y,d)=>Math.atan2(w.py-y,d)
 close(w.distance,2.4);assert(down(1,2.4)-down(w.ty,Math.hypot(w.tx-w.px,w.tz-w.pz))<rig0.fov*Math.PI/360)
+// In quickly, then a wait before it eases out again.
+const arm={room:20,hold:0};for(let i=0;i<60;i++)ease(arm,3,1/60);close(arm.room,3)
+for(let i=0;i<60;i++)ease(arm,20,1/60);close(arm.room,3)
+for(let i=0;i<60;i++)ease(arm,20,1/60);assert(arm.room>4&&arm.room<8)
 // Walls.
 const house=[[-2,4],[2,4],[2,8],[-2,8]]
 close(clearance(0,0,0,1,10,[house]),4);close(clearance(0,0,0,-1,10,[house]),10);close(clearance(0,0,1,0,10,[house]),10)

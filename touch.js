@@ -28,7 +28,9 @@ export function createTouch({view,zone,ring,knob,gas,brake,hand,changed=()=>{},l
  function move(f,e){
   if(f.kind==='stick'){
    const dx=limit(e.clientX-f.x,-f.radius,f.radius),dy=limit(e.clientY-f.y,-f.radius,f.radius)
-   knob.style.transform=`translate(${dx}px,${dy*.35}px)`;f.value=steering(dx,f.radius)
+   knob.style.transform=`translate(${dx}px,${dy*.35}px)`
+   // A thumb that lands by the screen edge has less room to the left, so full lock comes sooner there.
+   f.value=steering(dx,dx<0?min(f.radius,max(30,f.x-4)):f.radius)
   }else if(f.kind==='gas'||f.kind==='brake')f.value=pedal(e.clientY,f.box.top,f.box.height)
   else if(f.kind==='look'){look(e.clientX-f.x,e.clientY-f.y);f.x=e.clientX;f.y=e.clientY}
  }
