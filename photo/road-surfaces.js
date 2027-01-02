@@ -37,6 +37,8 @@ export const tarmac=t=>`mix(vec3(.034,.0345,.036),vec3(.1,.096,.0905),${t})*grai
 export const line=`
   #define LINE(d,h,w) (clamp((h-(d))/(w)+.5,0.,1.)*min(1.,2.*(h)/(w)))`
 export const paint={white:'vec3(.56,.545,.495)',yellow:'vec3(.53,.35,.08)'}
+// Chips out of the paint, looked up only where there is paint.
+export const chips='if(cover>.01)cover*=mix(1.,.2,smoothstep(.49,.6,textureLod(pWear,m*.83,1.5).g+.3*(wear.g-.5)+.1*band));'
 // How much of the paint is left: thin where tyres run, gone in places. band: 1 in a wheel track.
 export const worn='(.2+.7*smoothstep(.16,.56,wear.g*.7+(grain-1.)*.7-.24*band+.1))*(1.-.78*smoothstep(.52,.72,wear.b+.4*(grain-1.)))'
 // Block paving, from p in metres along and across. tone picks the colour of the blocks, edge is the distance to the nearest side.
@@ -106,7 +108,7 @@ export function roadSurfaces(surf){
     if(vJunc.z>1.5&&here>.5&&j>6.&&j<9.6&&half_>5.&&clear_>1.3){ // an arrow in each lane
      float a=abs(far-mid),shaft=step(a,.075)*step(6.9,j),head=step(6.,j)*step(j,7.1)*step(a,(j-6.)*.3);white=max(white,max(shaft,head));}
    }
-   float cover=max(white,yellow)*${worn};
+   float cover=max(white,yellow)*${worn};${chips}
    c=mix(c,mix(${paint.white},${paint.yellow},step(white,yellow-.001))*(.8+.2*grain),cover);rough=mix(rough,.75,cover);
   }
   diffuseColor.rgb=c;`,dull)

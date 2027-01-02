@@ -50,6 +50,9 @@ const SIGNS=[
  ['CARGILLS FOOD CITY','','#b12928','#fff9e8','900 58px Arial'],['TO LET','කුලියට     வாடகைக்கு','#f3f0e8','#a81f1a','900 70px Arial']
 ]
 
+// What stands behind the glass under each board: 0 packets, tins and sacks, 2 plastic ware and brooms, 3 boxes and bags. See goodsSheet() in facade.js.
+const SELLS=[0,0,0,3,3,0,0,0,3,3,0,2,0,3]
+
 // Collects faces for one material. Corners may come in any order round the face. The stated normal decides the front.
 // e: the extra numbers, the same for the whole face or one list for each corner. Missing ones become 9, which means far away.
 class Batch{
@@ -188,7 +191,7 @@ export function createStreet({surf,near,trees}){
    const u=i*w,U=u+w,a=u+.22,A=U-.22,state=rnd(),sign=h.signs[i%h.signs.length]
    pierced(f,u,U,KERB-.1,Y,a,A,.3,2.95,.5,tint,e,false);front(B.concrete,f,a,A,0,.3,-.02,hex('#9c978b'));level(B.concrete,f,a,A,-.5,-.02,.3,1,hex('#a7a195'))
    if(state<.3){front(B.shutter,f,a,A,.3,2.95,-.2,hex(pick(['#a8b0ae','#54789a','#8d9a8a','#b0a48a','#9a4a3a'])));block(B.metal,f,a,A,2.72,2.95,-.2,-.02,hex('#777b7a'))}
-   else{const m=a+(A-a)*.36;glazing(f,a,m,.3,2.95,-.42,{cols:1,rows:2,color:'#33383a',shop:1});glazing(f,m,A,.3,2.95,-.42,{cols:max(2,round((A-m)/1.3)),rows:1,color:'#33383a',shop:1});block(B.metal,f,m-.22,m-.18,1.05,1.5,-.4,-.32,hex('#c8c8c4'))
+   else{const m=a+(A-a)*.36;const sells=2+SELLS[sign];glazing(f,a,m,.3,2.95,-.42,{cols:1,rows:2,color:'#33383a',shop:sells});glazing(f,m,A,.3,2.95,-.42,{cols:max(2,round((A-m)/1.3)),rows:1,color:'#33383a',shop:sells});block(B.metal,f,m-.22,m-.18,1.05,1.5,-.4,-.32,hex('#c8c8c4'))
     if(state>.72)for(let j=0;j<3;j++)block(B.cloth,f,a+.3+j*.62,a+.78+j*.62,.17,.55+.16*(j%2),.25,.66,hex(pick(['#b38a55','#4b6f8c','#a8452f','#c9b48a'])))}
    block(B.steel,f,u+.1,U-.1,3.02,3.84,0,.16,hex('#3a3d3e'));signOn(f,u+.13,U-.13,3.05,3.81,.166,sign)
    if(rnd()<.45){const c=hex(pick(['#86453c','#3f6257','#4c6079','#a48a55','#bdb6a4'])),p=14,d=1.65,q=j=>a-.05+(A-a+.1)*j/p,plain=i%2 // every other one is plain sheet
@@ -203,7 +206,7 @@ export function createStreet({surf,near,trees}){
  }
  function market(f,h,e,tint,trim){
   const k=max(2,round(f.L/4)),w=f.L/k,Y=5.1
-  for(let i=0;i<k;i++){const u=i*w,U=u+w,door=i===floor(k/2);pierced(f,u,U,0,Y,u+.14,U-.14,.22,3.5,.3,tint,e);glazing(f,u+.14,U-.14,.22,3.5,-.26,{cols:door?2:3,rows:door?1:2,color:'#d4d6d3',shop:1})
+  for(let i=0;i<k;i++){const u=i*w,U=u+w,door=i===floor(k/2);pierced(f,u,U,0,Y,u+.14,U-.14,.22,3.5,.3,tint,e);glazing(f,u+.14,U-.14,.22,3.5,-.26,{cols:door?2:3,rows:door?1:2,color:'#d4d6d3',shop:2})
    if(!door){const c=pick([12,1,5]);signOn(f,u+.5,U-.5,1.05,1.65,-.205,c)}}
   block(B.steel,f,.1,f.L-.1,3.62,5,0,.24,hex('#a82523'));const m=f.L/2;signOn(f,m-3.7,m+3.7,3.66,4.96,.246,12);block(B.concrete,f,0,f.L,3.5,3.62,0,1.9,hex('#d2cdc1'))
   return Y
@@ -326,13 +329,13 @@ export function createStreet({surf,near,trees}){
   const P=(z,o)=>{const s=MAIN.locate(...[MAIN.P.reduce((b,p)=>abs(p[1]-z)<abs(b[1]-z)?p:b)[0],z]).s;return MAIN.at(s,o)}
   if(name==='0:2'){
    wall([P(449,11.6),P(444.5,11.6),P(440.5,11.6),P(429,11.6)],1.75,'#dcd3bd',2)
-   for(const [z,o,k] of [[447,15,1],[434,16,1.25],[430.5,19.5,1],[448,22,1.1],[439,27,.9]])tree(grow,...P(z,o),k);for(const z of [445,441.6,437.5,433])grow.bush(...P(z,12.9))
+   for(const [z,o,k] of [[447,15,1],[434,16,1.25],[430.5,19.5,1],[448,22,1.1],[439,27,.9]])tree(grow,...P(z,o),k);for(const z of [445,441.6,437.5,433])grow.bush(...P(z,13.55))
    spots.push({z:442,x:P(442.4,20)[0],Z:442.4,a:1.35},{z:438,x:P(438.6,19)[0],Z:438.6,a:1.4})
    wall([P(369,10.8),P(365.6,10.8)],2,'#cbbfa6');tree(grow,...P(367.5,16),1)
    wall([P(343,10.6),P(340.4,10.6),P(337.6,10.6)],1.9,'#d6cdb9',2);tree(grow,...P(339,17),1.15);tree(grow,...P(341,26),1)
    wall([P(322,11),P(318.5,11),P(315.5,11)],1.8,'#c9c6b9',1);tree(grow,...P(317.5,18),1.2);tree(grow,...P(320,27),1)
   }else{
-   wall([P(488,12),P(483,12),P(479,12),P(473.5,12)],1.9,'#d3c6a8',2);for(const [z,o,k] of [[485.5,15.5,1.2],[476.5,17,1.1],[481,24,1.3],[474,27,1]])tree(grow,...P(z,o),k);for(const z of [486.5,476,474.4])grow.bush(...P(z,13.3))
+   wall([P(488,12),P(483,12),P(479,12),P(473.5,12)],1.9,'#d3c6a8',2);for(const [z,o,k] of [[485.5,15.5,1.2],[476.5,17,1.1],[481,24,1.3],[474,27,1]])tree(grow,...P(z,o),k);for(const z of [486.5,476,474.4])grow.bush(...P(z,13.9))
    spots.push({z:481,x:P(480.6,18)[0],Z:480.6,a:1.35});tree(grow,...P(523,14),1)
   }
  }

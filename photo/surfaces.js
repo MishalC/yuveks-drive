@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {sunDirection,CRISP} from './look.js'
 import {INSIDE} from './facade.js'
-import {asphalt,tarmac,line,paint,worn,paving,dull} from './road-surfaces.js'
+import {asphalt,tarmac,line,paint,worn,chips,paving,dull} from './road-surfaces.js'
 
 const bend=`
 varying vec2 vM;varying vec3 vW;uniform sampler2D pCol,pNor,pWear;
@@ -61,7 +61,7 @@ export async function createSurfaces(r){
    float dash=LINE(abs(x-half_*.5),.06,w)*clamp((1.45-k)/max(f,.01)+.5,0.,1.);
    float zebra=0.;for(int i=0;i<4;i++)zebra=max(zebra,LINE(abs(along-crossings[i]),1.3,w));zebra*=LINE(abs(mod(x+.12,.9)-.45),.24,w)*step(x,half_-.9);
    float clear_=0.;for(int i=0;i<4;i++)clear_=max(clear_,step(abs(along-crossings[i]),2.1));centre*=1.-clear_;dash*=1.-clear_;yellow=max(0.,yellow-zebra);
-   float cover=max(max(max(yellow,centre),dash),zebra)*${worn};
+   float cover=max(max(max(yellow,centre),dash),zebra)*${worn};${chips}
    c=mix(c,mix(${paint.white},${paint.yellow},yellow)*(.8+.2*grain),cover);rough=mix(rough,.75,cover);
   }
   diffuseColor.rgb=c;`,{attributes:'attribute vec2 lane;varying vec2 vRoad;',pass:'vRoad=lane;',extra:'uniform float crossings[4];',normal:'',light:dull})
@@ -229,18 +229,18 @@ export async function createSurfaces(r){
   if(k==s.y)c=d.y<0.?vec3(.16,.11,.075):vec3(.55,.53,.48);else if(k==s.x)c*=.75;
   float deep=q.z/hi.z;c*=mix(.42,.07,pow(deep,.6));
   if(k==s.z){vec2 g=(q.xy-lo.xy)/(hi.xy-lo.xy);c*=.75+.5*step(.25,g.x)*step(g.x,.6)*step(g.y,.45);}
-  if(trade>.5){// Stock behind the glass, and the dark shop past it: see facade.js.
-   vec4 h=fract(seed*vec4(3.17,5.71,9.37,13.73)+.13);glow=vec3(0.);vec4 f=shop(vM,vPane.xy,vec3(d.xy,max(d.z,.05)),h,.3,dFdx(vM),dFdy(vM),length(vViewPosition));c=glow*1.3+f.rgb*(.1+.16*smoothstep(vPane.y,vPane.y*.3,vM.y));
-   // Half the shops pull a folding grille across.
+  if(trade>1.5){ // stock behind the glass, and the dark shop past it: see facade.js. 2 and up say what it sells, 1 is a plain hall
+   vec4 h=vec4((trade-1.5)/4.,fract(seed*5.71+.13),1.,fract(seed*13.73+.13));glow=vec3(0.);vec4 f=shop(vM,vPane.xy,vec3(d.xy,max(d.z,.05)),h,.3,dFdx(vM),dFdy(vM),length(vViewPosition));c=glow*1.3+f.rgb*(.1+.16*smoothstep(vPane.y,vPane.y*.3,vM.y));
+   // A third of the shops pull a folding grille across.
    if(h.y<.34){vec2 o=vM+d.xy*(.06/max(d.z,.05));float w=fwidth(o.x)+.001,x=o.x/.11,bar=max(max(clamp((.011-abs(fract(x)-.5)*.11)/w+.5,0.,1.),clamp((.008-abs(fract((o.y+o.x)/.24)-.5)*.17)/w+.5,0.,1.)),clamp((.008-abs(fract((o.y-o.x)/.24)-.5)*.17)/w+.5,0.,1.));c=mix(c,vec3(.055,.056,.054),mix(bar,.3,smoothstep(.03,.1,w)));}}
-  else{
+  else if(trade<.5){
    // Curtains hang just inside and are drawn to a different width in every window.
    float side=min(vM.x,vPane.x-vM.x)+d.x/max(d.z,.2)*.1,drawn=vPane.x*(fract(seed*5.3)<.3?.5:.08+.3*fract(seed*9.1)),folds=.5+.5*sin((vM.x+d.x/max(d.z,.2)*.1)*38.+sin(vM.y*2.)*1.2);
    vec3 cloth=mix(vec3(.55,.5,.41),mix(vec3(.42,.2,.15),vec3(.2,.31,.34),step(.5,fract(seed*3.7))),step(.62,fract(seed*17.)));
    if(side<drawn)c=cloth*(.13+.2*folds)*(.7+.3*vM.y/vPane.y);
   }
   // Dust on the pane, thickest at the foot and along the frame.
-  float edge=min(min(vM.x,vPane.x-vM.x),min(vM.y,vPane.y-vM.y)),grime=clamp(.1+.5*exp(-edge*9.)+.5*trade*exp(-vM.y*3.),0.,1.)*texture2D(pWear,vW.xy*.4+vW.z*.3).g;
+  float edge=min(min(vM.x,vPane.x-vM.x),min(vM.y,vPane.y-vM.y)),grime=clamp(.1+.5*exp(-edge*9.)+.5*min(trade,1.)*exp(-vM.y*3.),0.,1.)*texture2D(pWear,vW.xy*.4+vW.z*.3).g;
   glow=c*(1.-.55*grime);diffuseColor.rgb=mix(vec3(.02),vec3(.2,.185,.16),grime*.6);rough=.05+.3*grime;
   tilt=(vec2(texture2D(pWear,vW.xy*.19+vW.z*.11+seed).g,grime)-vec2(.5,.1))*.03;`,
   {attributes:'attribute vec4 pane;varying vec4 vPane;varying vec3 vN;',pass:'vPane=pane;vN=normal;',extra:'vec3 glow;uniform sampler2D pGoods;'+INSIDE,uniforms:{pGoods:goods},light:'totalEmissiveRadiance+=glow;',options:{metalness:.32,color:0x9fb0b4}})
