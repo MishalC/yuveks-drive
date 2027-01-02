@@ -8,13 +8,20 @@ const game={connected:true,mapping:'standard',buttons,axes:[.02],id:'DualSense',
 globalThis.document={querySelector:k=>ui[k]??={},hasFocus:()=>true}
 globalThis.window={addEventListener(){}}
 Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>[game],hid:{requestDevice:async()=>[device],addEventListener(){}}}})
-let cams=0,stopped=false
-const p=controller({camera:()=>cams++,pause:()=>{p.stop();stopped=!stopped},paused:()=>stopped})
+let cams=0,recentres=0,stopped=false
+const p=controller({camera:()=>cams++,pause:()=>{p.stop();stopped=!stopped},recentre:()=>recentres++,paused:()=>stopped})
 await ui['#adaptive'].onclick()
 buttons[7].value=.52;buttons[3].pressed=true;p.read();p.read()
 assert.equal(cams,1);assert(Math.abs(p.gas-.5)<1e-8);assert(p.steer===0)
 const accel=g=>drive(powertrain(),1/90,0,0,g,0,0,false,32,5.8,.218,0).v
 assert(Math.abs(accel(p.gas)-accel(1)/2)<1e-8)
+// Right stick looks round, with a dead middle. R3 recentres once for each press.
+assert.equal(p.lookX,0);assert.equal(p.lookY,0)
+game.axes=[.02,0,.1,-.08];p.read();assert.equal(p.lookX,0);assert.equal(p.lookY,0)
+game.axes=[.02,0,1,0];p.read();assert(Math.abs(p.lookX-1)<1e-8);assert.equal(p.lookY,0);assert(p.steer===0)
+game.axes=[.02,0,0,-.57];p.read();assert(p.lookY<0&&p.lookY>-.5)
+buttons[11]={value:1,pressed:true};p.read();p.read();assert.equal(recentres,1);assert.equal(cams,1);buttons[11]={value:0,pressed:false}
+game.axes=[.02,0,.8,0];p.read()
 game.axes[0]=-1;buttons[6].value=1;p.read()
 assert.equal(p.steer,1);assert.equal(p.brake,1)
 p.hit(16);p.feedback(250,.8,true,false);await Promise.resolve()
@@ -22,5 +29,5 @@ assert.equal(rumble[0][1].strongMagnitude,1)
 assert.equal(reports[0].length,47);assert.equal(reports[0][10],1);assert.equal(reports[0][21],1)
 buttons[9].pressed=true;p.read();await Promise.resolve()
 assert.equal(reports.at(-1)[10],0);assert.equal(reports.at(-1)[21],0)
-assert.equal(p.gas,0)
+assert.equal(p.gas,0);assert.equal(p.lookX,0)
 console.log('Simulated pad checks passed')

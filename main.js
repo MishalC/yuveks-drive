@@ -1,6 +1,8 @@
 import {fixedClock,rideState,ride,cameraRig} from './motion.js'
 import {createEngine} from './engine.js'
 import {controller} from './pad.js'
+import {createTouch} from './touch.js'
+import {createOrbit,place,clearance,ease,wrap} from './orbit.js'
 import {drive,powertrain} from './drive.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three'
@@ -59,13 +61,15 @@ onresize=resize;resize()
 const [key,title,,,,top,accel,steering]=choices[sel],origin=atlas.starts[+$('#area').value]
 let x,z,yaw,v,turn,follow,view=0,keys={},paused=false,time=0,audio,muted=true
 let motor=powertrain(),suspension=rideState(),rig=cameraRig(suspension,view,sel)
+// The player's camera turn. camYaw is where the camera really faces, arm.room is how near a building has pushed it.
+const orbit=createOrbit();let camYaw=0,arm={room:20,hold:0},lookedAt=0,shadowYaw=0
 let oldX,oldZ,oldYaw,oldFollow,started=false,tick=0
 const simulation=fixedClock(step)
 function sync(){
  if(!started||paused||document.hidden)return 0
  return simulation.advance(performance.now())
 }
-function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0;suspension=rideState();oldX=x;oldZ=z;oldYaw=oldFollow=a;simulation.reset(performance.now())}
+function reset(){motor=powertrain();let [,u,w,a]=origin;yaw=follow=a;x=u-2.35*cos(a);z=w+2.35*sin(a);v=turn=0;orbit.reset();arm.room=20;suspension=rideState();oldX=x;oldZ=z;oldYaw=oldFollow=a;simulation.reset(performance.now())}
 reset()
 const worker=new Worker('stream.js'),cells=new Map()
 let roads=[],rails=[],sprites=[],parks=[],pending=[],active=false,cx,cz,first=true,stats={},readyWorld,rejectWorld,firstWorld=new Promise((a,b)=>{readyWorld=a;rejectWorld=b})
@@ -713,10 +717,24 @@ function cityLife(){
  scenery.count=count;scenery.instanceMatrix.needsUpdate=true;if(scenery.instanceColor)scenery.instanceColor.needsUpdate=true
 }
 
+// Distance to the first building wall from the car towards the camera.
+function wallAt(x,z,dx,dz,far){
+ const X=x+dx*far,Z=z+dz*far,x0=min(x,X),x1=max(x,X),z0=min(z,Z),z1=max(z,Z),near=[]
+ for(const c of cells.values()){
+  if(x1<c.i*160-40||x0>c.i*160+200||z1<c.j*160-40||z0>c.j*160+200)continue
+  for(const q of c.items){
+   if(q.k!=='b'||q.p.length<3)continue
+   const b=q.box??=q.p.reduce((b,[u,w])=>[min(b[0],u),min(b[1],w),max(b[2],u),max(b[3],w)],[1e9,1e9,-1e9,-1e9])
+   if(b[0]<=x1&&b[2]>=x0&&b[1]<=z1&&b[3]>=z0)near.push(q.p)
+  }
+ }
+ return clearance(x,z,dx,dz,far,near)
+}
+
 // Is this vehicle in the line from the player back to a camera that is `far` metres behind?
-function between(m,bus,far,room){
+function between(m,bus,far,room,facing=follow){
  let u=x-m.position.x,w=z-m.position.z,a=m.rotation.y,lo=0,hi=1
- for(let [p,d,h] of [[u*cos(a)-w*sin(a),far*sin(follow-a),(bus?1.2:.95)+room],[u*sin(a)+w*cos(a),far*cos(follow-a),(bus?5.8:2.3)+room]]){let i=(-h-p)/d,j=(h-p)/d;lo=max(lo,min(i,j));hi=min(hi,max(i,j))}
+ for(let [p,d,h] of [[u*cos(a)-w*sin(a),far*sin(facing-a),(bus?1.2:.95)+room],[u*sin(a)+w*cos(a),far*cos(facing-a),(bus?5.8:2.3)+room]]){let i=(-h-p)/d,j=(h-p)/d;lo=max(lo,min(i,j));hi=min(hi,max(i,j))}
  return lo<=hi
 }
 // Who is close ahead in the same lane? Traffic waits for them, so it does not drive through itself. Where each waits for the next
@@ -775,11 +793,14 @@ function sound(){
  muted=!muted;audio.enable(!muted);$('#sound').setAttribute('aria-pressed',String(!muted));$('#wave').setAttribute('d',muted?'M17 10L22 15M22 10L17 15':'M17 9Q20 12 17 15M20 6Q25 12 20 18')
 }
 const dlg=$('dialog')
-function pause(){$('#bench').textContent=sampleCount>2?fps+' FPS · '+frameStats():'Measuring frame time…';pad.stop();paused=true;keys={};audio?.enable(false);dlg.showModal()}
+function pause(){$('#bench').textContent=sampleCount>2?fps+' FPS · '+frameStats():'Measuring frame time…';pad.stop();touch.release();paused=true;keys={};audio?.enable(false);dlg.showModal()}
 dlg.onclose=()=>{paused=false;frameCount=0;fpsAt=last=performance.now();simulation.reset(last);if(!muted)audio?.enable(true)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&started)pause()})
 $('#pause').onclick=pause;$('#resume').onclick=()=>dlg.close();$('#reset').onclick=()=>{if(hypot(x-origin[1],z-origin[2])>220){location.reload();return}reset();dlg.close()}
-$('#cam').onclick=()=>{view=(view+1)%3;$('#cam').title=['Chase','Wide chase','Cockpit'][view]};$('#sound').onclick=sound
+function nextView(){view=(view+1)%3;orbit.reset();arm.room=20;$('#cam').title=['Chase','Wide chase','Cockpit'][view]}
+// C, R3 and the camera button: a turned camera swings back behind, otherwise the view changes.
+function cameraKey(){if(orbit.turned())orbit.recentre();else nextView()}
+$('#cam').onclick=cameraKey;$('#sound').onclick=sound
 onkeydown=e=>{if(paused)return
  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
  sync();keys[e.code]=1;if(e.repeat)return
@@ -789,11 +810,20 @@ onkeydown=e=>{if(paused)return
  if(e.code=='KeyC')$('#cam').click()
  if(e.code=='KeyM')sound()}
 onkeyup=e=>{sync();delete keys[e.code]}
-onblur=()=>{keys={};if(!paused&&started)pause()}
-for(let b of document.querySelectorAll('[data-key]')){
- b.onpointerdown=e=>{sync();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=1}
- b.onlostpointercapture=()=>{sync();delete keys[b.dataset.key]}
-}
+onblur=()=>{touch.release();keys={};if(!paused&&started)pause()}
+// Camera speed and up and down direction, kept for next time.
+const speeds=[['Slow',.6],['Normal',1],['Fast',1.6]],saved=k=>{try{return localStorage.getItem(k)}catch{return null}},keep=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}
+let speed=saved('camSpeed')===null?1:clamp(+saved('camSpeed')||0,0,2),invert=saved('camInvert')==='1'
+function cameraOptions(){$('#camSpeed').textContent='Camera speed · '+speeds[speed][0];$('#camInvert').textContent='Look up and down · '+(invert?'Inverted':'Normal')}
+$('#camSpeed').onclick=()=>{speed=(speed+1)%3;keep('camSpeed',speed);cameraOptions()}
+$('#camInvert').onclick=()=>{invert=!invert;keep('camInvert',+invert);cameraOptions()}
+cameraOptions()
+const turnCamera=(yaw,pitch)=>{if(!paused)orbit.turn(yaw*speeds[speed][1],pitch*speeds[speed][1]*(invert?-1:1),view)}
+const touch=createTouch({view:$('#view'),zone:$('#stickZone'),ring:$('#stick'),knob:$('#knob'),gas:$('#gas'),brake:$('#brake'),hand:$('#handbrake'),changed:sync,look:(dx,dy)=>{if(gpu)turnCamera(-dx*.0055,dy*.004)}})
+// Turning the device or hiding the page lets go of everything.
+matchMedia('(orientation:portrait)').addEventListener('change',touch.release)
+addEventListener('pagehide',touch.release);document.addEventListener('visibilitychange',()=>{if(document.hidden)touch.release()})
+document.addEventListener('gesturestart',e=>e.preventDefault())
 
 $('#change').onclick=()=>location.reload()
 $('#mode').textContent=title+' · '+origin[0]+' · '+(gpu?'3D':'Lightweight')
@@ -910,6 +940,7 @@ function lite(){
  arc(L,rad);c.clip();c.drawImage(radar,30,Y-rad,rad*2,rad*2)
  c.strokeStyle='#fff';c.lineWidth=7;c.stroke()
  c.restore()
+ if(touch){if(W<=600&&H>W){R=W-rad-20;Y=rad+86}else{R=W/2;Y=H<500?rad+10:H-rad-14}} // the pedals have the bottom right
  c.save();arc(R,rad);c.fillStyle='#0d1c2dee';c.fill()
  c.strokeStyle='#596573';c.lineWidth=7;c.lineCap='round';arc(R,rad-10,PI*.75,PI*2.25);c.stroke()
  c.strokeStyle='#ffd047';arc(R,rad-10,PI*.75,PI*(.75+1.5*abs(v)/top+.002));c.stroke()
@@ -995,14 +1026,14 @@ function cockpit(){
  }
 }
 
-const pad=controller({pause:()=>paused?dlg.close():pause(),paused:()=>paused,camera:()=>$('#cam').click(),reset})
+const pad=controller({pause:()=>paused?dlg.close():pause(),paused:()=>paused,camera:nextView,recentre:cameraKey,reset})
 function step(dt){
  oldX=x;oldZ=z;oldYaw=yaw;oldFollow=follow
  const prev=v
  time+=dt
  if(++tick%2===0)updateCars(dt*2)
- let f=keys.KeyW||keys.ArrowUp||pad.gas,b=keys.KeyS||keys.ArrowDown||pad.brake,steer=(keys.KeyA||keys.ArrowLeft||0)-(keys.KeyD||keys.ArrowRight||0)
- let input=drive(motor,dt,v,turn,f,b,steer||pad.steer,keys.Space||pad.hand,top,accel,steering,sel)
+ let f=keys.KeyW||keys.ArrowUp||max(pad.gas,touch.gas),b=keys.KeyS||keys.ArrowDown||max(pad.brake,touch.brake),hand=keys.Space||pad.hand||touch.hand,steer=(keys.KeyA||keys.ArrowLeft||0)-(keys.KeyD||keys.ArrowRight||0)
+ let input=drive(motor,dt,v,turn,f,b,steer||touch.steer||pad.steer,hand,top,accel,steering,sel)
  v=input.v;turn=input.turn;yaw+=input.rate*dt
  let X=x-sin(yaw-motor.slip)*v*dt,Z=z-cos(yaw-motor.slip)*v*dt
  let edge=near(X,Z)
@@ -1017,7 +1048,7 @@ function step(dt){
  if(abs(dx*cos(ang)-dz*sin(ang))<(sel==2?1.17:1.64)&&abs(dx*sin(ang)+dz*cos(ang))<(isBus(a.slot)?5.7:3.5)){
  if((dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
  }}
- ride(suspension,dt,v,(v-prev)/dt,input.rate,b||keys.Space||pad.hand?0:f,sel)
+ ride(suspension,dt,v,(v-prev)/dt,input.rate,b||hand?0:f,sel)
  follow+=(yaw-follow)*(1-Math.exp(-dt*(view===2?24:8)))
  if(audio&&!muted&&tick%4===0)audio.update(sel,v,top,motor,suspension.load,view)
 }
@@ -1027,7 +1058,7 @@ while(pending.length){
  if(pending.length&&gpu)await new Promise(resolve=>requestAnimationFrame(resolve))
 }
 if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),...parkedModels];await look.warm()}
-let nextCull=0,lastCullYaw=99,lastView=-1;let spent=0,slow=0,fast=0,limited=false
+let nextCull=0,lastCullYaw=99,lastCullPitch=0,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
 let fixed=gpu&&!photo // the photo look starts on Auto, which lowers sharpness a little when needed to hold 60 FPS
 if(fixed)quality.textContent="Graphics · Full"
@@ -1054,23 +1085,40 @@ function loop(now){
  chassis.rotation.set(suspension.pitch,0,suspension.bank,'YXZ')
  chassis.position.y=suspension.lift
  axles.rotation.z=sel===2?suspension.bank:0
- if(photo)fleet.ride(player.position,v,keys.Space||pad.hand||v>0&&(keys.KeyS||keys.ArrowDown||pad.brake))
+ if(photo)fleet.ride(player.position,v,keys.Space||pad.hand||touch.hand||v>0&&(keys.KeyS||keys.ArrowDown||pad.brake||touch.brake))
  player.visible=view!==2
  pump();cityLife();cockpit()
  rig=cameraRig(suspension,view,sel)
  if(abs(cam.fov-rig.fov)>.01){cam.fov=rig.fov;cam.updateProjectionMatrix()}
- cam.position.set(rx+rig.distance*sin(heading),rig.height,rz+rig.distance*cos(heading))
+ // The player's own turn of the camera, from a drag or the right stick.
+ const dt=min(.1,max(0,(now-lookedAt)/1000));lookedAt=now
+ if(gpu){
+  if(pad.lookX||pad.lookY)turnCamera(-pad.lookX*2.6*dt,pad.lookY*1.7*dt)
+  orbit.settle(dt,abs(v)>1,touch.looking||!!(pad.lookX||pad.lookY))
+ }
+ let shot=place(rig,view,rx,rz,heading,orbit)
+ // Turned away from the road behind, a building can be where the camera wants to be. Come in front of it.
+ const away=view!==2&&(abs(orbit.yaw)>.08||abs(orbit.pitch)>.08)
+ if(away){
+  const room=wallAt(rx,rz,sin(shot.heading),cos(shot.heading),shot.distance+.8)-.8
+  shot=place(rig,view,rx,rz,heading,orbit,ease(arm,room<shot.distance?max(2.4,room):20,dt))
+ }else arm.room=20
+ camYaw=shot.heading
+ cam.position.set(shot.px,shot.py,shot.pz)
  // Traffic waits behind the camera. Anything that still ends up between it and the player starts again elsewhere.
- for(let c of traffic)if(c.m.visible&&between(c.m,isBus(c.slot),rig.distance,.3)){c.m.visible=false;c.t=null}
- for(let m of parkedModels)if(m.visible&&between(m,false,rig.distance,.3))m.visible=false
- cam.lookAt(rx-8*sin(heading),rig.aim,rz-8*cos(heading))
- cam.rotateZ(suspension.bank*(view===2?.22:.05))
+ // A camera the player has turned only leaves them out of this picture, so nothing vanishes for good as it swings round.
+ const hidden=[]
+ for(let c of traffic)if(c.m.visible&&between(c.m,isBus(c.slot),shot.distance,.3,camYaw)){c.m.visible=false;if(away)hidden.push(c.m);else c.t=null}
+ for(let m of parkedModels)if(m.visible&&between(m,false,shot.distance,.3,camYaw))m.visible=false
+ cam.lookAt(shot.tx,shot.ty,shot.tz)
+ cam.rotateZ(suspension.bank*(view===2?.22:.05)*cos(orbit.yaw))
  if(photo&&(cab.object.visible=view===2))cab.sit(cam,{yaw:player.rotation.y,pitch:suspension.pitch,bank:suspension.bank,turn,v,mode:motor.gear,way:near(rx,rz).R,others:traffic})
- if(gpu&&(time>=nextCull||abs(lastCullYaw-follow)>.08||lastView!==view)){
-  updateVisibility();nextCull=time+.1;lastCullYaw=follow;lastView=view
+ if(gpu&&(time>=nextCull||abs(lastCullYaw-camYaw)>.08||abs(lastCullPitch-orbit.pitch)>.06||lastView!==view)){
+  updateVisibility();nextCull=time+.1;lastCullYaw=camYaw;lastCullPitch=orbit.pitch;lastView=view
  }
  city.furniture?.frame(cells)
- if(photo)look.aim(x,z,follow)
+ if(!orbit.yaw||abs(wrap(camYaw-shadowYaw))>.35)shadowYaw=camYaw
+ if(photo)look.aim(x,z,shadowYaw)
  else{sun.target.position.set(x,0,z);sun.position.set(x-45,62,z+28)}
  if(time-lastUI>.125){
  hud();lastUI=time
@@ -1101,6 +1149,7 @@ function loop(now){
  }
  frameCount++
  if(photo)look.render(view===2?cab:body);else r.render(s,cam)
+ for(const m of hidden)m.visible=true
  if(gpu){renderCalls=r.info.render.calls;triangles=r.info.render.triangles}spent+=performance.now()-before
 }
 // A timer can advance physics between draws. The clock consumes each interval only once.
