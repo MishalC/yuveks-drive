@@ -2,7 +2,7 @@
 // everybody further away and once for the far ones. Each person switches on the parts they wear and has own build, age, skin, clothes and way of moving.
 import * as T from 'three'
 import {hash} from './people-places.js'
-const {sin,cos,abs,min,max,PI,floor,round,hypot,sqrt}=Math,LIMIT=32,NEAR=10,MIDDLE=34
+const {sin,cos,abs,min,max,PI,floor,round,hypot,sqrt}=Math,LIMIT=32,NEAR=9,MIDDLE=24
 const clamp=(v,a=0,b=1)=>min(b,max(a,v)),mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)}
 
 // ---- Who people are. Everything follows from one number, so the same person always looks the same.
@@ -191,7 +191,7 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
  }
  const both=(detail,shade)=>[group(detail,0,shade),group(detail,1,shade)],groups=[both(0),both(1),both(2)],shades=[both(0,true),both(1,true)],all=[...groups,...shades].flat(),at=new T.Object3D()
  const pair=(a,b)=>clampTurn(a)*4096+clampTurn(b),clampTurn=a=>min(4095,max(0,round((a+PI)*4096/(2*PI))))
- let eye;const studio={kind:null,mode:null} // for looking at one kind of person: set from the console
+ let eye;const studio={kind:null} // for looking at one kind of person: set from the console
  return {
   crowds:[groups[1][1],groups[2][1],groups[2][0],groups[1][0],...groups[0],...shades.flat()].map(g=>g.crowd), // the picture tool looks for near people in places 2 and 1
   shades:shades.flat().map(g=>g.crowd),studio,
@@ -201,7 +201,7 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
    if(!p.look||p.look.asked!==studio.kind){p.look=dress(p.key,studio.kind??p.kind);p.look.asked=studio.kind}
    const far=hypot(p.x-eye.position.x,p.z-eye.position.z);ball.center.set(p.x,p.y+.9,p.z)
    const seen=sight.intersectsSphere(ball),shaded=far<60;if(!seen&&!shaded)return
-   const a=pose(p,p.look);const who=p.look.man?0:1;if(seen)put(groups[far<NEAR?2:far<MIDDLE?1:0][who],p,a);if(shaded)put(shades[far<14?1:0][who],p,a)
+   const a=pose(p,p.look);const who=p.look.man?0:1;if(seen)put(groups[far<NEAR?2:far<MIDDLE?1:0][who],p,a);if(shaded)put(shades[far<11?1:0][who],p,a)
   },
   end(){for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)list.needsUpdate=true}
  }
