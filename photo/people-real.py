@@ -252,7 +252,9 @@ def man_tee():return Mesh.join([tee(MAN),chest_skin(MAN),long_legs(WORK,[5,7],'m
 def man_sarong_cloth(top=.9,gap=.012):form=WORK.take(0,[2,5,7],TILE['m110'],UPPER);return tube('sarong',MAN,form.P[form.P[:,1]<1.1],sarong_folds,top,.07,*RINGS['man'],REST['man'],LOWER,48,18,gap)
 def man_sarong():
  return Mesh.join([*shirt_top(thigh=.08),man_sarong_cloth(),bare_arms(MAN),bare_feet(MAN,.2)])
-def man_sarong_tee():s=man_sarong_cloth(1.0,.02);t=tee(MAN);return Mesh.join([cut(t,np.where(np.abs(t.P[:,0])>.24,1,t.P[:,1]-.955)),chest_skin(MAN),s,bare_arms(MAN),bare_feet(MAN,.2)])
+def man_sarong_tee():
+ s=man_sarong_cloth(1.0,.02);t=tee(MAN);k=step(.93,.995,s.P[:,1]);f_,b_,_=closest(s.P,t.P,t.tri);on=mixed(t.P,t.tri,f_,b_)+mixed(t.N,t.tri,f_,b_)*.006;s.P=s.P*(1-k[:,None])+on*k[:,None] # knotted tight at the waist
+ return Mesh.join([cut(t,np.where(np.abs(t.P[:,0])>.24,1,t.P[:,1]-.955)),chest_skin(MAN),s,bare_arms(MAN),bare_feet(MAN,.2)])
 def man_kurta():T=TILE['m204'];return Mesh.join([KURTA.take(0,[2,5,6,9,10,11,12,15,16],T,UPPER),KURTA.take(0,[7,8],T,LOWER),KURTA.take(0,[0,1],T,SKIN),KURTA.take(0,[3,4,13,14],T,RAW)])
 def collar(body):m=refit(WORK.take(0,[6],TILE['m110'],UPPER),MAN,body);c=m.P.mean(0);m.P=c+(m.P-c)*[1.34,.9,1.3];m.P[:,1]+=1.14-m.P[:,1].min();return m
 def socks():calf=BOY.take(0,[8,9],TILE['cm012'],SKIN);k=cut(calf,.2-calf.P[:,1]);k.P=k.P+k.N*.004;return [cut(calf,calf.P[:,1]-.19),spot(k,TILE['cm012'],(.5,.8),UPPER)]
