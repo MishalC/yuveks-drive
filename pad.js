@@ -1,8 +1,8 @@
 // Standard Gamepad input. USB trigger output is opt-in and separate from rumble.
-export function controller({pause,camera,reset,paused,recentre=()=>{}}){
- const button=document.querySelector('#adaptive'), status=document.querySelector('#padStatus')
+// which: for the two-player race, a function that picks this player's controller from the list. Without it the first one drives.
+export function controller({pause,camera,reset,paused,recentre=()=>{},which,button=document.querySelector('#adaptive'),status=document.querySelector('#padStatus')}){
  let device=null,active=null,last=0,next=0,prevForce='',busy=false,pending=null,impact=0,beat=0
- const pad={gas:0,brake:0,steer:0,hand:false,lookX:0,lookY:0,read,feedback,stop,hit:s=>impact=Math.max(impact,Math.min(1,Math.abs(s)/13))}
+ const pad={gas:0,brake:0,steer:0,hand:false,lookX:0,lookY:0,read,feedback,stop,use(d){device=d;prevForce=''},hit:s=>impact=Math.max(impact,Math.min(1,Math.abs(s)/13))}
  button.hidden=!navigator.hid
  function clear(){pad.gas=pad.brake=pad.steer=pad.lookX=pad.lookY=0;pad.hand=false}
  function stop(){clear();impact=0;prevForce='';active?.vibrationActuator?.reset?.()?.catch(()=>{});output(0,0)}
@@ -42,7 +42,7 @@ export function controller({pause,camera,reset,paused,recentre=()=>{}}){
   let p
   try{
    const list=navigator.getGamepads?.()
-   for(let i=0;i<(list?.length||0);i++)if(list[i]?.connected&&list[i].mapping==='standard'){p=list[i];break}
+   if(which)p=which(list);else for(let i=0;i<(list?.length||0);i++)if(list[i]?.connected&&list[i].mapping==='standard'){p=list[i];break}
   }catch{if(active)stop();active=null;return}
   if(!p||!document.hasFocus()||document.hidden){if(active)stop();active=null;last=0;return}
   active=p

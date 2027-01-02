@@ -209,7 +209,11 @@ export async function createLook({r,s,cam,sun}){
  const taa=pass(resolve,{frame,now:u(null),past:u(null),depthMap:u(null),size:vec2(),outSize:vec2(),jitter:vec2(),back:mat(),ago:mat(),inside:mat(),outside:mat(),boxA:vec3(),boxB:vec3(),fresh:u(1),body:u(0)})
  const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(2.15)})
  const target=(w,h,o={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,...o})
- let light=true,scene,shade,whole,history=[],W=0,H=0,w=0,h=0,scale=1,count=0
+ let light=true,scene,shade,whole,W=0,H=0,w=0,h=0,scale=1,count=0
+ // What belongs to one picture on the screen: its last frames, where its camera was, and its own shadow picture. The game has one.
+ // The two-player race has two, drawn one after the other through the same buffers (see split below).
+ const TILES=32,newEye=()=>({history:[],before:new T.Matrix4(),bodyPast:new T.Matrix4(),known:false,fresh:true,map:null,kept:null,stale:true,touched:new Uint8Array(TILES*TILES),last:{x:1e9,z:0,yaw:0,time:0},centre:new T.Vector3()})
+ let eyes=[newEye()],eye=eyes[0],gap=0
  // Eleven bits a channel: half the memory traffic, which matters on a chip that shares memory with the processor.
  const packed=t=>{if(light)t.texture.internalFormat='R11F_G11F_B10F';return t},rgb=()=>light?{format:T.RGBFormat}:{}
  const dispose=()=>{scene?.depthTexture?.dispose();for(const t of [scene,shade,whole])t?.dispose()}
@@ -222,9 +226,10 @@ export async function createLook({r,s,cam,sun}){
   mixed.u.scene.value=scene.texture;mixed.u.shade.value=shade.texture;taa.u.now.value=whole.texture
  }
  function resize(){
-  const size=r.getDrawingBufferSize(new T.Vector2());if(size.x===W&&size.y===H)return
-  W=size.x;H=size.y;for(const t of history)t.dispose();history=[0,1].map(()=>{const t=target(W,H,{type:'UNSIGNED_INT_2_10_10_10_REV'});t.texture.internalFormat='RGB10_A2';return t})
-  taa.u.outSize.value.set(W,H);film.u.step_.value.set(1/W,1/H);taa.u.fresh.value=1;allocate()
+  const size=r.getDrawingBufferSize(new T.Vector2());if(eyes.length>1)size.y=Math.floor((size.y-Math.round(gap*r.getPixelRatio()))/2)
+  if(size.x===W&&size.y===H)return
+  W=size.x;H=size.y;for(const q of eyes){for(const t of q.history)t.dispose();q.fresh=true;q.history=[0,1].map(()=>{const t=target(W,H,{type:'UNSIGNED_INT_2_10_10_10_REV'});t.texture.internalFormat='RGB10_A2';return t})}
+  taa.u.outSize.value.set(W,H);film.u.step_.value.set(1/W,1/H);allocate()
  }
 
  // The sun's shadow box leads the car and moves in whole texels, so still shadows do not shimmer.
@@ -233,12 +238,12 @@ export async function createLook({r,s,cam,sun}){
  const across=new T.Vector3().crossVectors(new T.Vector3(0,1,0),sunDirection).normalize(),over=new T.Vector3().crossVectors(sunDirection,across)
  // Buildings and trees stand still, so their shadows are drawn once and kept. They are redrawn when the car has moved
  // a few metres, turned, or half a second has passed. In between, only the patches under moving things are restored.
- const SIZE=2048,TILES=32,touched=new Uint8Array(TILES*TILES),at=new T.Vector3(),spotAt=new T.Matrix4(),last={x:1e9,z:0,yaw:0,time:0}
- let movers=[],stale=true,kept=null
+ const SIZE=2048,at=new T.Vector3()
+ let movers=[]
  function mark(p,radius){
   const a=p.x-sun.target.position.x,b=p.y-sun.target.position.y,c=p.z-sun.target.position.z,u=(a*across.x+b*across.y+c*across.z)/SPAN*.5+.5,v=(a*over.x+b*over.y+c*over.z)/(SPAN*.62)*.5+.5,ru=radius/SPAN*.5,rv=ru/.62
   const low=q=>Math.max(0,Math.floor(q*TILES)),high=q=>Math.min(TILES-1,Math.floor(q*TILES))
-  for(let j=low(v-rv);j<=high(v+rv);j++)for(let i=low(u-ru);i<=high(u+ru);i++)touched[j*TILES+i]=1
+  for(let j=low(v-rv);j<=high(v+rv);j++)for(let i=low(u-ru);i<=high(u+ru);i++)eye.touched[j*TILES+i]=1
  }
  function markAll(){
   for(const o of movers){
@@ -251,7 +256,7 @@ export async function createLook({r,s,cam,sun}){
  const only=(moving,f)=>{const off=s.children.filter(o=>o.visible&&movers.includes(o)!==moving);for(const o of off)o.visible=false;try{f()}finally{for(const o of off)o.visible=true}}
  // Copies kept shadows between the two maps, whole or only the tiles that moving things covered.
  function copy(from,to,all){
-  const fb=t=>r.properties.get(t).__webglFramebuffer,step=SIZE/TILES;r.state.bindFramebuffer(gl.READ_FRAMEBUFFER,fb(from));r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fb(to))
+  const fb=t=>r.properties.get(t).__webglFramebuffer,step=SIZE/TILES,{touched}=eye;r.state.bindFramebuffer(gl.READ_FRAMEBUFFER,fb(from));r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fb(to))
   const move=(a,b,c,d)=>gl.blitFramebuffer(a,b,c,d,a,b,c,d,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST)
   if(all)move(0,0,SIZE,SIZE)
   else for(let j=0;j<TILES;j++)for(let i=0;i<TILES;i++){if(!touched[j*TILES+i])continue;let k=i;while(k<TILES&&touched[j*TILES+k])k++;move(i*step,j*step,k*step,(j+1)*step);i=k}
@@ -264,33 +269,36 @@ export async function createLook({r,s,cam,sun}){
  }
  const cast=(lights,body,camera)=>{
   const wipe=r.clear,map=()=>sun.shadow.map
-  if(stale||!map()){
+  if(eye.stale||!map()){
    only(false,()=>drawShadows(lights,body,camera))
-   if(!kept){kept=new T.WebGLRenderTarget(SIZE,SIZE,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});r.initRenderTarget(kept)}
-   const back=r.getRenderTarget();copy(map(),kept,true);r.setRenderTarget(back);stale=false
-  }else{const back=r.getRenderTarget();copy(kept,map(),false);r.setRenderTarget(back)}
-  touched.fill(0);markAll()
+   if(!eye.kept){eye.kept=new T.WebGLRenderTarget(SIZE,SIZE,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});r.initRenderTarget(eye.kept)}
+   const back=r.getRenderTarget();copy(map(),eye.kept,true);r.setRenderTarget(back);eye.stale=false
+  }else{const back=r.getRenderTarget();copy(eye.kept,map(),false);r.setRenderTarget(back)}
+  eye.touched.fill(0);markAll()
   r.clear=()=>{};try{only(true,()=>drawShadows(lights,body,camera))}finally{r.clear=wipe}
  }
- function aim(x,z,yaw){
-  const now=performance.now();if(Math.hypot(x-last.x,z-last.z)<5&&Math.abs(yaw-last.yaw)<.12&&now-last.time<500)return
-  Object.assign(last,{x,z,yaw,time:now});stale=true
+ function aim(x,z,yaw,n=0){
+  const q=eyes[n],{last}=q,now=performance.now(),far=Math.hypot(x-last.x,z-last.z);if(far<5&&Math.abs(yaw-last.yaw)<.12&&now-last.time<500)return
+  // Two pictures take turns, so that only one is drawn afresh in a frame. A few metres late does not show.
+  if(n&&eyes[0].stale&&far<9&&now-last.time<900)return
+  Object.assign(last,{x,z,yaw,time:now});q.stale=true
   const c=new T.Vector3(x-Math.sin(yaw)*34,0,z-Math.cos(yaw)*34),t=SPAN*2/2048,a=c.dot(across),b=c.dot(over)
   c.addScaledVector(across,Math.round(a/t)*t-a).addScaledVector(over,Math.round(b/t)*t-b)
-  sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDirection,170)
+  q.centre.copy(c)
  }
 
- const P=new T.Matrix4(),V=new T.Matrix4(),before=new T.Matrix4(),shift=new T.Matrix4(),bodyNow=new T.Matrix4(),bodyPast=new T.Matrix4(),clear=new T.Color(0);let known=false
+ const P=new T.Matrix4(),V=new T.Matrix4(),shift=new T.Matrix4(),bodyNow=new T.Matrix4(),clear=new T.Color(0)
  const queries=[];let gpu=0,query=null,watch='all' // watch: which stage the timer covers
  const open=name=>{if(watch===name&&timer&&queries.length<6){query=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,query)}},shut=name=>{if(watch===name&&query){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(query);query=null}}
- function render(body){
-  resize();r.info.reset();count++;frame.value=count%1024;sun.shadow.radius=count%64
+ function render(body,n=0){
+  eye=eyes[n];const {before,bodyPast,known,history}=(resize(),eye);if(!n){r.info.reset();count++}frame.value=count%1024;sun.shadow.radius=count%64
+  sun.shadow.map=eye.map;sun.target.position.copy(eye.centre);sun.position.copy(eye.centre).addScaledVector(sunDirection,170)
   open('all')
   cam.updateMatrixWorld();P.copy(cam.projectionMatrix);V.copy(cam.matrixWorldInverse)
   const k=count%16+1,jx=halton(k,2)-.5,jy=halton(k,3)-.5,e=cam.projectionMatrix.elements
   e[8]-=2*jx/w;e[9]-=2*jy/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
   const tan=Math.tan(cam.fov*Math.PI/360);lens.value.set(tan*cam.aspect,tan,cam.near,cam.far)
-  r.setClearColor(clear,1);r.setRenderTarget(scene);open('scene');r.render(s,cam);shut('scene')
+  r.setClearColor(clear,1);r.setRenderTarget(scene);open('scene');r.render(s,cam);shut('scene');eye.map=sun.shadow.map
   cam.projectionMatrix.copy(P);cam.projectionMatrixInverse.copy(P).invert()
   r.setRenderTarget(shade);open('ao');ao.quad.render(r);shut('ao')
   const m=cam.matrixWorld.elements,g=mixed.u;g.right.value.set(m[0],m[1],m[2]);g.up.value.set(m[4],m[5],m[6]);g.ahead.value.set(-m[8],-m[9],-m[10]);g.eye.value=m[13]
@@ -301,19 +309,24 @@ export async function createLook({r,s,cam,sun}){
   q.body.value=body?1:0
   if(body){body.object.updateMatrixWorld();bodyNow.copy(body.object.matrixWorld);q.inside.value.copy(bodyNow).invert().multiply(shift)
    q.outside.value.makeTranslation(-m[12],-m[13],-m[14]).multiply(known?bodyPast:bodyNow);q.boxA.value.copy(body.min);q.boxB.value.copy(body.max);bodyPast.copy(bodyNow)}
-  q.past.value=history[0].texture;r.setRenderTarget(history[1]);open('taa');taa.quad.render(r);shut('taa');q.fresh.value=0;history.reverse()
-  before.copy(P).multiply(V);known=true
-  film.u.photo.value=history[0].texture;r.setRenderTarget(null);open('film');film.quad.render(r);shut('film')
+  q.fresh.value=eye.fresh?1:0;q.past.value=history[0].texture;r.setRenderTarget(history[1]);open('taa');taa.quad.render(r);shut('taa');eye.fresh=false;history.reverse()
+  before.copy(P).multiply(V);eye.known=true
+  film.u.photo.value=history[0].texture;r.setRenderTarget(null)
+  if(eyes.length>1){const k=r.getPixelRatio();r.setViewport(0,n?0:r.domElement.height/k-H/k,W/k,H/k);r.autoClear=false}
+  open('film');film.quad.render(r);shut('film')
+  if(eyes.length>1){r.setViewport(0,0,W/r.getPixelRatio(),r.domElement.height/r.getPixelRatio());r.autoClear=true}
   shut('all')
   while(queries.length&&gl.getQueryParameter(queries[0],gl.QUERY_RESULT_AVAILABLE)){
    const q=queries.shift();if(!gl.getParameter(timer.GPU_DISJOINT_EXT)){const ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gpu+=(ms-gpu)*.06}gl.deleteQuery(q)
   }
  }
  // Called once a second. See pace.js.
- const rule=createPace({set:k=>{scale=k;allocate()},busy:()=>gpu})
+ const rule=createPace({set:k=>{scale=k;allocate()},busy:()=>gpu*eyes.length})
  const pace=fps=>rule.tick(fps)
  patchShadows()
+ // For two players: one picture above the other, with `bar` points between them. Called before warm(), and again when the window changes.
+ const split=bar=>{gap=bar;if(eyes.length<2)eyes.push(newEye())}
  // Prepares every material while the loading screen is up, so nothing stalls the first time it comes into view.
  async function warm(){resize();r.debug.checkShaderErrors=false;r.setRenderTarget(scene);const wait=r.compileAsync(s,cam);r.setRenderTarget(null);await wait}
- return {warm,render,aim,pace,set movers(v){movers=v},set watch(v){watch=v;gpu=0},reset(){taa.u.fresh.value=1;known=false},setScale(v,low){scale=v;rule.reset(v,low);allocate()},get scale(){return scale},get gpu(){return gpu},passes:{ao,mixed,taa,film},set light(v){light=v;allocate()},uniforms:{film:film.u,mixed:mixed.u,taa:taa.u}}
+ return {warm,render,aim,pace,set movers(v){movers=v},set watch(v){watch=v;gpu=0},split,reset(n=0){eyes[n].fresh=true;eyes[n].known=false;eyes[n].last.x=1e9},get rows(){return H},setScale(v,low){scale=v;rule.reset(v,low);allocate()},get scale(){return scale},get gpu(){return gpu},passes:{ao,mixed,taa,film},set light(v){light=v;allocate()},uniforms:{film:film.u,mixed:mixed.u,taa:taa.u}}
 }

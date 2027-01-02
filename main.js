@@ -27,8 +27,11 @@ import {createRoads} from './photo/roads.js'
 import {createBuildings} from './photo/buildings.js'
 import {createGround} from './photo/ground.js'
 import {createFurniture} from './photo/furniture.js'
+import {createDuel} from './race/race.js'
+// The page race.html sets data-mode="race": two players, one above the other (race/race.js). Without it nothing below changes.
+const racing=document.documentElement.dataset.mode==='race'
 // The photo look is the default. Add ?look=old to the address to compare with the earlier one.
-const wantPhoto=new URLSearchParams(location.search).get('look')!=='old'
+const wantPhoto=racing||new URLSearchParams(location.search).get('look')!=='old'
 const $=s=>document.querySelector(s),{sin,cos,abs,min,max,floor,ceil,PI,hypot,atan2}=Math,clamp=T.MathUtils.clamp
 let seed=899,rand=()=>((seed=seed*16807%2147483647)/2147483647),pick=a=>a[Math.floor(rand()*a.length)]
 import RBush from 'rbush'
@@ -65,7 +68,9 @@ $('#go').onclick=async()=>{
 window.onkeydown=e=>{if(e.target.tagName=='SELECT')return
  if(e.key=='ArrowRight'||e.key=='ArrowLeft')choose((sel+(e.key=='ArrowLeft'?3:1))%4)
  if(e.key=='Enter'&&e.target===document.body)$('#go').click()}
-async function start(){
+if(racing)createDuel({choices,shown,ready,start})
+// duel: the two-player race. It brings its own vehicles, input and screens, and takes over once the street stands.
+async function start(duel){
 const context=$('#view').getContext('webgl2',{antialias:!wantPhoto,...wantPhoto&&{alpha:false,depth:false},powerPreference:'high-performance'}),gpu=!!context
 if(gpu&&onDirect3D(context))ringBuffers(context)
 const r=gpu?new T.WebGLRenderer({context,canvas:$('#view'),antialias:!wantPhoto,powerPreference:'high-performance'}):{shadowMap:{},setPixelRatio(){},setSize(w,h){$('#view').width=w*ratio;$('#view').height=h*ratio;$('#view').style.width=w+'px';$('#view').style.height=h+'px'},render:lite},s=new T.Scene(),photo=gpu&&wantPhoto&&!!context.getExtension('EXT_color_buffer_float'),cam=new T.PerspectiveCamera(59,1,photo?.25:.14,3500)
@@ -73,7 +78,7 @@ const initialRatio=gpu?min(devicePixelRatio,wantPhoto?2:1.35):.75 // the photo l
 let ratio=initialRatio
 function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(ratio);r.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
-const [key,title,,,,top,accel,steering]=choices[sel],origin=nav.start()||atlas.starts[+$('#area').value]
+const [key,title,,,,top,accel,steering]=choices[sel],origin=duel?atlas.starts.find(([n])=>n==='Marine Drive'):nav.start()||atlas.starts[+$('#area').value]
 let x,z,yaw,v,turn,follow,view=0,keys={},paused=false,time=0,audio,muted=true
 let motor=powertrain(),suspension=rideState(),rig=cameraRig(suspension,view,sel)
 // The player's camera turn. camYaw is where the camera really faces, arm.room is how near a building has pushed it.
@@ -94,7 +99,7 @@ const worker=new Worker('stream.js'),cells=new Map()
 let roads=[],streets=[],rails=[],sprites=[],parks=[],pending=[],active=false,cx,cz,first=true,stats={},readyWorld,rejectWorld,firstWorld=new Promise((a,b)=>{readyWorld=a;rejectWorld=b})
 function request(){
  if(active||pending.length)return
- let i=Math.floor(x/160),j=Math.floor(z/160)
+ let i=Math.floor(x/160),j=Math.floor(z/160);if(duel)[i,j]=duel.cell(i,j)
  if(i===cx&&j===cz)return
  active=true;worker.postMessage({cx:i,cz:j,keep:[...cells.keys()],keys:first?atlas.keys:null,full:wantPhoto});first=false
 }
@@ -104,7 +109,7 @@ worker.onmessage=({data})=>{
  if(data.error){if(!cells.size)rejectWorld(Error(data.error));else{$('#status').hidden=false;$('#status').textContent='Retrying road download…';active=true;setTimeout(()=>active=false,1800)}return}
  $('#status').hidden=true
  cx=data.cx;cz=data.cz;stats=data
- for(let [id,a] of cells)if(abs(a.i-cx)>2||abs(a.j-cz)>2){
+ for(let [id,a] of cells)if(duel?duel.gone(a):abs(a.i-cx)>2||abs(a.j-cz)>2){
   s.remove(a.root);a.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.custom)m.geometry.dispose()});cells.delete(id)
  }
  for(let a of data.cells){a.root=new T.Group();cells.set(a.key,a)}
@@ -132,7 +137,7 @@ const around=(X,Z,r=4)=>roadIndex.search({minX:X-r,minY:Z-r,maxX:X+r,maxY:Z+r}),
 if(photo)lowest=()=>floorOf(around(x,z),x,z)
 const guide={apart:(X,Z,dx,dz)=>apart(around(X,Z,1),X,Z,dx,dz,y),middle:()=>{const q=level(x,z);return q.R&&q.best<4?[q.X,q.Z]:[x,z]}}
 const rear=new Image();rear.src=key+'Rear.webp'
-const [tuk,sky]=await Promise.all([gpu?new GLTFLoader().loadAsync(key+'.glb'):Promise.resolve({scene:new T.Group()}),photo?null:new T.TextureLoader().loadAsync('sky.jpg'),firstWorld,rear.decode(),Promise.allSettled([document.fonts.load('32px LocalSI'),document.fonts.load('32px LocalTA')])])
+const [tuk,sky]=await Promise.all([gpu&&!duel?new GLTFLoader().loadAsync(key+'.glb'):Promise.resolve({scene:new T.Group()}),photo?null:new T.TextureLoader().loadAsync('sky.jpg'),firstWorld,rear.decode(),Promise.allSettled([document.fonts.load('32px LocalSI'),document.fonts.load('32px LocalTA')])])
 const sun=new T.DirectionalLight(0xffefd5,2.68);s.add(sun,sun.target)
 if(!photo){
  sky.colorSpace=T.SRGBColorSpace;sky.mapping=T.EquirectangularReflectionMapping;s.environment=sky;s.environmentIntensity=.58;s.background=sky;s.backgroundRotation.y=2.65
@@ -541,11 +546,11 @@ for(let {m,g,a} of groups.values()){
 groups.clear()
 root.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});s.add(root)
 }
-function pump(){
+function pump(eyes){
  request()
  if(pending.length)build(pending.shift())
  else city.roads?.refine()
- city.buildings?.update(x,z)
+ city.buildings?.update(x,z,eyes)
  ground.position.set(x,-.09,z);grass.offset.set(x*110/1500,-z*110/1500)
 }
 const landmarks=new T.Group();s.add(landmarks)
@@ -573,6 +578,7 @@ function hall(x,z,span){
 }
 hall(1473,-1578,60);hall(-1195,-4517,90)
 if(city.buildings)landmarks.visible=false // photo/landmarks.js draws them in the photo look
+if(duel)return duel.run({r,s,cam,look,surf,cells,city,env,budgets,level,around,wallAt,pump,resize,sun,softest,sharpness,clock:clockSea,left:()=>pending.length,stand(X,Z){x=X;z=Z;y=0;ground.position.set(X,-.09,Z)}})
 const distantColor=new T.Color()
 landmarks.children.forEach(p=>p.userData.tint=p.material.color.clone())
 const player=new T.Group(),chassis=new T.Group(),axles=new T.Group()

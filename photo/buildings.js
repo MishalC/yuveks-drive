@@ -339,12 +339,16 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
  const fittings=new T.Mesh(pool,fit);fittings.customDepthMaterial=shade;fittings.castShadow=fittings.receiveShadow=true;fittings.frustumCulled=false;fittings.renderOrder=.9;s.add(fittings)
  // The sun's shadow picture reaches less far than the eye, so only the nearest boxes, which come first, go into it.
  let shaded=0;fittings.onBeforeShadow=()=>{pool.instanceCount=shaded};fittings.onAfterShadow=()=>{pool.instanceCount=stats.boxes}
- const last={x:1e9,z:0,a:0,b:0,n:-1};let wants=0
- function gather(x,z,fx,fz,until){
+ const last={x:1e9,z:0,a:0,b:0,n:-1};let wants=0,before=null
+ const away=(c,x,z)=>hypot(max(abs(c.x-x)-80,0),max(abs(c.z-z)-80,0))
+ // How far a house is, or very far when it lies behind.
+ const reach=(h,x,z,fx,fz)=>{const dx=h.x-x,dz=h.z-z,d=hypot(dx,dz)-h.r;return d>48&&dx*fx+dz*fz<-h.r-d*.1?1e9:d}
+ // also: the second eye of the two-player race, {x,z,fx,fz}. Both halves are drawn from one list.
+ function gather(x,z,fx,fz,until,also){
   const list=[];wants=0
-  for(const c of homes.values())if(c.mesh){const g=c.mesh.geometry,[a,b]=hypot(max(abs(c.x-x)-80,0),max(abs(c.z-z)-80,0))>170?g.userData.far:g.userData.near;g.setDrawRange(a,b)}
-  for(const c of homes.values())if(c.done&&abs(c.x-x)<270&&abs(c.z-z)<270)for(const h of c.list){
-   const dx=h.x-x,dz=h.z-z,d=hypot(dx,dz)-h.r;if(!h.faces||d>140||d>48&&dx*fx+dz*fz<-h.r-d*.1)continue
+  for(const c of homes.values())if(c.mesh){const g=c.mesh.geometry,[a,b]=away(c,x,z)>170&&(!also||away(c,also.x,also.z)>170)?g.userData.far:g.userData.near;g.setDrawRange(a,b)}
+  for(const c of homes.values())if(c.done&&(abs(c.x-x)<270&&abs(c.z-z)<270||also&&abs(c.x-also.x)<270&&abs(c.z-also.z)<270))for(const h of c.list){
+   const d=also?min(reach(h,x,z,fx,fz),reach(h,also.x,also.z,also.fx,also.fz)):reach(h,x,z,fx,fz);if(!h.faces||d>140)continue
    if(!h.record){if(performance.now()>until){wants++;continue}dress(h,c.X,c.Z);stats.dressed=(stats.dressed||0)+1}
    list.push(h,d,c)
   }
@@ -354,7 +358,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
    const {F,U,n,big}=list[i].record,c=list[i+2],count=min(list[i+1]>90?big:n,MOST-k),p=k*9,ox=c.X-X,oz=c.Z-Z,a=A.array;a.set(count===n?F:F.subarray(0,count*9),p);BU.set(count===n?U:U.subarray(0,count*2),k*2);for(let j=0,q=p;j<count;j++,q+=9){a[q]+=ox;a[q+2]+=oz}k+=count
   }if(close)shaded=k}
   pool.instanceCount=stats.boxes=k;fittings.visible=k>0;fittings.position.set(X,0,Z);for(const [b,w] of [[A,9],[B,8]]){b.clearUpdateRanges();b.addUpdateRange(0,k*w);b.needsUpdate=true}
-  Object.assign(last,{x,z,a:fx,b:fz,n:stats.cells})
+  Object.assign(last,{x,z,a:fx,b:fz,n:stats.cells});before=also&&{...also}
  }
 
  // ---- Cells
@@ -382,7 +386,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
  }
  stats.walls=fences.claims
  return {
-  stats,
+  stats,eye:uniforms.eye.value,get busy(){return !!(job||queue.length||wants)},
   build(cell){
    const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],parks:[],done:false,rim:false,added:false}
    for(const q of cell.items)if(q.k==='g')ground(c.parks,q.p)
@@ -392,10 +396,16 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   // main.js used to set plain roadside boxes here. The photo look has none: every building comes from the map, and only the Pettah market has stalls.
   stall:()=>true,
   // Called every frame with the car's place. Keeps to about a millisecond and a half once the game is running.
-  update(x,z){
+  update(x,z,eyes){
    const from=performance.now();for(const c of homes.values())if(c.root.parent)c.added=true
    if(seen<25)return // the first 25 cells are noted together, so neighbours are known before anything is drawn
    work(x,z,settled?from+1.3:Infinity)
+   if(eyes){ // two players
+    const [p,q]=eyes,turned=(e,x,z,a,b)=>hypot(e.x-x,e.z-z)>9||e.fx*a+e.fz*b<.96
+    if(turned(p,last.x,last.z,last.a,last.b)||!before||turned(q,before.x,before.z,before.fx,before.fz)||last.n!==stats.cells||wants)gather(p.x,p.z,p.fx,p.fz,settled?from+1.6:Infinity,q)
+    if(seen>=25&&!queue.length&&!job)settled=true
+    return
+   }
    const p=cam.position,e=cam.matrixWorld.elements,here=p.y>0,X=here?p.x:x,Z=here?p.z:z,l=hypot(e[8],e[10])||1,fx=here?-e[8]/l:0,fz=here?-e[10]/l:0;uniforms.eye.value.set(X,2,Z)
    if(hypot(X-last.x,Z-last.z)>6||fx*last.a+fz*last.b<.96||last.n!==stats.cells||wants)gather(X,Z,fx,fz,settled?from+1.6:Infinity)
    if(seen>=25&&!queue.length&&!job)settled=true

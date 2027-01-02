@@ -297,11 +297,13 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  function clear(laid){for(const h of laid.values())if(!looked.has(h)){looked.add(h);for(const t of h.things)if(STALLS.has(t.kind.name))for(const g of plots)if(abs(g.x-t.x)<95&&abs(g.z-t.z)<95)for(const o of g.plants)if(o.k.crown&&hypot(o.x-t.x,o.z-t.z)<2.7)o.sure=o.gone=true}}
  // Chooses what to draw and how finely. Called about ten times a second. laid: the street furniture of each cell.
  const ball=new T.Sphere()
- function update(view,laid){
+ // eyes: where the pictures are taken from. The two-player race has two, and both are drawn from the same lists.
+ let round=0
+ function update(view,laid,eyes=[{x:cam.position.x,z:cam.position.z,sight:view}]){
   if(laid)clear(laid)
-  const X=cam.position.x,Z=cam.position.z
+  round++
   for(const k of Object.values(kinds)){for(const b of k.beds)b.now.length=0;if(k.shade)k.shade.now.length=0}
-  for(const g of plots){
+  for(const {x:X,z:Z,sight} of eyes)for(const g of plots){
    if(!g.root.parent&&g!==plot&&g.done){plots.delete(g);continue}g.done=!!g.root.parent
    if(hypot(g.x-X,g.z-Z)>(g.far||0)+330)continue
    for(const o of g.plants){
@@ -309,9 +311,10 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
     // By now every road and wall around it has arrived, so look once more before it comes close.
     if(!o.sure&&d<170)check(o)
     if(o.gone)continue
-    if(k.shade&&d<104)k.shade.now.push(o)
-    ball.center.set(o.x,o.y+k.tall*o.size,o.z);ball.radius=k.wide*o.size+1+d*.05;if(!view.intersectsSphere(ball))continue
-    o.d=d;for(let i=0;i<k.ends.length;i++)if((i===0||d>k.ends[i-1]*.9-3)&&d<k.ends[i]*1.06+3)k.beds[i].now.push(o)
+    if(o.round!==round){o.round=round;o.in=0;o.d=d}else if(d<o.d)o.d=d
+    if(k.shade&&d<104&&!(o.in&1)){o.in|=1;k.shade.now.push(o)}
+    ball.center.set(o.x,o.y+k.tall*o.size,o.z);ball.radius=k.wide*o.size+1+d*.05;if(!sight.intersectsSphere(ball))continue
+    for(let i=0;i<k.ends.length;i++)if((i===0||d>k.ends[i-1]*.9-3)&&d<k.ends[i]*1.06+3&&!(o.in&2<<i)){o.in|=2<<i;k.beds[i].now.push(o)}
    }
   }
   for(const k of Object.values(kinds))for(const b of k.shade?[...k.beds,k.shade]:k.beds){

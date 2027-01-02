@@ -112,6 +112,8 @@ export function createFurniture(env){
  cards.patch=new T.InstancedBufferAttribute(new Float32Array(CARDS*4),4).setUsage(T.DynamicDrawUsage);cards.geometry.setAttribute('patch_',cards.patch)
  const rules=createRules({near,street,towns,market:env.market}),wireLook=wireSurface(),laid=new Map(),stops=[],stats={cells:0,slowest:0,total:0,longest:0}
  const M=new T.Matrix4(),N=new T.Matrix4(),E=new T.Euler(),V=new T.Vector3(),box=new T.Sphere(),sight=new T.Frustum(),seen=new T.Vector3(1e9,0,0),facing=new T.Vector3(),now=new T.Vector3()
+ // Where the picture is taken from. The two-player race puts two eyes in env.eyes: {x,z,sight,fx,fz}. Both halves are drawn from the same lists.
+ const own=[{x:0,z:0,sight}],eyes=()=>{if(env.eyes)return env.eyes;own[0].x=cam.position.x;own[0].z=cam.position.z;return own},far=(x,z,list)=>{let d=1e9;for(const e of list)d=min(d,hypot(x-e.x,z-e.z));return d},past=[]
  const AHEAD=110 // names are made from this far away, well before their boards are drawn
  let again=true
  // Every wire is one draw. The set is rebuilt only when a cell comes or goes.
@@ -140,19 +142,19 @@ export function createFurniture(env){
 
  // Chooses what to draw. Things close by are kept even behind the camera, because their shadows can fall into view.
  function choose(){
-  const {x,z}=cam.position;sight.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+  const list=eyes();if(!env.eyes)sight.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   for(const m of shared)m.count=0;cards.count=0;sheet.fresh()
-  const visible=(q,y,rad,reach)=>{const d=hypot(q.x-x,q.z-z);if(d>reach)return false;if(d<45)return true;box.center.set(q.x,y,q.z);box.radius=rad+6;return sight.intersectsSphere(box)}
+  const visible=(q,y,rad,reach)=>{for(const e of list){const d=hypot(q.x-e.x,q.z-e.z);if(d>reach)continue;if(d<45)return true;box.center.set(q.x,y,q.z);box.radius=rad+6;if(e.sight.intersectsSphere(box))return true}return false}
   const put=(m,q)=>{const i=m.count++,e=m.instanceMatrix.array;e.set(q.m,i*16);e[i*16+12]-=centre.x;e[i*16+14]-=centre.z;return i}
   for(const h of laid.values()){
-   const X=(h.cell.i+.5)*160-x,Z=(h.cell.j+.5)*160-z;if(hypot(X,Z)>310)continue
+   if(far((h.cell.i+.5)*160,(h.cell.j+.5)*160,list)>310)continue
    for(const q of h.things){
     const k=q.kind;if(!visible(q,k.radius*.8,k.radius,k.reach))continue
-    const away=k.far&&hypot(q.x-x,q.z-z)>PLAIN,m=away?plain:k.mesh;if(m.count>=m.size)continue
+    const away=k.far&&far(q.x,q.z,list)>PLAIN,m=away?plain:k.mesh;if(m.count>=m.size)continue
     const i=put(m,q);m.instanceColor.array.set(q.c,i*3);if(m.pick)m.pick.array.set(away?k.far:k.pick,i*2)
    }
    for(const q of h.boards){
-    let rect=q.rect;if(q.name){const d=hypot(q.x-x,q.z-z);if(d>AHEAD)continue;rect=sheet.name(q.name,d,d<=q.reach)}
+    let rect=q.rect;if(q.name){const d=far(q.x,q.z,list);if(d>AHEAD)continue;rect=sheet.name(q.name,d,d<=q.reach)}
     if(rect&&cards.count<CARDS&&visible(q,2.5,2,q.reach))cards.patch.array.set(rect,put(cards,q)*4)
    }
   }
@@ -174,9 +176,10 @@ export function createFurniture(env){
    if(!job||!work(first?1e9:.5))break
   }while(first)
   if(!strung)string()
-  wireLook.uniforms.pixel.value=2*tan(cam.fov*PI/360)/r.domElement.height
+  wireLook.uniforms.pixel.value=2*tan(cam.fov*PI/360)/r.domElement.height*(env.eyes?2:1)
   cam.updateMatrixWorld();cam.getWorldDirection(now)
-  if(again||hypot(x-seen.x,z-seen.z)>1.5||now.dot(facing)<.9985){seen.copy(cam.position);facing.copy(now);choose()}
+  if(env.eyes){if(again||env.eyes.some((e,i)=>!past[i]||hypot(e.x-past[i].x,e.z-past[i].z)>3||e.fx*past[i].fx+e.fz*past[i].fz<.9985)){env.eyes.forEach((e,i)=>past[i]={x:e.x,z:e.z,fx:e.fx,fz:e.fz});choose()}}
+  else if(again||hypot(x-seen.x,z-seen.z)>1.5||now.dot(facing)<.9985){seen.copy(cam.position);facing.copy(now);choose()}
   if(sheet.work(first)){again=true;if(first)choose()}
  }
  return {roadside(){return true},signal,frame,stops,stats,laid,heads:{close,distant},all:[net,cards,plain,...Object.values(groups)]}
