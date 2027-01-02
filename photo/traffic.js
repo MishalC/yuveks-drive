@@ -1,17 +1,17 @@
 // Traffic for the photo look: detailed bodies near the player, own paint and plate for every vehicle, turning wheels, road dust.
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {shape,wheelOf,own as ownShape,BUS,TUK,BIKE,HATCH,LORRY} from './vehicle-data.js'
+import {shape,wheelOf,own as ownShape,BUS,TUK,BIKE,HATCH,LORRY,STOOD} from './vehicle-data.js'
 
-const BULK=[[.86,1.22,2.2],[.92,1.5,2.3],[.9,1.45,2.2],[.95,1.75,2.3],[1.15,2.6,4.8],[.62,1.5,1.25],[.35,1.3,1],[.74,1.25,1.7],[.9,1.9,2.6]].map(a=>new T.Vector3(...a))
-const SIZE=[.93,.92,.92,.93,.96,1,1,1,1]
+const BULK=[[.86,1.22,2.2],[.92,1.5,2.3],[.9,1.45,2.2],[.95,1.75,2.3],[1.15,2.6,4.8],[.62,1.5,1.25],[.35,1.3,1],[.74,1.25,1.7],[.9,1.9,2.6],[.35,1,1]].map(a=>new T.Vector3(...a))
+const SIZE=[.93,.92,.92,.93,.96,1,1,1,1,1]
 // What drives past, by slot. Three-wheelers are as common as cars here, and motorbikes thread between.
 const MIX=[0,TUK,BIKE,HATCH,BUS,TUK,LORRY,2,TUK,BIKE,HATCH,BUS,TUK,0,3,1]
 const PAINTS=['#eceae4','#eceae4','#b9bdc1','#8b9094','#2a2d31','#111214','#7d1a1c','#1f3a63','#d8d4c6','#5d6b62','#93825f','#a7332a']
 const TUKS=['#b3201a','#1c5a9c','#1e7a44','#d9a514','#b3201a','#17806f'],BIKES=['#a3161a','#15171a','#1b4f96','#15171a','#7d1a1c'],BUSES=['#a81d1a','#e6e3da','#a81d1a','#dfe3e4'],LORRIES=['#e2e0d8','#2f5f9a','#d8b24a','#e2e0d8']
 // The second colour: a bus's window band, a lorry's boards, a rider's shirt.
 const BANDS=['#e3d8b8','#1d4f93','#e8dfc6','#175a47'],BOARDS=['#541a17','#1f3f35','#6b4a22','#2a4160'],SHIRTS=['#dcdad2','#3b587c','#7c2f35','#c9b489','#4d6b58','#22252b']
-const LOOKS=k=>({[TUK]:TUKS,[BUS]:BUSES,[BIKE]:BIKES,[LORRY]:LORRIES})[k]||PAINTS,SECOND=k=>({[BUS]:BANDS,[BIKE]:SHIRTS})[k]||BOARDS
+const LOOKS=k=>({[TUK]:TUKS,[BUS]:BUSES,[BIKE]:BIKES,[STOOD]:BIKES,[LORRY]:LORRIES})[k]||PAINTS,SECOND=k=>({[BUS]:BANDS,[BIKE]:SHIRTS})[k]||BOARDS
 const PLATES=['CAB-4821','KX-7306','CBF-1947','PH-5520','CAR-8813','AAE-3072','QY-2645','CBB-9108','KI-0436','ABH-6259','NC-7714','CAD-1380','CBL-4271','CAH-0924','BFK-3196','ABJ-0427'],OWN=12
 
 function marks(){
@@ -59,14 +59,15 @@ export function createTraffic({wear}){
 
  const geometry=a=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(a.position,3));g.setAttribute('normal',new T.BufferAttribute(a.normal,4,true));g.setAttribute('tint',new T.BufferAttribute(a.tint,4,true));g.setAttribute('finish',new T.BufferAttribute(a.finish,4,true));g.setAttribute('uv',new T.BufferAttribute(a.uv,2,true));g.setAttribute('axle',new T.BufferAttribute(a.axle,1));g.setIndex(new T.BufferAttribute(a.index,1));g.computeBoundingSphere();return g}
  // levels[kind][1 near, 2 middle, 3 far]
- const levels=[0,1,2,3,BUS,0,0,HATCH,LORRY].map((i,k)=>k&&!i?null:{3:geometry(shape(i,3))}),clear=[],wheels=[0,1,2,3,BUS,TUK,BIKE,HATCH,LORRY].map(wheelOf)
+ const levels=[0,1,2,3,BUS,0,0,HATCH,LORRY].map((i,k)=>k&&!i?null:{3:geometry(shape(i,3))}),clear=[],wheels=[0,1,2,3,BUS,TUK,BIKE,HATCH,LORRY,STOOD].map(wheelOf)
 
  // A few blocks stand in for the three-wheeler far away.
  const solid=(g,color,paint,rough,metal=0)=>{const n=g.attributes.position.count,put=v=>new Float32Array(n*4).map((_,i)=>v[i%4]);const o=new T.BufferGeometry();o.setAttribute('position',g.attributes.position);o.setAttribute('normal',g.attributes.normal);o.setAttribute('uv',new T.BufferAttribute(new Float32Array(n*2),2));o.setAttribute('axle',new T.BufferAttribute(new Float32Array(n),1));o.setAttribute('tint',new T.BufferAttribute(put([Math.sqrt(color.r),Math.sqrt(color.g),Math.sqrt(color.b),paint]),4));o.setAttribute('finish',new T.BufferAttribute(put([rough,metal,0,1]),4));o.setIndex(g.index);return o}
  const block=(w,h,d,x,y,z,c,p=0,rough=.6)=>solid(new T.BoxGeometry(w,h,d).translate(x,y,z),new T.Color(c),p,rough)
  levels[TUK]={3:mergeGeometries([block(1.25,.62,1.7,0,.62,-.35,'#fff',1,.25),block(.8,.7,.6,0,.68,.75,'#fff',1,.25),block(1.28,.1,2,0,1.72,-.15,'#17181c'),block(1.2,.5,.1,0,1.3,-1.1,'#17181c'),block(.95,.5,.05,0,1.3,.85,'#0b1216',0,.05),block(.06,.9,.06,.58,1.25,-.1,'#17181c'),block(.06,.9,.06,-.58,1.25,-.1,'#17181c'),block(.14,.46,.46,.55,.24,-.85,'#0c0c0d',0,.9),block(.14,.46,.46,-.55,.24,-.85,'#0c0c0d',0,.9),block(.12,.44,.44,0,.24,.95,'#0c0c0d',0,.9)])}
- levels[BIKE]={3:mergeGeometries([block(.26,.3,1,0,.78,-.05,'#fff',1,.3),block(.2,.3,.5,0,.48,0,'#17181c'),block(.09,.56,.5,0,.3,.66,'#0c0c0d',0,.9),block(.09,.56,.5,0,.3,-.66,'#0c0c0d',0,.9),block(.42,.5,.24,0,1.16,-.13,'#fff',.36,.9),block(.6,.1,.4,0,1.15,.12,'#4a3022'),block(.4,.2,.55,0,.8,.02,'#26324a',0,.9),block(.24,.27,.29,0,1.5,-.02,'#0d0e10',0,.12)])}
- const builder=new Worker('nearby.js'),jobs=[2,1].flatMap(level=>[0,TUK,BUS,BIKE,HATCH,LORRY,1,2,3].map(i=>({photo:true,i,level})))
+ const frame=()=>[block(.26,.3,1,0,.78,-.05,'#fff',1,.3),block(.2,.3,.5,0,.48,0,'#17181c'),block(.09,.56,.5,0,.3,.66,'#0c0c0d',0,.9),block(.09,.56,.5,0,.3,-.66,'#0c0c0d',0,.9)]
+ levels[BIKE]={3:mergeGeometries([...frame(),block(.42,.5,.24,0,1.16,-.13,'#fff',.36,.9),block(.6,.1,.4,0,1.15,.12,'#4a3022'),block(.4,.2,.55,0,.8,.02,'#26324a',0,.9),block(.24,.27,.29,0,1.5,-.02,'#0d0e10',0,.12)])};levels[STOOD]={3:mergeGeometries(frame()).rotateZ(-.17)}
+ const builder=new Worker('nearby.js'),jobs=[2,1].flatMap(level=>[0,TUK,BUS,BIKE,HATCH,LORRY,STOOD,1,2,3].map(i=>({photo:true,i,level})))
  builder.onmessage=({data:{i,level,body,glass}})=>{levels[i][level]=geometry(body);if(glass)clear[i]=geometry(glass);jobs.length?builder.postMessage(jobs.shift()):builder.terminate()}
  builder.postMessage(jobs.shift())
 
@@ -92,10 +93,10 @@ export function createTraffic({wear}){
   dress(m,kind,seed){
    const u=m.userData,own=u.own;if(u.kind===kind&&u.seed===seed)return
    u.kind=kind;u.seed=seed;u.level=0;m.scale.setScalar(SIZE[kind]);const list=LOOKS(kind),band=SECOND(kind)
-   own.paint.value.set(list[seed%list.length]);own.trim.value.set(band[seed*3%band.length]);own.plate.value=seed*7%OWN;own.wheel.value.set(...wheels[kind],0);m.children[1].scale.set(...kind===TUK?[.5,.55]:kind===BUS?[.8,1.95]:kind===BIKE?[.24,.42]:kind===LORRY?[.66,1.02]:kind===HATCH?[.62,.72]:[.8,.95],1)
+   own.paint.value.set(list[seed%list.length]);own.trim.value.set(band[seed*3%band.length]);own.plate.value=seed*7%OWN;own.wheel.value.set(...wheels[kind],0);m.children[1].scale.set(...kind===TUK?[.5,.55]:kind===BUS?[.8,1.95]:kind===BIKE||kind===STOOD?[.24,.42]:kind===LORRY?[.66,1.02]:kind===HATCH?[.62,.72]:[.8,.95],1)
   },
   slot(m,i){fleet.dress(m,MIX[i%16],i*5+3)},
-  parked(m,X,Z){const h=Math.abs(Math.round(X*13+Z*7));fleet.dress(m,[HATCH,1,0,3,TUK,BIKE,HATCH][h%7],h)},
+  parked(m,X,Z){const h=Math.abs(Math.round(X*13+Z*7));fleet.dress(m,[HATCH,1,0,3,TUK,STOOD,HATCH][h%7],h)},
   // Picks the detail for the distance. The bands overlap a little so a vehicle does not flicker between two.
   detail(m,far){
    const u=m.userData,L=levels[u.kind],held=u.level;let want=far<(held===1?19:16)?1:far<(held&&held<3?50:45)?2:3

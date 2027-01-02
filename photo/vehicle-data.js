@@ -4,8 +4,8 @@ import {modelCar,BODY_SPECS} from '../ny/car-models.js'
 import {Builder,Surface,stuff,GLOW,lerp,clamp,blend,polygonDistance} from '../ny/modelling.js'
 import {sideGlass} from '../ny/car-body.js'
 import {buildWheel} from '../ny/car-parts.js'
-export const SHAPES=['sedan','suv','minivan','van','bus','','','hatch'],BUS=4,TUK=5,BIKE=6,HATCH=7,LORRY=8
-export const wheelOf=i=>{if(i===TUK)return [.205,.98];if(i===BIKE)return AXLES;if(i===BUS)return [.49,2.85];if(i===LORRY)return [.37,1.62];const s=BODY_SPECS[SHAPES[i]];return [s.wheelRadius,s.wheelZ]}
+export const SHAPES=['sedan','suv','minivan','van','bus','','','hatch'],BUS=4,TUK=5,BIKE=6,HATCH=7,LORRY=8,STOOD=9 // STOOD: a motorbike on its stand, nobody on it
+export const wheelOf=i=>{if(i===TUK)return [.205,.98];if(i===BIKE||i===STOOD)return AXLES;if(i===BUS)return [.49,2.85];if(i===LORRY)return [.37,1.62];const s=BODY_SPECS[SHAPES[i]];return [s.wheelRadius,s.wheelZ]}
 const {sin,cos,abs,sign,pow,PI}=Math
 
 // The small five-door hatchback that is everywhere in Colombo.
@@ -213,7 +213,7 @@ function motorbike(level,who){
  // Exhaust down the right side.
  tube([[.045,.63,.22],[.07,.5,.32],[.1,.33,.27],[.14,.27,.05],[.155,.28,-.18]],.019,BRIGHT);skin(b,[[.155,.285,-.17,.02,.02],[.165,.3,-.24,.046,.05],[.185,.36,-.5,.05,.056],[.195,.4,-.68,.047,.052],[.197,.405,-.71,.02,.02]],PLAIN,{...fwd});if(level<2)b.lathe([[.018,.01],[.024,.01],[.026,-.02]],seg,CHROMED,{at:[.196,.405,-.72],axis:'z',flip:false})
  if(level<2)skin(b,[[.158,.37,-.28,.02,.02],[.205,.375,-.34,.012,.04],[.222,.41,-.54,.01,.042],[.215,.43,-.62,.004,.01]],BRIGHT,{...fwd,square:3})
- tube([[-.14,.37,-.14],[-.19,.12,-.06]],.01,PLAIN)
+ tube([[-.14,.37,-.14],who?[-.19,.12,-.06]:[-.27,.045,-.02]],.01,PLAIN)
  if(who)sitter(b,level,{hip:[.86,-.25],neck:[1.385,-.06],hand:[.31,1.052,.305],elbow:[.285,1.12,.06],knee:[.185,.72,.16],foot:[.185,.35,-.12],...who})
  const wheel=spoked(level);return {body:b,wheels:[[wheel,{y:.3,z:.66,wheel:1}],[wheel,{y:.3,z:-.66,wheel:-1}]]}
 }
@@ -384,10 +384,12 @@ function lorry(level){
  return {body:b,glass:near?g:null,wheels:[1,-1].flatMap(s=>[[front,{turned:s<0,x:s*.76,y:W,z:Z,wheel:1}],[back,{turned:s<0,x:s*.76,y:W,z:-Z,wheel:-1}]]),sky:(x,y,z)=>y>.97&&y<2.1&&abs(x)<wide(Math.min(y,1.98))-.03&&z>B+.02&&z<F+.13?.4:y<.78&&abs(x)<.72?.45:1}
 }
 const cars={},made={}
-const parts=(i,level)=>i===BUS?made['bus'+level]??=coach(level):i===LORRY?made['lorry'+level]??=lorry(level):i===TUK?made[level]??=threeWheeler(level):i===BIKE?made['bike'+level]??=motorbike(Math.min(level,2),level?COMMUTER:RIDER):car(SHAPES[i],level)
+const parts=(i,level)=>i===BUS?made['bus'+level]??=coach(level):i===LORRY?made['lorry'+level]??=lorry(level):i===TUK?made[level]??=threeWheeler(level):i===STOOD?made['stood'+level]??=motorbike(Math.min(level,2)):i===BIKE?made['bike'+level]??=motorbike(Math.min(level,2),level?COMMUTER:RIDER):car(SHAPES[i],level)
 export function shape(i,level,part='whole'){
  const {body,wheels,glass,f,sky}=parts(i,level)
- return part==='glass'?glass&&pack([[glass]]):pack([[body],...wheels],f,sky)
+ if(part==='glass')return glass&&pack([[glass]])
+ const a=pack([[body],...wheels],f,sky);if(i===STOOD)for(const [v,n] of [[a.position,3],[a.normal,4]])for(let k=0;k<v.length;k+=n){const x=v[k],y=v[k+1];v[k]=x*.985+y*.17;v[k+1]=y*.985-x*.17}
+ return a
 }
 // The player's own, as in the garage: Sorento, Alto, street bike, tuk. Body and wheels apart, because the body leans on its springs.
 export const OWN=[1,HATCH,BIKE,TUK]
