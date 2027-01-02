@@ -4,7 +4,7 @@
 // be loaded, people.js draws the earlier people.
 import * as T from 'three'
 import {send} from '../send.js'
-import {cast,SETS} from './crowd-cast.js'
+import {cast} from './crowd-cast.js'
 const {min,max,hypot,floor,round,sqrt,ceil}=Math
 export const NEAR=9,MIDDLE=24,BAND=1.2,ROW=32,LINE=1024,START=128,STEP=8192
 const LIMIT=64
@@ -16,7 +16,7 @@ export async function unpack(raw,pause=async()=>{}){
  const size=new DataView(raw).getUint32(0,true),info=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,size))),all=new Uint8Array(raw,4+size);let at=0
  const wide=(n,add=true)=>{const o=new Uint16Array(n);for(let i=0,v=0;i<n;i++){const x=all[at+i]|all[at+n+i]<<8;v=add?v+x&65535:x;o[i]=v}at+=2*n;return o},signed=a=>new Int16Array(a.buffer)
  const count=info.points.reduce((a,p)=>a+p[0],0),long=info.points.reduce((a,p)=>a+p[1],0),col=[];for(let k=0;k<13;k++){col.push(wide(count));if(k%4===3)await pause()}
- const strips=wide(long,false),names=[...info.heads.map(n=>['head',n]),...info.bodies.map(([n])=>['body',n])],levels=info.points.length/names.length,parts=[];await pause()
+ const strips=wide(long,false),names=[...info.heads.map(([n])=>['head',n]),...info.bodies.map(([n])=>['body',n]),...info.things.map(n=>['thing',n])],levels=info.points.length/names.length,parts=[];await pause()
  let total=0;for(const [,s] of info.points)total+=ceil(s/START)*START
  const rows=ceil(total/LINE),data=new Uint32Array(LINE*2*rows*4),B=new Uint32Array(8);let p=0,s=0,to=0
  for(let l=0,k=0;l<levels;l++){
@@ -27,7 +27,7 @@ export async function unpack(raw,pause=async()=>{}){
     const v=top+1-strips[s+i],q=p+v;if(v>top)top=v
     const o=(to+i)*8,u=k=>col[k][q];data[o]=u(0)|u(1)<<16;data[o+1]=u(2)|u(12)<<16;data[o+2]=u(3)|u(4)<<16;data[o+3]=u(5);data[o+4]=u(8)|u(9)<<16;data[o+5]=u(10)|u(11)<<16;data[o+6]=u(6)|u(7)<<16
    }
-   level[name]=[to/START,len];p+=n;s+=len;to+=ceil(len/START)*START
+   level[type+' '+name]=[to/START,len];p+=n;s+=len;to+=ceil(len/START)*START
   }
   await pause()
  }
@@ -47,8 +47,8 @@ export async function unpack(raw,pause=async()=>{}){
   }
   await pause()
  }
- const sizes=parts.map(l=>['head','body'].map(type=>max(...names.filter(n=>n[0]===type).map(n=>l[n[1]][1]))))
- return {info,parts,takes,sizes,points:{data,width:LINE*2,height:rows},poses:{data:poses,width:W,height:frames},who:Object.fromEntries(info.bodies)}
+ const sizes=parts.map(l=>['head','body','thing'].map(type=>max(...names.filter(n=>n[0]===type).map(n=>l[n.join(' ')][1]))))
+ return {info,parts,takes,sizes,points:{data,width:LINE*2,height:rows},poses:{data:poses,width:W,height:frames},who:Object.fromEntries(info.bodies),heads:Object.fromEntries(info.heads)}
 }
 
 // ---------------------------------------------------------------- drawing
@@ -61,6 +61,7 @@ void dress(out vec3 P,out vec3 N){
  if(long_==0){P=vec3(0.);N=vec3(0.,1.,0.);atRest=P;turnRest=N;inPicture=onCloth=vec2(0.);pullTint=0.;return;}
  int at=from+min(own,long_-1);ivec2 cell=ivec2(at%${LINE}*2,at/${LINE});uvec4 a=texelFetch(points,cell,0),b=texelFetch(points,cell+ivec2(1,0),0);
  atRest=vec3(sign_(low(a.x)),sign_(high(a.x)),sign_(low(a.y)))/8192.;pullTint=float(high(a.y));inPicture=vec2(low(a.z),high(a.z))/65535.;onCloth=vec2(sign_(low(b.z)),sign_(high(b.z)))/8192.;
+ if(position.y<.5)atRest.x*=1.+more.z;else if(position.y<1.5&&pullTint>.5&&atRest.z>0.)atRest.z+=more.w*exp(-pow((atRest.y-1.06)/.16,2.))*smoothstep(.2,.05,abs(atRest.x)); // broader or narrower faces, and a belly
  vec2 o=vec2(a.w&255u,a.w>>8&255u)/127.5-1.;vec3 n=vec3(o,1.-abs(o.x)-abs(o.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x<0.?-1.:1.,n.y<0.?-1.:1.);turnRest=normalize(n);
  uvec4 who=uvec4(b.x&255u,b.x>>8&255u,b.x>>16&255u,b.x>>24),much=uvec4(b.y&255u,b.y>>8&255u,b.y>>16&255u,b.y>>24);
  float tall=float(textureSize(poses,0).y),y0=(what.w+.5)/tall,y1=(how.x+.5)/tall;mat3x4 M=mat3x4(0.);
@@ -97,14 +98,20 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
 `+print+sh.fragmentShader.replace('#include <map_fragment>',`
    // Two levels share the band between them: one leaves out the spots that the other draws.
    if(vHow.x!=0.){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))+vHow.y));if(vHow.x>0.?n>vHow.x:n<=1.+vHow.x)discard;}
-   vec3 k=texture2D(pInk,vPic).rgb*2.5,lie=texture2D(pLie,vPic).rgb,c;float rough=.9,seed=vMore.y,codes=vMore.x,grey=mod(codes,16.)/15.,top=mod(floor(codes/16.),8.),wrap=mod(floor(codes/128.),8.);
-   if(vTint<.5){float hair=1.-lie.b;c=k*mix(vSkin,mix(vec3(.0125,.0108,.0098),vec3(.34,.335,.325),grey),hair);rough=mix(.56,.5,hair);}
+   vec3 k=texture2D(pInk,vPic).rgb*2.5,lie=texture2D(pLie,vPic).rgb,c;float rough=.92,shine=.8,lift=1.12,seed=vMore.y,codes=vMore.x,grey=mod(codes,16.)/15.,top=mod(floor(codes/16.),8.),wrap=mod(floor(codes/128.),8.),hem=mod(floor(codes/1024.),2.),bald=mod(floor(codes/2048.),2.),shaved=floor(codes/4096.);
+   if(vTint<.5||vTint>4.5){
+    float hair=vTint>4.5?0.:1.-lie.b,bare=0.;vec3 q=vRest;
+    if(bald>.5)bare=smoothstep(1.738,1.772,q.y+.02*smoothstep(-.02,.07,q.z)+.006*(k.g-1.));if(shaved>.5)bare=max(bare,(1.-smoothstep(1.604,1.616,q.y+.25*max(0.,abs(q.x)-.024)))*smoothstep(1.55,1.56,q.y)*smoothstep(.02,.05,q.z));
+    k=mix(k,vec3(.86)+.1*k,bare*hair);hair*=1.-bare;
+    c=k*mix(vSkin,mix(vec3(.0135,.0115,.0105),vec3(.3,.29,.275),grey*(.75+.25*k.g)),hair);rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.5,1.1,hair);}
    else if(vTint<1.5)c=k*print(vUpper,top,vCloth,seed);
-   else if(vTint<2.5){c=print(vLower,wrap,vCloth,seed);if(wrap>4.5&&wrap<5.5){float far=clamp(1.-fwidth(vCloth.y)*40.,0.,1.),band=1.-smoothstep(.05,.054,vCloth.y),fine=.65+.35*step(.45,fract(vCloth.x*38.))*step(.5,fract(vCloth.y*60.));band*=mix(.8,fine,far);c=mix(c,mix(vec3(.45,.29,.08),vec3(.7,.62,.45),step(.6,seed)),band*.85);}c*=k;}
+   else if(vTint<2.5){c=print(vLower,wrap,vCloth,seed);if(hem>.5){float far=clamp(1.-fwidth(vCloth.y)*40.,0.,1.),band=1.-smoothstep(.045,.05,vCloth.y),fine=.55+.45*step(.45,fract(vCloth.x*38.))*step(.5,fract(vCloth.y*60.));band*=mix(.75,fine,far);c=mix(c,seed<.4?vLower*.35:seed<.75?vUpper*.8:vec3(.36,.25,.09),band*.8);}c*=k;}
    else if(vTint<3.5)c=k*vExtra;
-   else{c=k*.4;rough=.6;}
+   else{c=k*.4;rough=.65;}
    if(vTint>.5&&vTint<3.5)c*=.88+.24*texture2D(pWear,vCloth*2.3).g;
    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;')
+  .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=shine;material.specularF90=shine;')
+  .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=lift;') // light that goes into skin and comes out again
   .replace('#include <normal_fragment_maps>',`{vec3 p0=dFdx(-vViewPosition),p1=dFdy(-vViewPosition);vec2 t0=dFdx(vPic),t1=dFdy(vPic);vec3 a=cross(p1,normal),b=cross(normal,p0);vec2 d=lie.rg*2.-1.;
    vec3 X=a*t0.x+b*t1.x,Y=a*t0.y+b*t1.y;float lx=dot(X,X),ly=dot(Y,Y);if(lx>0.&&ly>0.)normal=normalize(normal*sqrt(max(.05,1.-dot(d,d)))+X*(d.x*inversesqrt(lx))+Y*(d.y*inversesqrt(ly)));}`)
  }
@@ -131,9 +138,9 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
  function put({crowd,list:{array:v}},p,who,level,fade){
   const n=crowd.count;if(n>=LIMIT)return;const i=n*ROW+16,c=who,{takes}=made,set=takes[c.who],walk=set[c.walk],rest=set[c.rest],s=c.tall*(crowd.castShadow?1.6:1),parts=made.parts[level],code=a=>a?a[0]*STEP+a[1]:0,turn=x=>x-floor(x)
   at.position.set(p.x,p.y,p.z);at.rotation.set(0,p.a,0);at.scale.set(s*c.wide,s,s*c.wide);at.updateMatrix();crowd.setMatrixAt(n,at.matrix);at.matrix.toArray(v,n*ROW)
-  v[i]=code(parts[c.head]);v[i+1]=code(parts[c.body]);v[i+2]=0;v[i+3]=rest.row+turn(p.time/rest.sec+c.seed)*rest.n
+  v[i]=code(parts['head '+c.head]);v[i+1]=code(parts['body '+c.body]);v[i+2]=c.thing?code(parts['thing '+c.thing]):0;v[i+3]=rest.row+turn(p.time/rest.sec+c.seed)*rest.n
   v[i+4]=walk.row+turn(p.step/(walk.far*c.tall)+c.seed)*walk.n;v[i+5]=p.pace;v[i+6]=fade;v[i+7]=c.seed;for(let k=0;k<4;k++)v[i+8+k]=c.tones[k]
-  v[i+12]=c.code;v[i+13]=c.seed;v[i+14]=0;v[i+15]=0;crowd.count=n+1
+  v[i+12]=c.code;v[i+13]=c.seed;v[i+14]=c.face;v[i+15]=c.belly;crowd.count=n+1
  }
  return {
   crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),get ready(){return ready},get made(){return made},at,

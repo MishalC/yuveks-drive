@@ -7,7 +7,7 @@ PARENT=[-1,0,1,2,3,4,4,6,7,8,4,10,11,12,1,14,15,16,1,18,19,20]
 NB=len(BONES);RING=16;ALL=NB+RING # 16 more for the hem and the knee height of long clothes, eight round each
 B={n:i for i,n in enumerate(BONES)}
 KNEE,HEM=.5,.1
-SKIN,UPPER,LOWER,EXTRA,RAW=range(5)
+SKIN,UPPER,LOWER,EXTRA,RAW,BARE=range(6) # BARE is skin where the picture has hair that must not show
 unit=lambda a:a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-12)
 step=lambda a,b,v:(lambda t:t*t*(3-2*t))(np.clip((np.asarray(v,float)-a)/(b-a),0,1))
 
@@ -69,7 +69,9 @@ class Avatar:
   e1,e2=P[1::3]-P[0::3],P[2::3]-P[0::3];area=np.linalg.norm(np.cross(e1,e2),axis=1).sum();a,b=uv[1::3]-uv[0::3],uv[2::3]-uv[0::3];flat=np.abs(a[:,0]*b[:,1]-a[:,1]*b[:,0]).sum();k=(area/flat)**.5
   v=uv[first];m=Mesh(P[first],N[first],place(tile,v),v*k,s.W[tri[first]].copy(),np.full(len(first),tint),inv.reshape(-1,3));return m
 
-def place(tile,uv):uv=np.clip(uv,.001,.999);return np.stack([(tile[0]+uv[:,0])/4,(tile[1]+1-uv[:,1])/4],1)
+def place(tile,uv):uv=np.clip(uv,.001,.999);return np.stack([(tile[0]+uv[:,0])/4,(tile[1]+1-uv[:,1])/ROWS],1)
+ROWS=5 # the shared picture is four squares wide and five high
+def inside(uv):return np.stack([uv[:,0]*4%1,1-uv[:,1]*ROWS%1],1) # back to the place in its own square
 
 # Moves a piece from the skeleton it was made for to another one, bone by bone.
 def refit(m,a,b,wide=1.,only=None):
@@ -116,7 +118,7 @@ def smooth_normals(P,tri):
 
 # Closest place on a surface for every point: which triangle and how much of each corner.
 def closest(Q,P,tri,chunk=400):
- A,Bp,C=P[tri[:,0]],P[tri[:,1]],P[tri[:,2]];ab,ac=Bp-A,C-A;d00,d01,d11=(ab*ab).sum(1),(ab*ac).sum(1),(ac*ac).sum(1);den=np.maximum(d00*d11-d01*d01,1e-18);face=np.zeros(len(Q),int);bary=np.zeros((len(Q),3));dist=np.zeros(len(Q))
+ Q,P=Q.astype(np.float32),P.astype(np.float32);A,Bp,C=P[tri[:,0]],P[tri[:,1]],P[tri[:,2]];ab,ac=Bp-A,C-A;d00,d01,d11=(ab*ab).sum(1),(ab*ac).sum(1),(ac*ac).sum(1);den=np.maximum(d00*d11-d01*d01,1e-18);face=np.zeros(len(Q),int);bary=np.zeros((len(Q),3));dist=np.zeros(len(Q))
  for s in range(0,len(Q),chunk):
   q=Q[s:s+chunk,None]-A[None];d1=(q*ab).sum(2);d2=(q*ac).sum(2);v=(d11*d1-d01*d2)/den;w=(d00*d2-d01*d1)/den
   inside=(v>=0)&(w>=0)&(v+w<=1)
@@ -161,6 +163,9 @@ def posed(m,T,H,body,rings=None):
 # standing foot never slides. small below 1 gives shorter steps, for long narrow clothes. Returns turns, pelvis places, metres covered.
 def slerp(a,b,t):
  d=(a*b).sum(-1,keepdims=True);b=np.where(d<0,-b,b);d=np.clip(np.abs(d),-1,1);w=np.arccos(d);s=np.sin(w);k=s<1e-5;s=np.where(k,1,s);return unit(np.where(k,a*(1-t)+b*t,a*np.sin((1-t)*w)/s+b*np.sin(t*w)/s))
+# Lowers or lifts the pelvis until the lower sole stands on the ground.
+def plant(T,hip,body):
+ J=chain(T,hip,body);hip[:,1]-=np.stack([np.minimum(J[:,i,1]+(T[:,i]@np.array([0,-body.head[i,1],.0]))[:,1],J[:,i+1,1]-body.head[i+1,1]) for i in (16,20)],1).min(1);return chain(T,hip,body)
 LEGS=[14,15,16,17,18,19,20,21]
 def steps(move,source,body,n,small=1.,stand=None):
  T,H=turns_of(move,source,None);hip=H[:,0].copy();k=body.head[0,1]/source.head[0,1];T=T.copy()
@@ -168,8 +173,7 @@ def steps(move,source,body,n,small=1.,stand=None):
   q=quat(T);rest=quat(stand)
   for i in LEGS:q[:,i]=slerp(np.repeat(rest[None,i],len(q),0),q[:,i],small)
   T=matrix(q)
- hip=np.stack([hip[:,0]*k,hip[:,1]*k,hip[:,2]*0],1);J=chain(T,hip,body);sole=lambda J,T:np.stack([np.minimum(J[:,i,1]+(T[:,i]@np.array([0,-body.head[i,1],.0]))[:,1],J[:,i+1,1]-body.head[i+1,1]) for i in (16,20)],1)
- hip[:,1]-=sole(J,T).min(1);J=chain(T,hip,body);low=np.stack([J[:,17,1],J[:,21,1]],1);foot=np.stack([J[:,17,2],J[:,21,2]],1);d=[0]
+ hip=np.stack([hip[:,0]*k,hip[:,1]*k,hip[:,2]*0],1);J=plant(T,hip,body);low=np.stack([J[:,17,1],J[:,21,1]],1);foot=np.stack([J[:,17,2],J[:,21,2]],1);d=[0]
  for f in range(len(T)-1):w=np.exp(-low[f:f+2].mean(0)/.006);w/=w.sum();d.append(d[-1]+max(1e-4,-(w*(foot[f+1]-foot[f])).sum()))
  d=np.array(d);return resample(T,hip,d/d[-1],n)+(d[-1],)
 def resample(T,hip,at,n):
@@ -196,13 +200,14 @@ def belt(discs,length,least=.015):
  return np.stack([np.interp(k,d,h[:,0]),np.interp(k,d,h[:,1])],1),d[-1]
 def legs(H,body,scale):
  f=lambda b:H[B[b]][[0,2]];toe=lambda s:(f(s+' Foot')*.45+f(s+' Toe0')*.55)
- return [(f('L Calf'),.07*scale),(f('R Calf'),.07*scale)],[(f('L Foot'),.06*scale),(f('R Foot'),.06*scale),(toe('L'),.035*scale),(toe('R'),.035*scale)]
+ heel=lambda s:f(s+' Foot')*1.3-f(s+' Toe0')*.3
+ return [(f('L Calf'),.07*scale),(f('R Calf'),.07*scale)],[(f('L Foot'),.062*scale),(f('R Foot'),.062*scale),(heel('L'),.045*scale),(heel('R'),.045*scale),(toe('L'),.035*scale),(toe('R'),.035*scale)]
 def rings_for(Hs,body,knee,hem,loop,scale=1.):
  k0,h0=legs(body.head,body,scale);rest=[belt(k0,knee)[0],belt(h0,hem)[0]];out=np.zeros((len(Hs),RING,3))
  for i,H in enumerate(Hs):
   a,b=legs(H,body,scale);out[i,:8,[0,2]]=(belt(a,knee)[0]-rest[0]).T;out[i,8:,[0,2]]=(belt(b,hem)[0]-rest[1]).T;out[i,:8,1]=(H[0,1]-body.head[0,1])*.4
  if loop: # cloth follows a little late and softly
-  n=len(Hs)-1;q=out[:n];out[:n]=(q*3+np.roll(q,1,0)*3+np.roll(q,2,0)*1.5+np.roll(q,-1,0))/8.5;out[n]=out[0]
+  n=len(Hs)-1;q=out[:n];out[:n]=(q*5+np.roll(q,1,0)*2+np.roll(q,2,0)*.7+np.roll(q,-1,0)*.8)/8.5;out[n]=out[0]
  return out,rest
 def ring_weights(P,body,rest,top=.86,hip=('Pelvis','L Thigh','R Thigh')):
  n=len(P);W=np.zeros((n,ALL));y=P[:,1];hem=step(KNEE,HEM,y)*0+np.clip((KNEE-y)/(KNEE-HEM),0,1);low=np.clip((top-y)/(top-KNEE),0,1)**1.3
@@ -213,7 +218,7 @@ def ring_weights(P,body,rest,top=.86,hip=('Pelvis','L Thigh','R Thigh')):
 
 # ---- the shared picture: one square of 512 points for each source
 class Sheet:
- def __init__(s,size=2048):s.n=size//4;s.ink=np.full((size,size,3),.4,np.float32);s.lie=np.zeros((size,size,3),np.float32);s.lie[...,2]=1
+ def __init__(s,size=2048):s.n=size//4;s.ink=np.full((s.n*ROWS,size,3),.4,np.float32);s.lie=np.zeros((s.n*ROWS,size,3),np.float32);s.lie[...,2]=1
  def area(s,tile):x,y=tile[0]*s.n,tile[1]*s.n;return slice(y,y+s.n),slice(x,x+s.n)
 linear=lambda v:np.where(v<.04045,v/12.92,((v+.055)/1.055)**2.4)
 srgb=lambda v:np.where(v<.0031308,v*12.92,1.055*np.clip(v,0,None)**(1/2.4)-.055)
@@ -272,15 +277,15 @@ def lighten(meshes,counts,blender,temp,pickle):
  for m,made in zip(meshes,pickle.load(open(temp+'/light.pkl','rb'))):
   levels=[]
   for d in made:
-   tri=d['tri'];P=d['P'][tri].reshape(-1,3);uv=d['uv'].reshape(-1,4);tint=np.repeat(d['tint'],3);N=np.zeros_like(P);W=np.zeros((len(P),ALL));flat=np.repeat(unit(np.cross(P[1::3]-P[0::3],P[2::3]-P[0::3])),3,0);mid=np.repeat(P.reshape(-1,3,3).mean(1),3,0)
-   for t in np.unique(tint):
-    k=tint==t;f=m.tri[m.tint[m.tri[:,0]]==t];a,b,_=closest(P[k]*.96+mid[k]*.04,m.P,f);N[k]=mixed(m.N,f,a,b);W[k]=mixed(m.W,f,a,b)
+   tri=d['tri'];P=d['P'][tri].reshape(-1,3);uv=d['uv'].reshape(-1,4);tint=np.repeat(d['tint'],3);flat=np.repeat(unit(np.cross(P[1::3]-P[0::3],P[2::3]-P[0::3])),3,0);mid=np.repeat(P.reshape(-1,3,3).mean(1),3,0)
    key=np.concatenate([np.round(P*20000),np.round(uv[:,:2]*4096),tint[:,None]],1);_,first,inv=np.unique(key,axis=0,return_index=True,return_inverse=True);inv=inv.ravel();n=len(first)
    def even(v):
     o=np.zeros((n,v.shape[1]))
     for c in range(v.shape[1]):o[:,c]=np.bincount(inv,v[:,c],n)
     return o/np.bincount(inv,minlength=n)[:,None]
-   N=unit(even(N));face=unit(even(flat));bad=(N*face).sum(1)<-.1;N[bad]=face[bad];levels.append(Mesh(P[first],N,uv[first,:2],uv[first,2:],even(W),tint[first],inv.reshape(-1,3)))
+   near=even(P*.96+mid*.04);kind=tint[first];N=np.zeros((n,3));W=np.zeros((n,ALL))
+   for t in np.unique(kind):k=kind==t;f=m.tri[m.tint[m.tri[:,0]]==t];a,b,_=closest(near[k],m.P,f);N[k]=mixed(m.N,f,a,b);W[k]=mixed(m.W,f,a,b)
+   N=unit(N);face=unit(even(flat));bad=(N*face).sum(1)<-.1;N[bad]=face[bad];levels.append(Mesh(P[first],N,uv[first,:2],uv[first,2:],W,kind,inv.reshape(-1,3)))
   out.append(levels)
  return out
 
@@ -299,3 +304,13 @@ def streams(meshes):
   for c,v in zip(cols,vals):c.append(v)
   info.append((len(order),len(s)))
  return b''.join(steps_of(np.concatenate(c)) if k<13 else (lambda a:bytes((a&255).astype(np.uint8))+bytes((a>>8).astype(np.uint8)))(np.concatenate(c)) for k,c in enumerate(cols)),info
+
+# ---- poses made by us: the way a limb should point, told in the frame of the chest (arms) or of the hips (legs)
+def turn_to(a,b):
+ a,b=unit(np.array(a,float)),unit(np.array(b,float));v=np.cross(a,b);c=a@b;K=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]);return np.eye(3)+K+K@K/(1+c)
+def point(T,body,bone,child,way,base):
+ b=B[bone];rest=body.head[B[child]]-body.head[b]
+ for f in range(len(T)):T[f,b]=T[f,B[base]]@turn_to(rest,way(f/max(1,len(T)-1)) if callable(way) else way)
+def arm(T,body,s,up,low):point(T,body,s+' UpperArm',s+' Forearm',up,'Spine2');point(T,body,s+' Forearm',s+' Hand',low,'Spine2');T[:,B[s+' Hand']]=T[:,B[s+' Forearm']]
+# Puts a thing that was shaped in a given pose back into the resting pose, tied to one bone.
+def tied(m,T,H,body,bone):b=B[bone];m.P=(m.P-H[b])@T[b]+body.head[b];m.N=m.N@T[b];m.W[:]=0;m.W[:,b]=1;return m
