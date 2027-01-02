@@ -38,7 +38,7 @@ function maker(seed){
 
 // A dense tree. Its crown is a heap of uneven lobes: a dark core inside each, tufts of leaves over the outside, and tresses
 // hanging from the lower edge. Every lobe hangs on a limb. lobes: [x, y, z, radius, height]. airy: no core, so sky shows through.
-function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,trunk,fork,lean=.1,airy=false,skirt=.5,tufts=1,cards=8,rough=.16,old=.006,hole=.75,mains=5}){
+function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,trunk,fork,lean=.1,airy=false,skirt=.5,tufts=1,cards=8,rough=.16,old=.006,hole=.75,mains=5,drape=1}){
  const m=maker(seed*31+level*7),s=chance(seed*17+3),few=level===2,L=lobes(s),all=L.reduce((v,l)=>v+l[3]**2,0),C=[0,1,2].map(k=>L.reduce((v,l)=>v+l[k]*l[3]**2,0)/all),low=min(...L.map(l=>l[1]-l[4])),high=max(...L.map(l=>l[1]+l[4])),R=max(...L.map(l=>hypot(l[0]-C[0],l[2]-C[2])+l[3]))
  const inside=(p,l)=>hypot((p[0]-l[0])/l[3],(p[1]-l[1])/l[4],(p[2]-l[2])/l[3])
  // The core goes first, so the chip skips whatever lies behind it.
@@ -67,11 +67,11 @@ function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,tr
    if(few){leaves.push([hypot(...d)*k+.3*v,()=>m.puff(c,min(3.8,max(r,h)*(1.05+.35*s())),vol,mass,col(1,1),{ao:open,sway:.3})]);continue}
    if(level){
     leaves.push([k,()=>m.puff(c,size*1.55,vol,mass,col(1,1),{ao:open,sway:.4})])
-    const o=add(c,m.out(),.3);leaves.push([k+.05,()=>m.card(add(o,d,-.35*size),add(add(d,m.out(),.7),[0,-1,0],hang?1.3:.2),add(add(m.out(),d,.5),[0,1,0],.6),size*1.5,size*(hang?.9:1.35),hang?'hang':near[j%near.length],col(.95,1),{ao:min(1,open*1.08),vol,soft:.72})])
+    const o=add(c,m.out(),.3);leaves.push([k+.05,()=>m.card(add(o,d,-.35*size),add(add(d,m.out(),.7),[0,-1,0],hang?1.3:.2),add(add(m.out(),d,.5),[0,1,0],.6),size*(hang?1.5*drape:1.5),size*(hang?.9:1.35),hang?'hang':near[j%near.length],col(.95,1),{ao:min(1,open*1.08),vol,soft:.72})])
    }else for(let t=0;t<cards;t++){
     const e=unit(add(m.out(),d,.8)),out=m.r(),o=[c[0]+e[0]*.42*size,c[1]+e[1]*.34*size,c[2]+e[2]*.42*size],deep=dot(add(o,c,-1),d)/size,drop=hang&&t<cards*.6,wild=.72+.56*m.r()
-    const dir=drop?[d[0]*.35+(m.r()-.5)*.5,-1,d[2]*.35+(m.r()-.5)*.5]:add(add(d,m.out(),.95),[0,-1,0],.22),ao=min(1,open*(.5+.5*smooth(-.35,.3,deep))*(.85+.3*out)),len=size*(drop?1.25:.82+.4*m.r())
-    leaves.push([k+deep*.3+(drop?.1:0),()=>m.card(add(o,d,-.3*size),dir,add(add(m.out(),d,.55),[0,1,0],.7),len,drop?len*.5:len*(.85+.25*m.r()),drop?'hang':near[(j+t)%near.length],col(wild,m.r()),{ao,vol:unit(add(vol,e,.35)),soft:.62,droop:.1})])
+    const dir=drop?[d[0]*.35+(m.r()-.5)*.5,-1,d[2]*.35+(m.r()-.5)*.5]:add(add(d,m.out(),.95),[0,-1,0],.22),ao=min(1,open*(.5+.5*smooth(-.35,.3,deep))*(.85+.3*out)),len=size*(drop?1.25*drape:.82+.4*m.r())
+    leaves.push([k+deep*.3+(drop?.1:0),()=>m.card(add(o,d,-.3*size),dir,add(add(m.out(),d,.55),[0,1,0],.7),len,drop?len*.5/sqrt(drape):len*(.85+.25*m.r()),drop?'hang':near[(j+t)%near.length],col(wild,m.r()),{ao,vol:unit(add(vol,e,.35)),soft:.62,droop:.1})])
    }
   }
  })
@@ -200,6 +200,8 @@ export function createShapes(){
   almond:tree(5,5.2,{seed:58,lobes:DOME(3.1,3.2,9.2,6,1),leaf:.9,near:['small','mango'],mass:'mass',tint:[.034,.062,.016],bark:'grey',trunk:.17,fork:3,skirt:.3,rough:.22}),
   // A great old fig whose skirts hang over the wall and the road.
   fig:tree(9,6.4,{seed:91,lobes:DOME(6.3,2.3,12,10,.95),leaf:1.25,near:['mango','sprig'],mass:'mass',tint:[.026,.052,.014],bark:'rough',trunk:.5,fork:3,skirt:.9,tufts:.66,cards:7,warp:.14},[32,90,330]),
+  // The old shade tree of the main roads: a tall trunk, a wide dark crown over road and wall, and long hanging branches.
+  shade:tree(7.4,7.4,{seed:77,lobes:DOME(5,4.5,11.6,8,.8),leaf:1.15,near:['sprig','mango'],mass:'mass',tint:[.029,.057,.015],bark:'rough',trunk:.31,fork:4,lean:.07,skirt:.9,tufts:.7,cards:7,warp:.13,drape:1.5},[30,86,330]),
   // Ironwood, planted in rows along the old avenues: a dark cone of drooping leaves.
   ironwood:tree(3.6,5,{seed:25,lobes:CONE(2.7,2.8,9.8,6),leaf:.85,near:['sprig','mango'],mass:'mass',tint:[.023,.047,.015],fresh:[2.2,1.25,.9],bark:'rough',trunk:.15,fork:2.4,lean:.02,skirt:.75,warp:.1}),
   // Neem by a shop front: thin, leaning and open.
