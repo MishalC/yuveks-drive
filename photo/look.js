@@ -1,5 +1,6 @@
 // Photo look: photographed sky, a sun measured from it, haze, ambient occlusion,
 // temporal edge smoothing and a film-like response. WebGL 2 only.
+import {createPace} from './pace.js'
 import * as T from 'three'
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
@@ -272,7 +273,7 @@ export async function createLook({r,s,cam,sun}){
  }
 
  const P=new T.Matrix4(),V=new T.Matrix4(),before=new T.Matrix4(),shift=new T.Matrix4(),bodyNow=new T.Matrix4(),bodyPast=new T.Matrix4(),clear=new T.Color(0);let known=false
- const queries=[];let gpu=0,slow=0,quick=0,stay=0,query=null,watch='all' // watch: which stage the timer covers
+ const queries=[];let gpu=0,query=null,watch='all' // watch: which stage the timer covers
  const open=name=>{if(watch===name&&timer&&queries.length<6){query=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,query)}},shut=name=>{if(watch===name&&query){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(query);query=null}}
  function render(body){
   resize();r.info.reset();count++;frame.value=count%1024;sun.shadow.radius=count%64
@@ -300,14 +301,11 @@ export async function createLook({r,s,cam,sun}){
    const q=queries.shift();if(!gl.getParameter(timer.GPU_DISJOINT_EXT)){const ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gpu+=(ms-gpu)*.06}gl.deleteQuery(q)
   }
  }
- // Called once a second. Draws fewer pixels when the frame rate drops and adds them back when there is clear room.
- function pace(fps){
-  slow=fps<56?slow+1:0;quick=fps>=58&&(!gpu||gpu<11)?quick+1:0;stay=Math.max(0,stay-1)
-  if(slow>=2&&scale>.56){scale=Math.max(.55,scale-.09);slow=0;stay=20;allocate()}
-  else if(quick>=4&&scale<1&&!stay){scale=Math.min(1,scale+.06);quick=0;allocate()}
- }
+ // Called once a second. See pace.js.
+ const rule=createPace({set:k=>{scale=k;allocate()},busy:()=>gpu})
+ const pace=fps=>rule.tick(fps)
  patchShadows()
  // Prepares every material while the loading screen is up, so nothing stalls the first time it comes into view.
  async function warm(){resize();r.debug.checkShaderErrors=false;r.setRenderTarget(scene);const wait=r.compileAsync(s,cam);r.setRenderTarget(null);await wait}
- return {warm,render,aim,pace,set movers(v){movers=v},set watch(v){watch=v;gpu=0},reset(){taa.u.fresh.value=1;known=false},setScale(v){scale=v;allocate()},get scale(){return scale},get gpu(){return gpu},passes:{ao,mixed,taa,film},set light(v){light=v;allocate()},uniforms:{film:film.u,mixed:mixed.u,taa:taa.u}}
+ return {warm,render,aim,pace,set movers(v){movers=v},set watch(v){watch=v;gpu=0},reset(){taa.u.fresh.value=1;known=false},setScale(v,low){scale=v;rule.reset(v,low);allocate()},get scale(){return scale},get gpu(){return gpu},passes:{ao,mixed,taa,film},set light(v){light=v;allocate()},uniforms:{film:film.u,mixed:mixed.u,taa:taa.u}}
 }
