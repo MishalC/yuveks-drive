@@ -264,6 +264,7 @@ function updateVisibility(){
    if(dirty)obj.instanceMatrix.needsUpdate=obj.instanceColor.needsUpdate=true
   }
  }
+ city.plants?.update(visibleCamera)
 }
 function box(x,y,z,w,h,d,color,angle=0,m=solid,tilt=0,roll=0,g=cube){
  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(tilt,angle,roll,'YXZ');o.updateMatrix()
@@ -305,13 +306,8 @@ const crown=photo?trees.crown:(()=>{
 })()
 const foliage=photo?surf.leaf:matt({vertexColors:true,side:T.DoubleSide})
 function palm(x,z){
+ if(photo)return city.plants.palm(x,z)
  const h=6+rand()*4,sl=rand()*.3-.15
- if(photo){
-  const a=rand()*6.3,k=.8+rand()*.5;box(x,-.1,z,k,h,k,0xffffff,a,surf.bark,0,0,trees.trunk);x+=.95*k*cos(a);z-=.95*k*sin(a)
-  for(const g of [crown,trees.crownFar])box(x,h-.15,z,1,1,1,0xffffff,a*3,foliage,0,0,g)
-  for(let i=0;i<7;i++)box(x+.25*sin(i*.9),h-.36-(i%3)*.1,z+.25*cos(i*.9),.13,.17,.13,[0x6c7a2c,0x8b6a2f,0x7f8a38][i%3],0,solid,0,0,coconut)
-  return
- }
  for(let j=0;j<3;j++){
   let k=(j+.5)/3
   box(x-sl*h*k*k*.5,h*k,z,.24-k*.085,h/3+.1,.24-k*.085,0x92745c,0,solid,0,sl*k,trunk)
@@ -320,8 +316,7 @@ function palm(x,z){
  box(x,h,z,1,1,1,0xffffff,rand()*6,foliage,0,0,crown)
  for(let i=0;i<4;i++)box(x+.24*sin(i*2),h-.31-i*.07,z+.24*cos(i*2),.16,.22,.16,0x837732,0,solid,0,0,coconut)
 }
-function tree(x,z,k){box(x,0,z,k,k,k,0xffffff,x+z,surf.bark,0,0,trees.stem);for(const g of [trees.canopy,trees.canopyFar])box(x,4.3*k,z,k,k,k,[0xffffff,0xe6f0d0,0xd8ffe0][floor(x+z)%3],x*3,surf.leaf,0,0,g)}
-function bush(x,z){box(x,1.45,z,.42,.6,.42,[new T.Color(4.5,.7,2.6),0xffffff,new T.Color(5,1.7,.5)][floor(z)%3],z,surf.leaf,0,0,trees.canopy)}
+const tree=(x,z,k)=>city.plants.tree(x,z,k),bush=(x,z)=>city.plants.bush(x,z)
 const signs=['CEYLON TEA','ISLAND MART','KOTTU HOUSE','COLOMBO 04','LANKA MOTORS','RICE & CURRY','CITY PHARMACY','OCEAN VIEW']
 const localNames=['සිලෝන් තේ     இலங்கை தேநீர்','වෙළඳසැල     கடை','කොත්තු     கொத்து','කොළඹ     கொழும்பு','මෝටර්ස්     மோட்டார்ஸ்','බත් සහ කරි     சோறும் கறியும்','ඔසුසල     மருந்தகம்','මුහුදු දසුන     கடல் காட்சி']
 const plates=signs.map((str,i)=>sign(tex(512,128,c=>{
@@ -496,6 +491,7 @@ for(let {v,c,u,material} of Object.values(blocks)){
  g.computeVertexNormals();let obj=mesh(g,material,root);obj.custom=true;obj.castShadow=obj.receiveShadow=true
 }
 street?.build(cell,root,{palm,tree,bush})
+city.plants?.build(cell)
 for(let {m,g,a} of groups.values()){
  let obj=new T.InstancedMesh(g,m,a.length)
  a.forEach(([matrix,c],i)=>{obj.setMatrixAt(i,matrix);obj.setColorAt(i,new T.Color(c))})
