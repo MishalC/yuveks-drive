@@ -66,7 +66,7 @@ export function graph(net){
 
 // The nearest drivable point to a spot, or null when no road is within reach. Pass a list to collect every
 // stretch of road that is nearly as close, which is how both sides of a divided road count as one destination.
-export function snap(g,x,z,reach=600,also){
+export function snap(g,x,z,reach=600,also,keep){
  let best=null,far=reach
  const I=floor(x/CELL),J=floor(z/CELL)
  for(let r=0;r<=Math.ceil(reach/CELL)+1&&(r-1)*CELL<=far;r++)
@@ -74,6 +74,7 @@ export function snap(g,x,z,reach=600,also){
    if(max(abs(i-I),abs(j-J))!==r)continue
    const c=g.grid.get(i*10000+j);if(!c)continue
    for(let k=0;k<c.length;k+=2){
+    if(keep&&!keep(g.net.names[g.edges[c[k]].road.name]))continue
     const e=g.edges[c[k]],p=e.road.p,s=c[k+1],ax=p[s*2],az=p[s*2+1],dx=p[s*2+2]-ax,dz=p[s*2+3]-az
     const t=max(0,min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz))),d=hypot(x-ax-dx*t,z-az-dz*t)
     if(also&&d<reach)also.push({edge:c[k],i:s,t,x:ax+dx*t,z:az+dz*t,d,dx,dz})
@@ -82,6 +83,8 @@ export function snap(g,x,z,reach=600,also){
   }
  return best&&place(g,best)
 }
+// The road name to describe a snapped point by. A lane with no name borrows the nearest named road.
+export const roadName=(g,spot)=>spot.name||snap(g,spot.x,spot.z,250,null,n=>n&&!n.includes('Expressway'))?.name||''
 // Fills in how far along its edge a snapped point lies, and the road's one way rule and name.
 function place(g,spot){
  const e=g.edges[spot.edge],p=e.road.p
