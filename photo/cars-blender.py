@@ -1,5 +1,6 @@
 # Builds the player's vehicles for the photo look: docs/photo/own-<name>.bin. Made entirely by this code, from nothing but measurements.
-# usage: blender -b --disable-autoexec -P photo/cars-blender.py -- suv [quick]
+# usage: blender -b --disable-autoexec -P photo/cars-blender.py -- suv|hatch|bike|tuk [quick] [low]
+# low makes own-<name>-low.bin, a version of about 4,000 triangles for the traffic.
 import sys,os,math,time
 HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE);sys.dont_write_bytecode=True
 import bpy,importlib

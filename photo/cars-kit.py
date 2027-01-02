@@ -1,6 +1,6 @@
 # Tools for building the player's vehicles in Blender by code. Used by cars-blender.py.
 # Everything is in metres: x to the vehicle's left, y up from the road, z ahead.
-import bpy,math,struct,gzip,json
+import sys,bpy,math,struct,gzip,json
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -37,6 +37,7 @@ def table(rows):
  X=np.array([r[0] for r in rows],float);Y=np.array([r[1] for r in rows],float);o=np.argsort(X);X,Y=X[o],Y[o];return lambda v:np.interp(v,X,Y)
 
 # ------------------------------------------------------------ the smooth skin and its cuts
+LOW='low' in sys.argv # fewer segments, no small parts: a few thousand triangles for the traffic
 class Skin:
  def __init__(s,verts,faces,crease={},level=2,fine=5):
   me=bpy.data.meshes.new('cage');me.from_pydata([tuple(v) for v in verts],[],faces);me.update()
@@ -127,6 +128,7 @@ class Skin:
 # Takes out corners that the eye would not miss: none moves the skin by more than `tol`, a cut line by more than `line`,
 # or leaves more than `turn` degrees between the directions at both ends of an edge.
 def thin(S,tol=.0012,line=.0005,turn=11,longest=.3,fine=lambda p:1):
+ if LOW:tol=max(tol*5,.011);line=max(line*5,.008);turn=max(turn*3,26);longest=1.2
  from math import sqrt,acos
  P=[tuple(p) for p in S.near(S.P)[0]];N=[tuple(n) for n in S.near(S.P)[1]];T=[list(map(int,t)) for t in S.T];L=S.L.tolist();of={}
  for i,t in enumerate(T):
@@ -192,8 +194,16 @@ class Model:
   if not len(T):return
   s.g[group].append((P,unit(np.asarray(N,float).reshape(-1,3)),T,mat,open))
  # A grid of points, rows by columns. Normals are worked out from it.
- def grid(s,G,mat,group='body',closeU=False,closeV=False,flip=False,sharp=False,both=False):
-  G=np.asarray(G,float);n,m=G.shape[:2];T=[]
+ def grid(s,G,mat,group='body',closeU=False,closeV=False,flip=False,sharp=False,both=False,whole=False):
+  G=np.asarray(G,float)
+  if LOW and not whole:
+   if np.ptp(G.reshape(-1,3),axis=0).max()<.05:return
+   n,m=G.shape[:2]
+   if not closeV and n>4:G=G[np.unique(np.round(np.linspace(0,n-1,max(3,math.ceil(n/3)+1))).astype(int))]
+   if closeV and n>12:G=G[::math.ceil(n/12)]
+   if closeU and m>8:G=G[:,::math.ceil(m/8)] if m%math.ceil(m/8)==0 else G[:,np.round(np.arange(8)/8*m).astype(int)]
+   if not closeU and m>5:G=G[:,np.unique(np.round(np.linspace(0,m-1,math.ceil(m/3)+1)).astype(int))]
+  n,m=G.shape[:2];T=[]
   for j in range(n if closeV else n-1):
    for i in range(m if closeU else m-1):
     a,b,c,d=j*m+i,j*m+(i+1)%m,((j+1)%n)*m+(i+1)%m,((j+1)%n)*m+i;T+=[(a,b,c),(a,c,d)]
@@ -203,6 +213,10 @@ class Model:
   if both:s.add(P,-N,T[:,::-1],mat,group)
  def tube(s,path,r,mat,seg=8,group='body',caps=True,up=(0,1,0),closed=False):
   # r is one radius, a pair (flat tube), or a list with one of either for every point
+  if LOW:
+   v=max(max(x) if np.ndim(x) else x for x in (r if isinstance(r,list) else [r]));q=np.asarray(path,float);long=np.linalg.norm(np.diff(q,axis=0),axis=1).sum()
+   if v<.0042 or v*long<.0012:return
+   seg=3 if v<.012 else 4 if v<.03 else 6
   path=np.asarray(path,float);n=len(path);R=np.array([[v,v] if np.ndim(v)==0 else list(v) for v in (r if isinstance(r,list) else [r]*n)],float)
   rows=[];u0=np.array(up,float)
   for i in range(n):
@@ -215,7 +229,12 @@ class Model:
     t=unit(path[1]-path[0])*-1 if i==0 else unit(path[-1]-path[-2]);ring=np.array(rows[i]);P=np.vstack([ring,path[i]]);T=[(k,(k+1)%seg,seg) for k in range(seg)];T=[x[::-1] for x in T] if f else T;s.add(P,np.tile(t,(seg+1,1)),T,mat,group)
  # Turns a profile of [radius, along] round an axis. Sharp corners in the profile are given as repeated points.
  def lathe(s,prof,at,axis,mat,seg=32,group='body',a0=0,arc=2*pi,flip=False):
-  prof=np.asarray(prof,float);full=abs(arc-2*pi)<1e-6;g=a0+np.arange(seg if full else seg+1)/seg*arc;c,q=np.cos(g),np.sin(g);runs=[];start=0
+  prof=np.asarray(prof,float);full=abs(arc-2*pi)<1e-6
+  if LOW:
+   if prof[:,0].max()<.024:return
+   seg=max(4,min(12,round(seg*.36)))
+   if len(prof)>6:prof=prof[np.unique(np.round(np.linspace(0,len(prof)-1,6)).astype(int))]
+  g=a0+np.arange(seg if full else seg+1)/seg*arc;c,q=np.cos(g),np.sin(g);runs=[];start=0
   for i in range(1,len(prof)+1):
    if i==len(prof) or np.allclose(prof[i],prof[i-1]):
     if i-start>1:runs.append(prof[start:i])
@@ -224,10 +243,14 @@ class Model:
    G=[]
    for r,l in run:
     o={'x':np.stack([np.full_like(c,l),q*r,c*r],1),'y':np.stack([c*r,np.full_like(c,l),q*r],1),'z':np.stack([c*r,q*r,np.full_like(c,l)],1)}[axis];G.append(o+np.array(at,float))
-   s.grid(G,mat,group,closeU=full,flip=flip)
+   s.grid(G,mat,group,closeU=full,flip=flip,whole=True)
  # A box with rounded edges. turn is a 3 by 3 matrix, taper scales the top.
  def box(s,at,half,mat,r=.01,seg=2,group='body',turn=None,shape=None):
-  h=np.array(half,float);r=min(r,h.min()*.98) if seg else 0;P=[];N=[];T=[]
+  h=np.array(half,float)
+  if LOW:
+   if h.max()<.030 or np.sort(h)[1]<.006:return
+   seg=0
+  r=min(r,h.min()*.98) if seg else 0;P=[];N=[];T=[]
   # each side: a grid that runs over its rounded rim up to 45 degrees
   for ax in range(3):
    for sg in (-1,1):
@@ -264,6 +287,9 @@ def smooth(points,n=4,closed=False):
 def panel(M,S,name,mat,gap=.002,roll=.003,deep=.016,lift=0,group='body',wall='gap',floor=False,each=None,bend=None):
  T=S.part(name)
  if not len(T):print('no part',name);return
+ if LOW:
+  gap=roll=lift=0;deep=-1;each=None
+  if group=='glass' and mat in ('redlens','amberlens','whitelens'):group='body';mat={'redlens':'brake','amberlens':'amber','whitelens':'bowl'}[mat]
  V,inv=np.unique(T,return_inverse=True);T=inv.reshape(-1,3);P,N=S.near(S.P[V])
  if bend is not None:P,N=bend(P,N)
  E=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]);have={(int(a),int(b)) for a,b in E};B=[(a,b) for a,b in have if (b,a) not in have]
@@ -278,7 +304,7 @@ def panel(M,S,name,mat,gap=.002,roll=.003,deep=.016,lift=0,group='body',wall='ga
  Q=P+N*lift;g=(lambda p:gap) if each is None else each
  for v,(m,k) in rim.items():Q[v]=P[v]+N[v]*lift+m*k*(g(P[v])+roll)
  M.add(Q,N,T,mat,group)
- if group=='glass' or not B:return
+ if group=='glass' or not B or LOW:return
  idx={};R0,N0=[],[];R1,N1=[],[];R2=[];R3=[];C=[]
  for v,(m,k) in rim.items():
   idx[v]=len(R0);w=g(P[v]);R0.append(Q[v]);N0.append(N[v]);e=P[v]+m*k*w+N[v]*(lift-roll*.9);R1.append(e);N1.append(unit(-m*.9+N[v]*.35));f=P[v]+m*k*w+N[v]*(lift-deep);R2.append(f);R3.append(P[v]-m*k*w*1.1+N[v]*(lift-deep));C.append(-m)
