@@ -148,7 +148,7 @@ export function createDuel({choices,shown,ready,start}){
    cars.forEach((c,i)=>{
     const m=models[i],o=c.old,x=mix(o.x,c.x),z=mix(o.z,c.z),y=mix(o.y,c.y),heading=mix(o.follow,c.follow),u=c.suspension,q=input.drive(i),e=eyes[i]
     m.o.position.set(x,.014+y,z);m.o.rotation.set(c.lean,mix(o.yaw,c.yaw),0,'YXZ');m.chassis.rotation.set(u.pitch,0,u.bank,'YXZ');m.chassis.position.y=u.lift;m.axles.rotation.z=c.sel===2?u.bank:0
-    if(dt)m.ride(m.o.position,c.v,rules.held||c.held>0||q.hand||c.v>0&&q.brake>.02)
+    if(dt)m.ride(m.o.position,c.v,rules.held||c.held>0||q.hand||(c.v>0||c.motor.hold>0)&&q.brake>.02)
     const orbit=orbits[i],rig=raceRig(u,wide[i],c.sel);if(q.lookX||q.lookY)orbit.turn(-q.lookX*2.6*dt,q.lookY*1.7*dt,0);orbit.settle(dt,abs(c.v)>1,!!(q.lookX||q.lookY))
     let shot=place(rig,0,x,z,heading,orbit);if(abs(orbit.yaw)>.08||abs(orbit.pitch)>.08){const room=wallAt(x,z,sin(shot.heading),cos(shot.heading),shot.distance+.8)-.8;shot=place(rig,0,x,z,heading,orbit,ease(arms[i],room<shot.distance?max(2.4,room):20,dt))}else arms[i].room=20
     if(abs(e.cam.fov-rig.fov)>.01){e.cam.fov=rig.fov;e.cam.updateProjectionMatrix()}
@@ -168,7 +168,7 @@ export function createDuel({choices,shown,ready,start}){
    // Side by side, one shadow picture around both is enough. Further apart each has its own.
    const [a,b]=cars,d=hypot(a.x-b.x,a.z-b.z),off=abs(wrap(eyes[0].heading-eyes[1].heading));close=d<(close?27:22)&&off<(close?.45:.3)
    if(close)look.aim((a.x+b.x)/2,(a.z+b.z)/2,eyes[0].heading,0);else cars.forEach((c,i)=>look.aim(c.x,c.z,eyes[i].heading,i))
-   eyes.forEach((e,i)=>{aimed(e);w.stand(e.x,e.z);city.buildings.eye.set(e.x,2,e.z);look.render(models[i].body,i,!!i&&close,between(cars[i],cars[1-i],e.x,e.z)?models[1-i].o:null)})
+   eyes.forEach((e,i)=>{aimed(e);w.stand(e.x,e.z);city.buildings.eye.set(e.x,2,e.z);look.render(models[i].body,i,!!i&&close,models[1-i].body,between(cars[i],cars[1-i],e.x,e.z)?models[1-i].o:null)})
   }
 
   // ---- The loop.

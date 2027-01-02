@@ -94,6 +94,9 @@ void main(){
 // Temporal smoothing. Blends jittered frames, rebuilds detail when drawing below full size, and clips stale colour.
 const resolve=head+`
 uniform sampler2D now,past,depthMap;uniform vec2 size,outSize,jitter;uniform mat4 back,ago,inside,outside;uniform vec3 boxA,boxB;uniform float fresh,body,frame;
+#ifdef TWO // the other player's vehicle, which moves as well
+uniform mat4 inside2,outside2;uniform vec3 boxC,boxD;uniform float other;
+#endif
 // Works on the square root of the compressed colour, which ten bits a channel can hold without bands.
 vec3 toY(vec3 c){return vec3(dot(c,vec3(.25,.5,.25)),c.r*.5-c.b*.5,-c.r*.25+c.g*.5-c.b*.25);}
 vec3 pack(vec3 c){return sqrt(c/(1.+max(c.r,max(c.g,c.b))));}
@@ -118,6 +121,9 @@ void main(){
  vec3 c=sum/total;
  if(fresh>.5){color=store(c);return;}
  vec4 W=back*vec4(at*2.-1.,near*2.-1.,1.);W/=W.w;
+ #ifdef TWO
+ if(other>.5){vec3 q=(inside2*W).xyz;if(all(greaterThan(q,boxC))&&all(lessThan(q,boxD)))W=outside2*vec4(q,1.);}
+ #endif
  if(body>.5){vec3 q=(inside*W).xyz;if(all(greaterThan(q,boxA))&&all(lessThan(q,boxB)))W=outside*vec4(q,1.);}
  vec4 C=ago*vec4(W.xyz,1.);vec2 u=C.xy/C.w*.5+.5;
  if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))||C.w<=0.){color=store(c);return;}
@@ -206,13 +212,13 @@ export async function createLook({r,s,cam,sun}){
  const lens={value:new T.Vector4()},frame={value:0},u=v=>({value:v}),vec2=()=>u(new T.Vector2()),vec3=()=>u(new T.Vector3()),mat=()=>u(new T.Matrix4())
  const ao=pass(occlusion,{lens,frame,depthMap:u(null),size:vec2()})
  const mixed=pass(compose,{...sky,lens,scene:u(null),depthMap:u(null),shade:u(null),half_:vec2(),right:vec3(),up:vec3(),ahead:vec3(),sun:u(sunDirection),eye:u(2),density:u(.0009)})
- const taa=pass(resolve,{frame,now:u(null),past:u(null),depthMap:u(null),size:vec2(),outSize:vec2(),jitter:vec2(),back:mat(),ago:mat(),inside:mat(),outside:mat(),boxA:vec3(),boxB:vec3(),fresh:u(1),body:u(0)})
+ const taa=pass(resolve,{frame,now:u(null),past:u(null),depthMap:u(null),size:vec2(),outSize:vec2(),jitter:vec2(),back:mat(),ago:mat(),inside:mat(),outside:mat(),boxA:vec3(),boxB:vec3(),fresh:u(1),body:u(0),other:u(0),inside2:mat(),outside2:mat(),boxC:vec3(),boxD:vec3()})
  const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(2.15)})
  const target=(w,h,o={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,...o})
  let light=true,scene,shade,whole,W=0,H=0,w=0,h=0,scale=1,count=0
  // What belongs to one picture on the screen: its last frames, where its camera was, and its own shadow picture. The game has one.
  // The two-player race has two, drawn one after the other through the same buffers (see split below).
- const TILES=32,newEye=()=>({history:[],before:new T.Matrix4(),bodyPast:new T.Matrix4(),known:false,fresh:true,map:null,kept:null,stale:true,touched:new Uint8Array(TILES*TILES),last:{x:1e9,z:0,yaw:0,time:0},centre:new T.Vector3()})
+ const TILES=32,newEye=()=>({history:[],before:new T.Matrix4(),bodyPast:new T.Matrix4(),otherPast:new T.Matrix4(),known:false,fresh:true,map:null,kept:null,stale:true,touched:new Uint8Array(TILES*TILES),last:{x:1e9,z:0,yaw:0,time:0},centre:new T.Vector3()})
  let eyes=[newEye()],eye=eyes[0],gap=0,shared=false,veiled=null
  // Eleven bits a channel: half the memory traffic, which matters on a chip that shares memory with the processor.
  const packed=t=>{if(light)t.texture.internalFormat='R11F_G11F_B10F';return t},rgb=()=>light?{format:T.RGBFormat}:{}
@@ -266,7 +272,7 @@ export async function createLook({r,s,cam,sun}){
  r.shadowMap.render=(lights,body,camera)=>{
   if(veiled)veiled.visible=true // left out of the picture, but it still casts a shadow
   if(!r.shadowMap.enabled||!lights.length||shared)return
-  camera.layers.enable(1);try{cast(lights,body,camera)}finally{camera.layers.disable(1)}
+  camera.layers.enable(1);open('shadow');try{cast(lights,body,camera)}finally{shut('shadow');camera.layers.disable(1)}
  }
  const cast=(lights,body,camera)=>{
   const wipe=r.clear,map=()=>sun.shadow.map
@@ -291,8 +297,9 @@ export async function createLook({r,s,cam,sun}){
  const P=new T.Matrix4(),V=new T.Matrix4(),shift=new T.Matrix4(),bodyNow=new T.Matrix4(),clear=new T.Color(0)
  const queries=[];let gpu=0,query=null,watch='all' // watch: which stage the timer covers
  const open=name=>{if(watch===name&&timer&&queries.length<6){query=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,query)}},shut=name=>{if(watch===name&&query){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(query);query=null}}
- // n: which of two pictures. share: it may use the shadows of the first one, drawn a moment ago. veil: something to leave out.
- function render(body,n=0,share=false,veil=null){
+ // n: which of two pictures. share: it may use the shadows of the first one, drawn a moment ago. other: the second vehicle
+ // that moves. veil: leave that one out.
+ function render(body,n=0,share=false,other=null,veil=null){
   shared=share;veiled=veil;if(veil)veil.visible=false
   eye=eyes[n];const {before,bodyPast,known,history}=(resize(),eye);if(!n){r.info.reset();count++}frame.value=count%1024;sun.shadow.radius=count%64
   const lit=share?eyes[0]:eye;sun.shadow.map=lit.map;sun.target.position.copy(lit.centre);sun.position.copy(lit.centre).addScaledVector(sunDirection,170)
@@ -312,6 +319,7 @@ export async function createLook({r,s,cam,sun}){
   q.body.value=body?1:0
   if(body){body.object.updateMatrixWorld();bodyNow.copy(body.object.matrixWorld);q.inside.value.copy(bodyNow).invert().multiply(shift)
    q.outside.value.makeTranslation(-m[12],-m[13],-m[14]).multiply(known?bodyPast:bodyNow);q.boxA.value.copy(body.min);q.boxB.value.copy(body.max);bodyPast.copy(bodyNow)}
+  if(eyes.length>1){const q=taa.u;q.other.value=other?1:0;if(other){other.object.updateMatrixWorld();bodyNow.copy(other.object.matrixWorld);q.inside2.value.copy(bodyNow).invert().multiply(shift);q.outside2.value.makeTranslation(-m[12],-m[13],-m[14]).multiply(known?eye.otherPast:bodyNow);q.boxC.value.copy(other.min);q.boxD.value.copy(other.max);eye.otherPast.copy(bodyNow)}}
   q.fresh.value=eye.fresh?1:0;q.past.value=history[0].texture;r.setRenderTarget(history[1]);open('taa');taa.quad.render(r);shut('taa');eye.fresh=false;history.reverse()
   before.copy(P).multiply(V);eye.known=true
   film.u.photo.value=history[0].texture;r.setRenderTarget(null)
@@ -328,7 +336,7 @@ export async function createLook({r,s,cam,sun}){
  const pace=fps=>rule.tick(fps)
  patchShadows()
  // For two players: one picture above the other, with `bar` points between them. Called before warm(), and again when the window changes.
- const split=bar=>{gap=bar;if(eyes.length<2)eyes.push(newEye())}
+ const split=bar=>{gap=bar;if(eyes.length<2){eyes.push(newEye());taa.quad.material.defines={TWO:1};taa.quad.material.needsUpdate=true}}
  // Prepares every material while the loading screen is up, so nothing stalls the first time it comes into view.
  async function warm(){resize();r.debug.checkShaderErrors=false;r.setRenderTarget(scene);const wait=r.compileAsync(s,cam);r.setRenderTarget(null);await wait}
  return {warm,render,aim,pace,set movers(v){movers=v},set watch(v){watch=v;gpu=0},split,reset(n=0){eyes[n].fresh=true;eyes[n].known=false;eyes[n].last.x=1e9},get rows(){return H},setScale(v,low){scale=v;rule.reset(v,low);allocate()},get scale(){return scale},get gpu(){return gpu},passes:{ao,mixed,taa,film},set light(v){light=v;allocate()},uniforms:{film:film.u,mixed:mixed.u,taa:taa.u}}
