@@ -20,13 +20,14 @@ export const BOX={plaster:0,cooler:1,bars:2,sign:3,awning:4,metal:5,glass:6,crat
 
 // ---- One shared set of arrays collects a cell, then is cut to length.
 const CAP=120000,pos=new Float32Array(CAP*3),span=new Float32Array(CAP*4),turnOf=new Uint32Array(CAP),pack=new Uint32Array(CAP*5)
-const order=(A=>{for(let i=0,v=0;i<A.length;i+=6,v+=4){A[i]=v;A[i+1]=v+1;A[i+2]=v+2;A[i+3]=v;A[i+4]=v+2;A[i+5]=v+3}return A})(new Uint32Array(CAP/4*6)),order16=new Uint16Array(order.subarray(0,16384*6))
-let n=0,sNormal=0,sGrid=0,sOpen=0,sLook=0,sTint=0,sTrim=0
+const reachOf=new Uint8Array(CAP/4) // 0 always drawn, 1 only near the car, 2 only far away
+let n=0,sReach=0,sNormal=0,sGrid=0,sOpen=0,sLook=0,sTint=0,sTrim=0
 export const bytes=(a,b,c,d)=>(a&255|(b&255)<<8|(c&255)<<16|(d&255)<<24)>>>0,near5=v=>min(255,max(0,round(v*20))),facing=(x,y,z)=>{sNormal=bytes(round(x*127),round(y*127),round(z*127),0)}
 export function put(x,y,z,a,b,c,d){
  const p=n*3,q=n*4,k=n*5;pos[p]=x;pos[p+1]=y;pos[p+2]=z;span[q]=a;span[q+1]=b;span[q+2]=c;span[q+3]=d
- turnOf[n]=sNormal;pack[k]=sGrid;pack[k+1]=sOpen;pack[k+2]=sLook;pack[k+3]=sTint;pack[k+4]=sTrim;n++
+ turnOf[n]=sNormal;pack[k]=sGrid;pack[k+1]=sOpen;pack[k+2]=sLook;pack[k+3]=sTint;pack[k+4]=sTrim;if(!(n&3))reachOf[n>>2]=sReach;n++
 }
+export const only=k=>{sReach=k}
 // Plain surface. Corners run anticlockwise seen from the front. a to b is the lower edge.
 export function plane(kind,tint,seed,age,ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz){
  let ux=bx-ax,uy=by-ay,uz=bz-az,vx=dx-ax,vy=dy-ay,vz=dz-az,l=hypot(ux,uy,uz)||1;ux/=l;uy/=l;uz/=l
@@ -57,11 +58,18 @@ export function sheet(kind,tint,seed,age,across,up,at){
  for(let j=0;j<up;j++)for(let i=0;i<across;i++)for(const [a,b] of [[i,j],[i+1,j],[i+1,j+1],[i,j+1]]){const [x,y,z,nx,ny,nz]=at(a/across,b/up);facing(nx,ny,nz);sGrid=bytes(0,0,kind,0);sOpen=0;sLook=bytes(seed,0,age,0);sTint=tint;sTrim=0;put(x,y,z,x+z,y,1,99)}
 }
 export const written=()=>n,full=()=>n>CAP-2500,clear=()=>{n=0}
+// The order of drawing: pieces only seen near the car first, then the rest, then stand-ins used far away. Anything thinner than 28 cm counts as near only.
+function sorted(v){
+ const count=v/4,I=v<=65532?new Uint16Array(count*6):new Uint32Array(count*6),e=(a,b)=>hypot(pos[a*3]-pos[b*3],pos[a*3+1]-pos[b*3+1],pos[a*3+2]-pos[b*3+2]),at=[0,0,0];let k=0
+ for(let q=0;q<count;q++)if(!reachOf[q]){const a=q*4;if(min(max(e(a,a+1),e(a+3,a+2)),max(e(a+1,a+2),e(a,a+3)))<.28)reachOf[q]=1}
+ for(const r of [1,0,2]){for(let q=0;q<count;q++)if(reachOf[q]===r){const a=q*4;I[k++]=a;I[k++]=a+1;I[k++]=a+2;I[k++]=a;I[k++]=a+2;I[k++]=a+3}at[r]=k}
+ return [I,at[1],at[0]]
+}
 // Cuts what has been written so far to length and hands it over as one shape.
 export function cut(){
- const g=new T.BufferGeometry(),v=n,index=v/4*6,P=pos.slice(0,v*3);let x0=1e9,x1=-1e9,y1=0,z0=1e9,z1=-1e9;for(let i=0;i<P.length;i+=3){const x=P[i],y=P[i+1],z=P[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
+ const g=new T.BufferGeometry(),v=n,P=pos.slice(0,v*3);let x0=1e9,x1=-1e9,y1=0,z0=1e9,z1=-1e9;for(let i=0;i<P.length;i+=3){const x=P[i],y=P[i+1],z=P[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
  const bits=new T.InterleavedBuffer(new Uint8Array(pack.slice(0,v*5).buffer),20)
- g.setIndex(new T.BufferAttribute(v<=65532?order16.slice(0,index):order.slice(0,index),1));g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(new Int8Array(turnOf.slice(0,v).buffer),4,true));g.setAttribute('span',new T.BufferAttribute(span.slice(0,v*4),4))
+ const [I,near,all]=sorted(v);g.setIndex(new T.BufferAttribute(I,1));g.userData.near=[0,all];g.userData.far=[near,I.length-near];g.setDrawRange(0,all);g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(new Int8Array(turnOf.slice(0,v).buffer),4,true));g.setAttribute('span',new T.BufferAttribute(span.slice(0,v*4),4))
  for(const [i,k] of ['grid','open','look','tint','trim'].entries())g.setAttribute(k,new T.InterleavedBufferAttribute(bits,4,i*4,i>2))
  g.boundingBox=new T.Box3(new T.Vector3(x0,-.2,z0),new T.Vector3(x1,y1,z1));g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
  return g

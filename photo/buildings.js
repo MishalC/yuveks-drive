@@ -4,7 +4,7 @@
 // around the car. Work is spread over frames: build() only notes the outlines, update() does a slice of it each frame.
 import * as T from 'three'
 import {createFacades,dice} from './facade.js'
-import {hex,list,PAINT,WALL,GROUND,SKIN,MARK,BOX,bytes,near5,plane,crate,panel,wallFace,written,full,clear,cut} from './pen.js'
+import {hex,list,PAINT,WALL,GROUND,SKIN,MARK,BOX,bytes,near5,plane,crate,panel,wallFace,written,full,clear,cut,only} from './pen.js'
 import {createLandmarks,taken} from './landmarks.js'
 const {hypot,sin,cos,abs,min,max,floor,round,ceil,atan2,PI}=Math
 
@@ -169,9 +169,10 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   }else if(h.kind==='office')for(let i=0;i<min(4,1+floor(h.size/200));i++){const u=(rnd()-.5)*h.long*.5,v=(rnd()-.5)*h.short*.4;crate(SKIN.plain,hex('#b4b2aa'),S,age,cx+f.ux*u+f.nx*v,cz+f.uz*u+f.nz*v,f.ux,f.uz,2.4,1.5,y,y+1.7)}
  }
  function tank(x,z,y,S){
-  const c=PAINT.tank[S%4],r=.62+S%3*.09,Y=y+1.25,k=9;let px=x+r,pz=z
+  const c=PAINT.tank[S%4],r=.62+S%3*.09,Y=y+1.25,k=9;let px=x+r,pz=z;only(1)
   for(let i=1;i<=k;i++){const a=-i/k*PI*2,qx=x+cos(a)*r,qz=z+sin(a)*r;plane(SKIN.tank,c,S,0,px,y,pz,qx,y,qz,qx,Y,qz,px,Y,pz);plane(SKIN.tank,c,S,0,px,Y,pz,qx,Y,qz,x+(qx-x)*.35,Y+.3,z+(qz-z)*.35,x+(px-x)*.35,Y+.3,z+(pz-z)*.35);px=qx;pz=qz}
   crate(SKIN.tank,c,S,0,x,z,1,0,.5,.5,Y+.28,Y+.36)
+  only(2);crate(SKIN.tank,c,S,0,x,z,1,0,r*1.75,r*1.75,y,Y+.16);only(0)
  }
  // Hip, gable and lean-to roofs on four corners. Other outlines get slopes that stop at a flat crown, which the street never sees.
  function pitched(h,Q){
@@ -305,6 +306,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  const last={x:1e9,z:0,a:0,b:0,n:-1};let wants=0
  function gather(x,z,fx,fz,until){
   const list=[];wants=0
+  for(const c of homes.values())if(c.mesh){const g=c.mesh.geometry,[a,b]=hypot(max(abs(c.x-x)-80,0),max(abs(c.z-z)-80,0))>170?g.userData.far:g.userData.near;g.setDrawRange(a,b)}
   for(const c of homes.values())if(c.done&&abs(c.x-x)<270&&abs(c.z-z)<270)for(const h of c.list){
    const dx=h.x-x,dz=h.z-z,d=hypot(dx,dz)-h.r;if(!h.faces||d>140||d>48&&dx*fx+dz*fz<-h.r-d*.1)continue
    if(!h.record){if(performance.now()>until){wants++;continue}dress(h,c.X,c.Z);stats.dressed=(stats.dressed||0)+1}
