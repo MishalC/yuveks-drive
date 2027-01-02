@@ -11,11 +11,13 @@ const {hypot,sin,cos,abs,min,max,floor,round,ceil,atan2,PI}=Math
 
 // House paints as they are on the street: strong, and often two on one building. The shader squares them, so white is about .68.
 const TONE=Object.fromEntries(Object.entries({white:'d6d4cb cfccc1 dad8d0 c9c7bf',cream:'d6c9a0 d2c08c dacda9 cbb784',yellow:'cfa347 d4b058 c4973d d9bd6c',peach:'cc9070 c58a6a d2a080',brick:'a8563b b2623f 98493a',pink:'c68e90 bd7d85',sky:'88a9c4 7598bb a0b8ca',blue:'2d5894 24467f 3869a4 1e3a69',
- mint:'8aaa88 7b9c79 a3b88f',green:'2d5a45 3a684c 47745a',grey:'989a99 80858a adada8',slate:'424950 53606a 3a4046',red:'a12628 8c2226 ad382e',brown:'5d3d2a 6b4a33',bare:'8f8b80 979287 87837a'}).map(([k,v])=>[k,list(v)]))
+ sand:'cbba94 c3ad82 d0c3a2 b9a57f b5a88e',mint:'8aaa88 7b9c79 a3b88f',green:'2d5a45 3a684c 47745a',grey:'989a99 80858a adada8',slate:'424950 53606a 3a4046',red:'a12628 8c2226 ad382e',brown:'5d3d2a 6b4a33',bare:'8f8b80 979287 87837a'}).map(([k,v])=>[k,list(v)]))
 // Which second paint goes with which first one.
-const MATE={white:['blue','red','slate','brick','green','grey','yellow','brown'],cream:['brown','brick','green','red','white','peach'],yellow:['white','brown','red','blue'],peach:['white','brown','brick'],brick:['cream','white'],pink:['white','brown'],sky:['white','blue','slate'],blue:['white','sky','yellow','grey'],mint:['white','green','cream'],green:['white','cream','yellow'],grey:['white','red','slate','yellow'],slate:['red','white','yellow','grey'],red:['slate','white','grey']}
+const MATE={white:['blue','red','slate','brick','green','grey','yellow','brown'],cream:['brown','brick','green','red','white','peach'],yellow:['white','brown','red','blue'],peach:['white','brown','brick'],brick:['cream','white'],pink:['white','brown'],sky:['white','blue','slate'],blue:['white','sky','yellow','grey'],mint:['white','green','cream'],green:['white','cream','yellow'],grey:['white','red','slate','yellow'],sand:['white','brown','brick','grey'],bare:['white','grey'],slate:['red','white','yellow','grey'],red:['slate','white','grey']}
 const SOUK=new Set([BOX.sign,BOX.awning,BOX.tin,BOX.blade])
 const COAT={souk:{cream:15,white:12,yellow:12,blue:10,sky:13,pink:9,brick:7,mint:8,red:6,slate:4,peach:7,green:7,grey:6},shop:{white:18,cream:18,yellow:12,blue:12,sky:8,green:6,brick:6,grey:7,mint:5,pink:4,peach:6,slate:4},house:{white:28,cream:26,yellow:9,peach:8,sky:6,mint:7,pink:5,grey:4,green:2,brick:4},flats:{white:32,cream:24,peach:8,sky:8,grey:9,yellow:7,mint:5,pink:5},
+ // Within sight of the sea salt and sun leave pale, dusty walls, with a strong one only now and then.
+ shore:{white:27,cream:18,sand:24,grey:14,bare:7,peach:3,yellow:2,sky:3,mint:3,blue:2,brick:2},
  public:{cream:24,white:20,yellow:16,sky:10,blue:10,green:8,mint:8,brick:4},office:{white:34,grey:20,cream:12,slate:12,blue:12,brick:8},clad:{blue:26,slate:26,red:18,white:16,grey:14}}
 // The second paint: 0 none, 1 pillars, 2 floor bands, 3 panels under windows, 4 a frame, 5 the whole ground floor, 7 pierced blocks.
 const PLAN={shop:{0:24,1:20,2:20,3:14,4:14,7:3},house:{0:60,5:14,2:12,1:8,3:6},flats:{0:24,1:22,2:30,3:24},public:{0:22,1:24,2:28,3:26},office:{0:24,1:26,2:26,4:16,7:4}}
@@ -31,7 +33,7 @@ function zone(x,z,shore){
  return 'suburb'
 }
 
-export function createBuildings({s,cam,surf,street,near,shore,market}){
+export function createBuildings({s,cam,surf,street,near,shore,market,rails}){
  const {wall,hush,fit,shade,uniforms}=createFacades(surf);market?.stock(uniforms.pGoods.value)
  createLandmarks({s},wall,hush)
  const homes=new Map(),buckets=new Map(),large=[],queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
@@ -127,6 +129,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   h.measured=measured
   style(h);return true
  }
+ const salted=(c,k)=>{const v=[c&255,c>>8&255,c>>16&255],l=v[0]*.32+v[1]*.58+v[2]*.1,w=[1.03,1,.93],m=v.map((q,i)=>Math.round(min(255,q+(l*w[i]-q)*k)));return (c&0xff000000|m[2]<<16|m[1]<<8|m[0])>>>0}
  const imul=id=>Math.imul(id|0,2654435761)>>>0
 
  // Turns the kind into wall patterns. front, side and rear describe the faces; roof picks the top.
@@ -148,14 +151,16 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   else if(kind==='public'){tint=pick(PAINT.pale);upper=odds(WALL.corridor,.68,WALL.window,.32);ground=GROUND.same;G=F=3.3;bay=3.3;a=upper===WALL.corridor?bay/2-.16:.95;d=.95;D=upper===WALL.corridor?2.85:2.3;deep=upper===WALL.corridor?2:.2;roof=odds('fibre',.45,'clay',.3,'tin',.25);h.cool=.06;h.trim=pick(PAINT.trim)}
   else if(kind==='shed'){tint=pick(rnd()<.5?PAINT.pale:PAINT.bare);G=F=h.measured>4&&h.measured<13?h.measured:h.short>16?6:4.6;ground=GROUND.shutters;upper=WALL.none;roof=odds('tin',.7,'fibre',.3);h.cool=0}
   // Paint. Chosen from the building's own number, so a change here never moves a wall or a window.
-  const coat=draw(h,11),glassy=upper===WALL.curtain,big=(kind==='shop'||kind==='office'&&!glassy)&&main&&h.size>150&&floors>1&&floors<6&&draw(h,12)<(h.size>330?.6:.34);let plan=0
+  const seaside=Z==='coast'&&h.x-shore(h.z)<320,coat=draw(h,11),glassy=upper===WALL.curtain,big=(kind==='shop'||kind==='office'&&!glassy)&&main&&h.size>150&&floors>1&&floors<6&&draw(h,12)<(h.size>330?.6:.34);let plan=0
   if(kind!=='colonial'&&kind!=='shed'&&!glassy){
-   const table=COAT[big?'clad':Z==='pettah'&&kind==='shop'?'souk':kind==='hut'?'house':kind],base=choose(Z==='garden'&&!big?{white:50,cream:34,yellow:8,peach:5,mint:3}:table,coat);tint=one(TONE[base],draw(h,13));const mate=one(MATE[base],draw(h,14))
+   const table=COAT[big?'clad':seaside?'shore':Z==='pettah'&&kind==='shop'?'souk':kind==='hut'?'house':kind],base=choose(Z==='garden'&&!big?{white:50,cream:34,yellow:8,peach:5,mint:3}:table,coat);tint=one(TONE[base],draw(h,13));const mate=one(MATE[base],draw(h,14))
    plan=big?6:kind==='hut'?0:+choose(PLAN[kind]||PLAN.house,draw(h,15));if(Z==='garden'&&plan>3)plan=0;if(plan===7&&floors<2)plan=4
    h.trim=plan||draw(h,16)<.34?one(TONE[mate],draw(h,17)):one(TONE[draw(h,18)<.7?'white':'cream'],draw(h,17));if(kind==='house'||kind==='hut'||kind==='public')if(!plan&&draw(h,19)<.3){marks|=MARK.dado;h.trim=one(TONE[mate],draw(h,17))}
    if(big){upper=WALL.none;roof='flat';marks&=~(MARK.patch|MARK.ledge|MARK.surround)}
    if(plan===7)h.trim=one(TONE[draw(h,22)<.7?'white':'cream'],draw(h,17));if(kind==='hut'&&draw(h,20)<.3)tint=one(TONE.bare,coat);side=draw(h,21)<(kind==='shop'?Z==='pettah'?.1:.3:kind==='house'?.1:.05)?one(TONE.bare,coat):draw(h,21)<.5&&kind==='shop'?one(TONE.white,coat):null
   }else if(kind==='shed')tint=one(TONE[choose({bare:40,cream:16,white:16,green:8,sky:10,grey:10},coat)],draw(h,13))
+  // Sea air takes the strength out of every paint, and most out of the strongest.
+  if(seaside&&!glassy){tint=salted(tint,.42);h.trim=salted(h.trim,.34);if(side)side=salted(side,.3)}
   h.plan=plan;h.big=big
   if(h.short>19&&(roof==='clay'||roof==='fibre'&&kind!=='public'))roof='flat'
   if(roof!=='flat'&&h.P.length>4&&h.fill<.55)roof='flat'
@@ -268,7 +273,7 @@ export function createBuildings({s,cam,surf,street,near,shore,market}){
   const m=verge(f.R.w)-.25,out=p=>{const g=f.gap*.5,k=near(p[0]+f.nx*g,p[1]+f.nz*g);return max(0,min(10,(k.R?k.best+g:f.gap)-m))},a=out(f.A),b=out(f.B);if(a+b<.5)return
   paved(h,[f.A[0]+f.nx*a,f.A[1]+f.nz*a],[f.B[0]+f.nx*b,f.B[1]+f.nz*b],f.B,f.A,X,Z)
  }
- const fences=createFences({near,occupied,street,verge,inPark,large,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
+ const fences=createFences({near,occupied,street,rails,verge,inPark,large,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
   const v=draw(h,31),w=draw(h,32),base=kind===2?'white':choose({cream:28,white:24,yellow:9,green:9,brick:9,grey:7,peach:6,bare:8},v);return {tint:kind===2?one(list('cbc7bb bfbbad d2cec3'),w):kind===3?one(PAINT.tin,w):draw(h,33)<.3&&!h.side?h.tint:one(TONE[base],w),cope:one(TONE[base==='bare'||draw(h,34)<.4?'bare':one(MATE[base]||['white'],w)],v)}}}})
 
  // ---- Parts that stand proud of the walls. Written once per building when the car first comes near it.

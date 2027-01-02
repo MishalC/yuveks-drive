@@ -62,12 +62,12 @@ function crown(level,{seed,lobes,leaf,near,mass,tint,fresh=[1.55,1.3,.8],bark,tr
    let first=9,second=9,other=9;L.forEach((q,e)=>{const f=inside(c,q);if(e!==i)other=min(other,f);if(e===i||f<first){if(e!==i&&f<first)second=min(second,first);first=f}else second=min(second,f)})
    const shade=.72+.56*s(),young=s();if((few?other:first)<hole&&s()<.9||c[1]<1.2)continue
    const up=d[1]*.5+.5,rise=(c[1]-low)/(high-low),way=unit([(c[0]-C[0])/R,(c[1]-C[1])/(high-low)*1.6,(c[2]-C[2])/R]),vol=unit([d[0]*.62+way[0]*.7,d[1]*.62+way[1]*.5+.22,d[2]*.62+way[2]*.7]),open=pow((airy?.85:.55+.45*smooth(.85,1.5,second))*(.55+.45*up)*(.66+.34*rise),.85)
-   const f=smooth(.62,1,young)*up*rise,col=(q,e)=>{const c=tint.map((v,i)=>v*shade*q*(1+(fresh[i]-1)*f));return e<old?[tint[1]*1.5,tint[1]*1.2,tint[2]]:c}
+   const f=smooth(.62,1,young)*up*rise,col=(q,e)=>{const c=tint.map((v,i)=>v*shade*q*(1+(fresh[i]-1)*f));const dry=smooth(.5,1,(young*7.13)%1)*.24;return e<old?[tint[1]*1.5,tint[1]*1.2,tint[2]]:mix(c,[c[1]*1.02,c[1]*1.04,c[1]*.36],dry)}
    const hang=d[1]<.05&&s()<skirt&&(airy?1:rise<.55),size=leaf*(.95+.35*s())
    if(few){leaves.push([hypot(...d)*k+.3*v,()=>m.puff(c,min(3.8,max(r,h)*(1.05+.35*s())),vol,mass,col(1,1),{ao:open,sway:.3})]);continue}
    if(level){
     leaves.push([k,()=>m.puff(c,size*1.55,vol,mass,col(1,1),{ao:open,sway:.4})])
-    const o=add(c,m.out(),.3);leaves.push([k+.05,()=>m.card(add(o,d,-.35*size),add(add(d,m.out(),.7),[0,-1,0],hang?1.3:.2),add(add(m.out(),d,.5),[0,1,0],.6),size*(hang?1.5*drape:1.5),size*(hang?.9:1.35),hang?'hang':near[j%near.length],col(.95,1),{ao:min(1,open*1.08),vol,soft:.72})])
+    const o=add(c,m.out(),.3);leaves.push([k+.05,()=>m.card(add(o,d,-.35*size),add(add(d,m.out(),.7),[0,-1,0],hang?1.3:.2),add(add(m.out(),d,.5),[0,1,0],.6),size*(hang?1.5*drape:1.5),size*(hang?.9:1.35),hang?'hang':mass,col(.95,1),{ao:min(1,open*1.08),vol,soft:.72})])
    }else for(let t=0;t<cards;t++){
     const e=unit(add(m.out(),d,.8)),out=m.r(),o=[c[0]+e[0]*.42*size,c[1]+e[1]*.34*size,c[2]+e[2]*.42*size],deep=dot(add(o,c,-1),d)/size,drop=hang&&t<cards*.6,wild=.72+.56*m.r()
     const dir=drop?[d[0]*.35+(m.r()-.5)*.5,-1,d[2]*.35+(m.r()-.5)*.5]:add(add(d,m.out(),.95),[0,-1,0],.22),ao=min(1,open*(.5+.5*smooth(-.35,.3,deep))*(.85+.3*out)),len=size*(drop?1.25*drape:.82+.4*m.r())
@@ -195,21 +195,21 @@ export function createShapes(){
  const tree=(wide,tall,o,ends=far)=>({levels:of(crown,o),ends,wide,tall,crown:1,warp:o.warp??.17})
  return {
   // Mango and jak: full and low, with leaves down to a garden wall.
-  mango:tree(5,4.4,{seed:12,lobes:DOME(3.5,2.3,7.8,7),leaf:.98,near:['mango','sprig'],mass:'mass',tint:[.034,.066,.014],bark:'mango',trunk:.2,fork:2,skirt:.55}),
+  mango:tree(5,4.4,{seed:12,lobes:DOME(3.5,2.3,7.8,7),leaf:.98,near:['mass','mango','mass','sprig'],mass:'mass',tint:[.036,.062,.017],bark:'mango',trunk:.2,fork:2,skirt:.55}),
   // The same family, taller and looser.
-  almond:tree(5,5.2,{seed:58,lobes:DOME(3.1,3.2,9.2,6,1),leaf:.9,near:['small','mango'],mass:'mass',tint:[.034,.062,.016],bark:'grey',trunk:.17,fork:3,skirt:.3,rough:.22}),
+  almond:tree(5,5.2,{seed:58,lobes:DOME(3.1,3.2,9.2,6,1),leaf:.9,near:['small','mass','mango'],mass:'mass',tint:[.037,.059,.018],bark:'grey',trunk:.17,fork:3,skirt:.3,rough:.22}),
   // A great old fig whose skirts hang over the wall and the road.
   fig:tree(9,6.4,{seed:91,lobes:DOME(6.3,2.3,12,10,.95),leaf:1.25,near:['mango','sprig'],mass:'mass',tint:[.026,.052,.014],bark:'rough',trunk:.5,fork:3,skirt:.9,tufts:.66,cards:5,warp:.14},[26,72,330]),
   // The old shade tree of the main roads: a tall trunk, a wide dark crown over road and wall, and long hanging branches.
-  shade:tree(7.4,7.4,{seed:77,lobes:DOME(5,4.5,11.6,8,.8),leaf:1.15,near:['sprig','mango'],mass:'mass',tint:[.029,.057,.015],bark:'rough',trunk:.31,fork:4,lean:.07,skirt:.9,tufts:.7,cards:6,warp:.13,drape:1.5},[25,72,330]),
+  shade:tree(7.4,7.4,{seed:77,lobes:DOME(5,4.5,11.6,8,.8),leaf:1.15,near:['sprig','mass','mango'],mass:'mass',tint:[.031,.054,.017],bark:'rough',trunk:.31,fork:4,lean:.07,skirt:.9,tufts:.7,cards:6,warp:.13,drape:1.5},[25,72,330]),
   // Ironwood, planted in rows along the old avenues: a dark cone of drooping leaves.
   ironwood:tree(3.6,5,{seed:25,lobes:CONE(2.7,2.8,9.8,6),leaf:.85,near:['sprig','mango'],mass:'mass',tint:[.023,.047,.015],fresh:[2.2,1.25,.9],bark:'rough',trunk:.15,fork:2.4,lean:.02,skirt:.75,warp:.1}),
   // Neem by a shop front: thin, leaning and open.
   neem:tree(4.2,5,{seed:44,lobes:SPREAD(3.1,4.1,6.6,7),leaf:.92,near:['fine'],mass:'plume',tint:[.05,.085,.018],bark:'mango',trunk:.1,fork:2.9,lean:.16,airy:true,skirt:.25,cards:6,warp:.2}),
   rain:tree(12,7,{seed:33,lobes:SPREAD(9.2,6.2,10.6,17),leaf:1.3,near:['fine'],mass:'plume',tint:[.038,.07,.016],bark:'rough',trunk:.44,fork:2.9,mains:6,skirt:.2,tufts:.74,cards:5,warp:.1},[30,78,330]),
-  coconut:{levels:of(palm,{seed:11,count:23,len:4.5,rise:[1.42,-.35],arc:[.55,1.05],start:.14,leaflet:1,pairs:44,wide:.05,hang:.34,tint:[.046,.082,.018],dead:2,nuts:true}),ends:[22,60,320],wide:5.5,tall:0},
+  coconut:{levels:of(palm,{seed:11,count:23,len:4.5,rise:[1.42,-.35],arc:[.55,1.05],start:.14,leaflet:1,pairs:44,wide:.05,hang:.34,tint:[.05,.073,.024],dead:2,nuts:true}),ends:[22,60,320],wide:5.5,tall:0},
   coconutTrunk:{levels:[trunk(0,{wide:.13,foot:.12,rings:30,tint:BARK.palm}),trunk(1,{wide:.13,foot:.12,rings:30,tint:BARK.palm})],ends:[40,320],wide:4,tall:4},
-  areca:{levels:of(palm,{seed:71,count:9,len:2.1,rise:[1.35,.25],arc:[.9,1.5],start:.12,leaflet:.66,pairs:24,wide:.062,hang:.16,tint:[.048,.088,.019],lift:.5,sheath:.95,strips:5}),ends:[18,48,240],wide:2.6,tall:0},
+  areca:{levels:of(palm,{seed:71,count:9,len:2.1,rise:[1.35,.25],arc:[.9,1.5],start:.12,leaflet:.66,pairs:24,wide:.062,hang:.16,tint:[.051,.078,.024],lift:.5,sheath:.95,strips:5}),ends:[18,48,240],wide:2.6,tall:0},
   arecaTrunk:{levels:[trunk(0,{wide:.085,foot:.05,rings:44,tint:[.24,.23,.18],bend:.12}),trunk(1,{wide:.085,foot:.05,rings:44,tint:[.24,.23,.18],bend:.12})],ends:[26,240],wide:4,tall:4},
   banana:{levels:of(banana),ends:[20,60,200],wide:3.2,tall:1.6},
   frangipani:{levels:of(frangipani),ends:[20,60,220],wide:3,tall:2},

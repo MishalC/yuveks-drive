@@ -50,13 +50,17 @@ const SIGNS=[
  ['CARGILLS FOOD CITY','','#b12928','#fff9e8','900 58px Arial'],['TO LET','කුලියට     வாடகைக்கு','#f3f0e8','#a81f1a','900 70px Arial']
 ]
 
+// What stands behind the glass under each board: 0 packets, tins and sacks, 2 plastic ware and brooms, 3 boxes and bags. See goodsSheet() in facade.js.
+const SELLS=[0,0,0,3,3,0,0,0,3,3,0,2,0,3]
+
 // Collects faces for one material. Corners may come in any order round the face. The stated normal decides the front.
+// e: the extra numbers, the same for the whole face or one list for each corner. Missing ones become 9, which means far away.
 class Batch{
  constructor(extra){this.p=[];this.n=[];this.m=[];this.c=[];this.e=[];this.i=[];this.extra=extra}
  face(P,n,uv,c,e){
   const [a,b,d]=P,x1=b[0]-a[0],y1=b[1]-a[1],z1=b[2]-a[2],x2=d[0]-a[0],y2=d[1]-a[1],z2=d[2]-a[2],k=this.p.length/3
   const good=(y1*z2-z1*y2)*n[0]+(z1*x2-x1*z2)*n[1]+(x1*y2-y1*x2)*n[2]>0
-  P.forEach((q,j)=>{this.p.push(...q);this.n.push(...n);this.m.push(...uv[j]);if(c)this.c.push(c.r,c.g,c.b);if(e)this.e.push(...e)})
+  P.forEach((q,j)=>{this.p.push(...q);this.n.push(...n);this.m.push(...uv[j]);if(c)this.c.push(c.r,c.g,c.b);if(e){const v=e[j]?.length?e[j]:e;this.e.push(...v);for(let n=v.length;n<this.extra[1];n++)this.e.push(9)}})
   for(let j=2;j<P.length;j++)good?this.i.push(k,k+j-1,k+j):this.i.push(k,k+j,k+j-1)
  }
  mesh(material,cast){
@@ -69,6 +73,8 @@ class Batch{
 export function createStreet({surf,near,trees}){
  let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[floor(rnd()*a.length)]
  const colors=new Map(),hex=h=>{if(!colors.has(h))colors.set(h,new T.Color(h));return colors.get(h)}
+ // Paint after years of sea air: k of its strength gone towards dusty grey-beige, and no two houses equally light.
+ const aged=(h,k,id)=>{const c=hex(h).clone(),l=c.r*.3+c.g*.6+c.b*.1,v=.8+.16*(id*7%5)/4;return c.setRGB((c.r+(l*1.07-c.r)*k)*v,(c.g+(l-c.g)*k)*v,(c.b+(l*.86-c.b)*k)*v)}
  const board=document.createElement('canvas');board.width=1280;board.height=1024
  const g=board.getContext('2d');g.textAlign='center'
  SIGNS.forEach(([a,b,bg,fg,font],i)=>{
@@ -76,13 +82,16 @@ export function createStreet({surf,near,trees}){
   g.fillStyle=fg;g.font=font;g.fillText(a,X+320,b?Y+66:Y+84,600);g.font='34px LocalSI, LocalTA, Arial';if(b)g.fillText(b,X+320,Y+110,590)
   // Sun fading and rain marks.
   const f=g.createLinearGradient(0,Y,0,Y+128);f.addColorStop(0,'#fff3');f.addColorStop(.3,'#fff0');f.addColorStop(1,'#3a2c1a40');g.fillStyle=f;g.fillRect(X,Y,640,128)
-  for(let k=0;k<26;k++){g.fillStyle='#2a221810';const w=2+rnd()*9;g.fillRect(X+rnd()*640,Y,w,40+rnd()*88)}g.restore()
+  g.fillStyle='#b8ad9838';g.fillRect(X,Y,640,128);for(let k=0;k<26;k++){g.fillStyle='#2a221818';const w=2+rnd()*9;g.fillRect(X+rnd()*640,Y,w,40+rnd()*88)}
+  // Joints between the sheets, rust at the screws, a scuffed lower edge.
+  g.fillStyle='#0000002c';for(const x of [213,427])g.fillRect(X+x,Y,2,128);for(let k=0;k<8;k++){const x=X+8+(k%4)*208,y=Y+(k<4?7:118),r=g.createLinearGradient(0,y,0,y+26);r.addColorStop(0,'#5a2f1899');r.addColorStop(1,'#5a2f1800');g.fillStyle=r;g.fillRect(x-1,y,4,26)}
+  for(let k=0;k<40;k++){g.fillStyle=k%3?'#3a2e2030':'#d8d0c040';g.beginPath();g.ellipse(X+(k*97%640),Y+126-(k%5)*2,3+k%7*3,1+k%3,0,0,7);g.fill()}g.restore()
  })
  const art=new T.CanvasTexture(board);art.colorSpace=T.SRGBColorSpace;art.anisotropy=8
  const signs=new T.MeshStandardMaterial({map:art,roughness:.42})
 
  let B
- const begin=()=>{B={road:new Batch(['lane',2]),paver:new Batch(),concrete:new Batch(),plaster:new Batch(['top',1]),shutter:new Batch(),glass:new Batch(['pane',4]),metal:new Batch(),steel:new Batch(),cloth:new Batch(),signs:new Batch(),earth:new Batch()}}
+ const begin=()=>{B={road:new Batch(['lane',2]),paver:new Batch(),concrete:new Batch(),plaster:new Batch(['wash',4]),shutter:new Batch(),glass:new Batch(['pane',4]),metal:new Batch(),steel:new Batch(),cloth:new Batch(),signs:new Batch(),earth:new Batch(),kerb:new Batch(['stone',3])}}
  const finish=root=>{
   // Window bars and grilles are finer than a pixel from about 85 m. They go in slices that are left out past that.
   if(B.metal.i.length){
@@ -93,7 +102,7 @@ export function createStreet({surf,near,trees}){
     for(const i of list)box.expandByPoint(v.fromArray(p,i*3));g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere());const o=new T.Mesh(g,surf.metal);o.custom=true;o.receiveShadow=true;o.userData.far=85;root.add(o)
    }
   }
-  for(const [k,b] of Object.entries(B))if(b.i.length)root.add(b.mesh(k==='signs'?signs:surf[k==='steel'?'metal':k],!['road','paver','glass','signs','earth','metal'].includes(k)))}
+  for(const [k,b] of Object.entries(B))if(b.i.length)root.add(b.mesh(k==='signs'?signs:k==='kerb'?surf.roads.kerb:surf[k==='steel'?'metal':k],!['road','paver','glass','signs','earth','metal','kerb'].includes(k)))}
 
  // ---- Solid pieces placed in a wall's own frame: u along it, y up, n out of it.
  const frame=(A,Z,out)=>{const L=hypot(Z[0]-A[0],Z[1]-A[1]),x=(Z[0]-A[0])/L,z=(Z[1]-A[1])/L;let nx=z,nz=-x;if(nx*out[0]+nz*out[1]<0){nx=-nx;nz=-nz}
@@ -122,12 +131,18 @@ export function createStreet({surf,near,trees}){
  }
  // Wall with one opening. The four sides of the opening are real faces.
  function pierced(f,u,U,y,Y,a,A,d,D,deep,c,e,sill=true){
-  const p=B.plaster;if(a>u)front(p,f,u,a,y,Y,0,c,e);if(A<U)front(p,f,A,U,y,Y,0,c,e);if(d>y)front(p,f,a,A,y,d,0,c,e);if(D<Y)front(p,f,a,A,D,Y,0,c,e)
+  const p=B.plaster;if(a>u)front(p,f,u,a,y,Y,0,c,e);if(A<U)front(p,f,A,U,y,Y,0,c,e);if(d>y){const w=A-a,h=d-y,T=e[0];front(p,f,a,A,y,d,0,c,[[T,0,w,h],[T,w,0,h],[T,w,0,0],[T,0,w,0]])};if(D<Y)front(p,f,a,A,D,Y,0,c,e)
   side(p,f,a,d,D,-deep,0,1,c,e);side(p,f,A,d,D,-deep,0,-1,c,e);level(p,f,a,A,-deep,0,D,-1,c,e);if(sill)level(p,f,a,A,-deep,0,d,1,c,e)
  }
+ // Its front and sides are pictures of a scan, kept in the last row of the sheet of boards. Every other one is rusted.
+ const COOL=(x,X,rust)=>[(x+(rust?512:0))/1280,0,(X+(rust?512:0))/1280,.125]
+ {const im=surf.photos.cooler[0].image;for(const j of [0,1])g.drawImage(im,0,j*256,512,256,j*512,896,512,128);g.fillStyle='#8f8d86';g.fillRect(1024,896,256,128)}
+ const shown=(q,N,[l,b,r,t])=>B.signs.face(q,N,[[l,b],[r,b],[r,t],[l,t]])
  function conditioner(f,u,y,n=.08){
-  const c=hex(pick(['#d6d4cb','#c9c7bb','#dedcd4']));block(B.steel,f,u,u+.82,y,y+.56,n,n+.3,c);disc(B.metal,f,u+.31,y+.28,n+.304,.215,hex('#26292b'));disc(B.metal,f,u+.31,y+.28,n+.308,.06,c,6)
-  for(let i=-2;i<=2;i++)block(B.metal,f,u+.1,u+.52,y+.275+i*.08,y+.285+i*.08,n+.3,n+.315,c,null,'tb')
+  const c=hex(pick(['#d6d4cb','#c9c7bb','#dedcd4'])),rust=(round(u*13+y*7)&1)===1,U=u+.82,Y=y+.56,N=n+.3,flip=f.N[2]*f.U[0]-f.N[0]*f.U[2]<0,face=COOL(4,380,rust),end=COOL(386,508,rust),top=[1040/1280,.03,1200/1280,.09]
+  shown(flip?[f.at(U,y,N),f.at(u,y,N),f.at(u,Y,N),f.at(U,Y,N)]:[f.at(u,y,N),f.at(U,y,N),f.at(U,Y,N),f.at(u,Y,N)],f.N,face)
+  for(const [x,M] of [[u,f.W],[U,f.U]])shown([f.at(x,y,n),f.at(x,y,N),f.at(x,Y,N),f.at(x,Y,n)],M,end)
+  shown([f.at(u,Y,n),f.at(U,Y,n),f.at(U,Y,N),f.at(u,Y,N)],UP,top);shown([f.at(u,y,n),f.at(U,y,n),f.at(U,y,N),f.at(u,y,N)],DOWN,top)
   for(const q of [.1,.66])block(B.metal,f,u+q,u+q+.05,y-.06,y,0,n+.32,hex('#55504a'));tube(B.metal,f.at(u+.8,y+.15,.03),f.at(u+.8,y+1.5,.03),.018,hex('#d8d3c4'),4)
  }
  function railing(f,u,U,y,n,style,c,e,tint,ends){
@@ -176,11 +191,14 @@ export function createStreet({surf,near,trees}){
    const u=i*w,U=u+w,a=u+.22,A=U-.22,state=rnd(),sign=h.signs[i%h.signs.length]
    pierced(f,u,U,KERB-.1,Y,a,A,.3,2.95,.5,tint,e,false);front(B.concrete,f,a,A,0,.3,-.02,hex('#9c978b'));level(B.concrete,f,a,A,-.5,-.02,.3,1,hex('#a7a195'))
    if(state<.3){front(B.shutter,f,a,A,.3,2.95,-.2,hex(pick(['#a8b0ae','#54789a','#8d9a8a','#b0a48a','#9a4a3a'])));block(B.metal,f,a,A,2.72,2.95,-.2,-.02,hex('#777b7a'))}
-   else{const m=a+(A-a)*.36;glazing(f,a,m,.3,2.95,-.42,{cols:1,rows:2,color:'#33383a',shop:1});glazing(f,m,A,.3,2.95,-.42,{cols:max(2,round((A-m)/1.3)),rows:1,color:'#33383a',shop:1});block(B.metal,f,m-.22,m-.18,1.05,1.5,-.4,-.32,hex('#c8c8c4'))
+   else{const m=a+(A-a)*.36;const sells=2+SELLS[sign];glazing(f,a,m,.3,2.95,-.42,{cols:1,rows:2,color:'#33383a',shop:sells});glazing(f,m,A,.3,2.95,-.42,{cols:max(2,round((A-m)/1.3)),rows:1,color:'#33383a',shop:sells});block(B.metal,f,m-.22,m-.18,1.05,1.5,-.4,-.32,hex('#c8c8c4'))
     if(state>.72)for(let j=0;j<3;j++)block(B.cloth,f,a+.3+j*.62,a+.78+j*.62,.17,.55+.16*(j%2),.25,.66,hex(pick(['#b38a55','#4b6f8c','#a8452f','#c9b48a'])))}
    block(B.steel,f,u+.1,U-.1,3.02,3.84,0,.16,hex('#3a3d3e'));signOn(f,u+.13,U-.13,3.05,3.81,.166,sign)
-   if(rnd()<.45){const c=hex(pick(['#9b2f27','#27604f','#2b4f7d','#b98a35','#d8d2c2'])),p=7,d=1.65,q=j=>a-.05+(A-a+.1)*j/p
-    for(let j=0;j<p;j++){const z=(j+(j%2?0:0))%2?c:hex('#e4dfd1'),n=[f.N[0]*.38,.92,f.N[2]*.38];B.cloth.face([f.at(q(j),2.95,.17),f.at(q(j+1),2.95,.17),f.at(q(j+1),2.4,d),f.at(q(j),2.4,d)],n,[[0,0],[1,0],[1,1],[0,1]],z);front(B.cloth,f,q(j),q(j+1),2.2,2.4,d,z)}
+   if(rnd()<.45){const c=hex(pick(['#86453c','#3f6257','#4c6079','#a48a55','#bdb6a4'])),p=14,d=1.65,q=j=>a-.05+(A-a+.1)*j/p,plain=i%2 // every other one is plain sheet
+    // The cloth hangs between its bars and its edge is uneven.
+    const sag=(j,t)=>f.at(q(j),2.95-.55*t-.13*sin(t*PI)*(.6+.4*sin(j*1.9+i))-.05*t*sin(j*PI/p*2)**2,.17+(d-.17)*t),flap=j=>2.2+.035*sin(j*2.3+i*5)+(j%2?.05:0)
+    for(let j=0;j<p;j++){const z=plain||(j>>1)%2?c:hex('#cfc8b6');for(let t=0;t<3;t++){const lean=.38+.12*cos(t/2*PI);B.cloth.face([sag(j,t/3),sag(j+1,t/3),sag(j+1,(t+1)/3),sag(j,(t+1)/3)],[f.N[0]*lean,.92,f.N[2]*lean],[[0,0],[1,0],[1,1],[0,1]],z)}
+     const Q=sag(j,1),R=sag(j+1,1);B.cloth.face([Q,R,f.at(q(j+1),flap(j+1),d+.02),f.at(q(j),flap(j),d+.02)],f.N,[[0,0],[1,0],[1,1],[0,1]],z)}
     for(const x of [a,A])tube(B.steel,f.at(x,2.1,.02),f.at(x,2.4,d),.016,hex('#8a8c8a'),4)}
    else if(rnd()<.5){const S=f.at(0,0,0),x=u+.06,p=frame([f.at(x,0,.1)[0],f.at(x,0,.1)[2]],[f.at(x,0,1)[0],f.at(x,0,1)[2]],[f.W[0],f.W[2]]),r={...p,N:p.M},i2=pick(h.signs);block(B.metal,p,.05,.95,4.15,4.95,-.1,0,hex('#3a3d3e'));signOn(p,.07,.93,4.17,4.93,.006,i2);signOn(r,.07,.93,4.17,4.93,-.106,i2)}
   }
@@ -188,7 +206,7 @@ export function createStreet({surf,near,trees}){
  }
  function market(f,h,e,tint,trim){
   const k=max(2,round(f.L/4)),w=f.L/k,Y=5.1
-  for(let i=0;i<k;i++){const u=i*w,U=u+w,door=i===floor(k/2);pierced(f,u,U,0,Y,u+.14,U-.14,.22,3.5,.3,tint,e);glazing(f,u+.14,U-.14,.22,3.5,-.26,{cols:door?2:3,rows:door?1:2,color:'#d4d6d3',shop:1})
+  for(let i=0;i<k;i++){const u=i*w,U=u+w,door=i===floor(k/2);pierced(f,u,U,0,Y,u+.14,U-.14,.22,3.5,.3,tint,e);glazing(f,u+.14,U-.14,.22,3.5,-.26,{cols:door?2:3,rows:door?1:2,color:'#d4d6d3',shop:2})
    if(!door){const c=pick([12,1,5]);signOn(f,u+.5,U-.5,1.05,1.65,-.205,c)}}
   block(B.steel,f,.1,f.L-.1,3.62,5,0,.24,hex('#a82523'));const m=f.L/2;signOn(f,m-3.7,m+3.7,3.66,4.96,.246,12);block(B.concrete,f,0,f.L,3.5,3.62,0,1.9,hex('#d2cdc1'))
   return Y
@@ -206,7 +224,7 @@ export function createStreet({surf,near,trees}){
   const h=HOUSES[id];seed=id%99991+7;h.frame??=pick(['#e2ded2','#5b4636','#d3d2cc','#7a5a40']);h.grille??=h.floors<5&&rnd()<.5
   const P=ring.map(([x,z])=>{for(let i=0;i<4;i++){const q=near(x,z),m=q.R?.n==='Marine Drive'?3.1:1.55;if(q.best>=m)break;const d=hypot(x-q.X,z-q.Z)||1;x+=(x-q.X)/d*(m-q.best);z+=(z-q.Z)/d*(m-q.best)}return [x,z]})
   let area=0;P.forEach(([x,z],i)=>{const [u,v]=P[(i+1)%P.length];area+=x*v-u*z});const turn=Math.sign(area)
-  const tint=hex(h.tint),trim=hex(h.trim),base=h.ground==='super'?5.1:h.ground==='shops'?4.05:3.7,H=(h.ground?base:3.2)+(h.floors-1)*3.1,e=[H+.9]
+  const tint=aged(h.tint,.42,id),trim=aged(h.trim,.25,id+7),base=h.ground==='super'?5.1:h.ground==='shops'?4.05:3.7,H=(h.ground?base:3.2)+(h.floors-1)*3.1,e=[H+.9]
   const ground={shops,super:market,lobby}[h.ground]
   P.forEach((A,i)=>{
    const Z=P[(i+1)%P.length],L=hypot(Z[0]-A[0],Z[1]-A[1]);if(L<.6)return
@@ -252,11 +270,9 @@ export function createStreet({surf,near,trees}){
   const at=(i,o,y)=>[points[i][0]+N[i][0]*o,y,points[i][1]+N[i][1]*o]
   for(let i=0;i<points.length;i++){const w=points[i][2]??width;inner.push([at(i,w,0)[0],at(i,w,0)[2]]);if(!i)continue
    const l=hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]),r=run+l,j=i-1,n=[-(N[i][0]+N[j][0])/2,0,-(N[i][1]+N[j][1])/2],v=points[j][2]??width
-   const c=hex(painted(points[j])?(i%2?'#d9d6cb':'#2b2b2b'):'#b3ada0'),K=KERB+.008
-   B.concrete.face([at(j,0,-.05),at(i,0,-.05),at(i,0,K-.03),at(j,0,K-.03)],n,[[run,0],[r,0],[r,.2],[run,.2]],c)
-   B.concrete.face([at(j,0,K-.03),at(i,0,K-.03),at(i,.035,K),at(j,.035,K)],[n[0]*.7,.7,n[2]*.7],[[run,.2],[r,.2],[r,.25],[run,.25]],c)
-   B.concrete.face([at(j,.035,K),at(i,.035,K),at(i,.16,K),at(j,.16,K)],UP,[[run,.25],[r,.25],[r,.38],[run,.38]],c)
-   B.concrete.face([at(j,-.38,.024),at(i,-.38,.024),at(i,0,.03),at(j,0,.03)],UP,[[run,1],[r,1],[r,1.38],[run,1.38]],hex('#7d796f'))
+   // The stones, paint and gutter of the whole map: see kerb in road-surfaces.js for what the numbers mean.
+   const K=KERB+.008,top=K-.03,paint=painted(points[j])?1:0,stone=(o,y,e,w,N,a,b)=>B.kerb.face([at(j,o,y),at(i,o,y),at(i,e,w),at(j,e,w)],N,[[0,0],[0,0],[0,0],[0,0]],null,[[run,a,paint],[r,a,paint],[r,b,paint],[run,b,paint]])
+   stone(-.38,.024,0,.03,UP,-1,-.66);stone(0,-.05,0,top,n,-.03,top+.02);stone(0,top,.035,K,[n[0]*.7,.7,n[2]*.7],top+.02,top+.05);stone(.035,K,.16,K,UP,.25,.375)
    B.paver.face([at(j,.16,KERB),at(i,.16,KERB),at(i,w,KERB),at(j,v,KERB)],UP,[[run,.16],[r,.16],[r,w],[run,v]])
    run=r}
   return inner
@@ -282,19 +298,20 @@ export function createStreet({surf,near,trees}){
   if(to){east.push(...corner(to,b,-1));for(let t=HALF+TURN+.9;t<to.end;t+=1.5)east.push([...to.at(t,SIDE),1.35])}else put(b,HALF)
   const close=q=>[a,b].some((m,i)=>(i?to:from)&&hypot(q[0]-MAIN.at(m,HALF)[0],q[1]-MAIN.at(m,HALF)[1])<15)
   const inner=edge(east,2.7,close),far=[to?null:MAIN.at(b,48),from?null:MAIN.at(a,48)].filter(Boolean),yard=[...inner,...far].map(p=>new T.Vector2(...p))
-  for(const t of T.ShapeUtils.triangulateShape(yard,[]))B.concrete.face(t.map(i=>[yard[i].x,KERB-.006,yard[i].y]),UP,t.map(i=>[yard[i].x,yard[i].y]),hex('#a49c8c'))
+  for(const t of T.ShapeUtils.triangulateShape(yard,[]))B.concrete.face(t.map(i=>[yard[i].x,KERB-.006,yard[i].y]),UP,t.map(i=>[yard[i].x,yard[i].y]),hex('#877f71'))
   // Sea side: kerb, a narrow walk, then a bank down to the railway.
   const west=[],w=Math.ceil(b-a);for(let i=0;i<=w;i++)west.push(MAIN.at(b-(b-a)*i/w,-HALF))
-  const shore=edge(west,1.75,()=>false)
+  const shore=edge(west,1.75,()=>true)
   for(let i=1;i<shore.length;i++){const p=shore[i-1],q=shore[i],out=o=>{const t=b-(b-a)*o/w,[x,z]=MAIN.at(t,-HALF-3.2);return [x,-.1,z]},y=KERB+.01;B.concrete.face([[p[0],y,p[1]],[q[0],y,q[1]],...[i,i-1].map(j=>{const [x,z]=MAIN.at(b-(b-a)*j/w,-HALF-1.9);return [x,y,z]})],UP,[[0,i],[0,i+1],[.15,i+1],[.15,i]],hex('#a8a295'))
    const c=j=>{const [x,z]=MAIN.at(b-(b-a)*j/w,-HALF-1.9);return [x,KERB+.01,z]};B.earth.face([c(i-1),c(i),out(i),out(i-1)],[-.2,.98,0],[[0,0],[0,0],[0,0],[0,0]])}
   // Side street surface, a touch lower so the main road lies over it.
   if(from)ribbon(from,HALF-1,from.end,-SIDE-.1,SIDE+.1,SIDE,.016,false)
-  for(let t=a+5;t<b-4;t+=12+rnd()*6){const [x,z]=MAIN.at(t,-HALF-2.55);grow.palm(x,z)}
+  // The real sea side is open: one palm is left here and there, between the paving and the fence.
+  for(let t=a+5,i=round(a);t<b-4;t+=12+rnd()*6,i++){const [x,z]=MAIN.at(t,-HALF-2.15);if(i%7===3)grow.palm(x,z)}
   // Poles and overhead lines on the land side.
   let last=null
   for(let t=a+(from?13:4);t<b-(to?10:0);t+=33+rnd()*4){
-   const [x,z]=MAIN.at(t,HALF+.62),[x2,z2]=MAIN.at(t,HALF-2.1),[x3,z3]=MAIN.at(t+1,HALF+.62),c=hex('#a7a298'),d=hypot(x3-x,z3-z),ax=(x3-x)/d,az=(z3-z)/d,cx=-az,cz=ax
+   const [x,z]=MAIN.at(t,HALF+.62),[x2,z2]=MAIN.at(t,HALF-2.1),[x3,z3]=MAIN.at(t+1,HALF+.62),c=hex(round(t)%3?'#55483b':'#8a8373'),d=hypot(x3-x,z3-z),ax=(x3-x)/d,az=(z3-z)/d,cx=-az,cz=ax
    tube(B.concrete,[x,0,z],[x,9.2,z],.17,c,8,.1)
    const arms=[[8.75,.9],[8.1,.75]];for(const [y,l] of arms)tube(B.steel,[x-cx*l,y,z-cz*l],[x+cx*l,y,z+cz*l],.045,hex('#5d5a54'),4)
    tube(B.steel,[x,7.5,z],[x+(x2-x)*.55,8.25,z+(z2-z)*.55],.035,hex('#8b8f90'),5);tube(B.metal,[x+(x2-x)*.55,8.25,z+(z2-z)*.55],[x2,8.3,z2],.035,hex('#8b8f90'),5);const L=frame([x2-ax*.14,z2-az*.14],[x2+ax*.14,z2+az*.14],[-cx,-cz]);block(B.metal,L,0,.28,8.22,8.34,-.35,.4,hex('#b9bcbb'));level(B.metal,L,.03,.25,-.3,.35,8.215,-1,hex('#f4f1e2'))
@@ -312,13 +329,13 @@ export function createStreet({surf,near,trees}){
   const P=(z,o)=>{const s=MAIN.locate(...[MAIN.P.reduce((b,p)=>abs(p[1]-z)<abs(b[1]-z)?p:b)[0],z]).s;return MAIN.at(s,o)}
   if(name==='0:2'){
    wall([P(449,11.6),P(444.5,11.6),P(440.5,11.6),P(429,11.6)],1.75,'#dcd3bd',2)
-   for(const [z,o,k] of [[447,15,1],[434,16,1.25],[430.5,19.5,1],[448,22,1.1],[439,27,.9]])tree(grow,...P(z,o),k);for(const z of [445,441.6,437.5,433])grow.bush(...P(z,12.9))
+   for(const [z,o,k] of [[447,15,1],[434,16,1.25],[430.5,19.5,1],[448,22,1.1],[439,27,.9]])tree(grow,...P(z,o),k);for(const z of [445,441.6,437.5,433])grow.bush(...P(z,13.55))
    spots.push({z:442,x:P(442.4,20)[0],Z:442.4,a:1.35},{z:438,x:P(438.6,19)[0],Z:438.6,a:1.4})
    wall([P(369,10.8),P(365.6,10.8)],2,'#cbbfa6');tree(grow,...P(367.5,16),1)
    wall([P(343,10.6),P(340.4,10.6),P(337.6,10.6)],1.9,'#d6cdb9',2);tree(grow,...P(339,17),1.15);tree(grow,...P(341,26),1)
    wall([P(322,11),P(318.5,11),P(315.5,11)],1.8,'#c9c6b9',1);tree(grow,...P(317.5,18),1.2);tree(grow,...P(320,27),1)
   }else{
-   wall([P(488,12),P(483,12),P(479,12),P(473.5,12)],1.9,'#d3c6a8',2);for(const [z,o,k] of [[485.5,15.5,1.2],[476.5,17,1.1],[481,24,1.3],[474,27,1]])tree(grow,...P(z,o),k);for(const z of [486.5,476,474.4])grow.bush(...P(z,13.3))
+   wall([P(488,12),P(483,12),P(479,12),P(473.5,12)],1.9,'#d3c6a8',2);for(const [z,o,k] of [[485.5,15.5,1.2],[476.5,17,1.1],[481,24,1.3],[474,27,1]])tree(grow,...P(z,o),k);for(const z of [486.5,476,474.4])grow.bush(...P(z,13.9))
    spots.push({z:481,x:P(480.6,18)[0],Z:480.6,a:1.35});tree(grow,...P(523,14),1)
   }
  }

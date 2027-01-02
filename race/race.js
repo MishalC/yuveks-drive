@@ -164,7 +164,7 @@ export function createDuel({choices,shown,ready,start}){
   let next=0,turned=[9,9]
   function lists(all){
    w.stand(cars[0].x,cars[0].z);pump(eyes);aimed(eyes[0])
-   if(all||time>=next||eyes.some((e,i)=>abs(e.heading-turned[i])>.08)){gather(cells,eyes,cars);city.plants?.update(eyes[0].sight,city.furniture?.laid,eyes);next=time+.1;turned=eyes.map(e=>e.heading)}
+   if(all||time>=next||eyes.some((e,i)=>abs(e.heading-turned[i])>.08)){gather(cells,eyes,cars);city.plants?.update(eyes[0].sight,city.furniture?.laid,eyes);city.ground?.update(eyes);next=time+.1;turned=eyes.map(e=>e.heading)}
    city.market?.frame(cells,cars[0].x,cars[0].z);city.furniture?.frame(cells)
   }
   let close=false

@@ -65,7 +65,7 @@ if os.path.exists(src+'sky48-4k.hdr'):
     Image.fromarray((np.sqrt(np.clip(ratio/4,0,1))*255+.5).astype(np.uint8)).save(out+'sky-detail.jpg',quality=84,subsampling=0)
 
 # Materials matched to the real streets, 2 Jan 2027. Same layout as the surfaces below.
-for name,key,size in [('asphalt','clean_asphalt',1024),('brick','brick_pavement_04',1024),('laterite','red_dirt_mud_01',1024),('painted','painted_plaster_wall',1024),('stained','worn_mossy_plasterwall',1024),('clay','clay_roof_tiles_02',1024),('tin','worn_corrugated_iron',512),('roller','rusty_metal_shutter',512)]:
+for name,key,size in [('asphalt','clean_asphalt',1024),('brick','brick_pavement_04',1024),('laterite','red_dirt_mud_01',1024),('stained','worn_mossy_plasterwall',1024),('clay','clay_roof_tiles_02',1024),('tin','worn_corrugated_iron',512),('roller','rusty_metal_shutter',512)]:
     if not os.path.exists(src+key+'-col.jpg'):continue
     col=Image.open(src+key+'-col.jpg').convert('RGB');col.resize((size,size),Image.LANCZOS).save(out+name+'.webp',quality=80,method=6)
     n=np.asarray(Image.open(src+key+'-nor.jpg').convert('RGB').resize((size,size),Image.LANCZOS)).copy();g=np.asarray(Image.open(src+key+'-rough.jpg').convert('L').resize((size,size),Image.LANCZOS))
@@ -81,8 +81,8 @@ for name,key,size in [('road','asphalt_04',1024),('paver','patterned_concrete_pa
     n[...,2]=arm[...,1];Image.fromarray(n).save(out+name+'-n.jpg',quality=84,subsampling=0)
     print(name,'mean linear colour',np.round(((np.asarray(col)/255.)**2.2).mean((0,1)),3).tolist(),'rough',round(float(arm[...,1].mean()/255),2))
 
-# Grass and ballast already ship as colour only. Their relief comes from brightness.
-for name,key,s in [('grass','grass_path_2',5),('ballast','ballast',4)]:
+# Grass already ships as colour only. Its relief comes from brightness.
+for name,key,s in [('grass','grass_path_2',5)]:
     im=Image.open(root+'/docs/'+key+'.webp').convert('L').resize((512,512),Image.LANCZOS);L=np.asarray(im)/255.
     save_pack(name,normal(L,s),np.clip(1-.25*L,0,1),82)
     print(name,'mean linear colour',np.round(((np.asarray(Image.open(root+'/docs/'+key+'.webp').convert('RGB'))/255.)**2.2).mean((0,1)),3).tolist())

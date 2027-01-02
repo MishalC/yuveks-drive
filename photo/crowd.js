@@ -1,10 +1,10 @@
 // The people of the photo look, made from Microsoft Rocketbox by people-real.py. Every body, head and thing carried lies in one list of
 // points, and each person says which of them to draw, so one draw shows everybody at the same distance whatever they wear. Bones and the
-// folds of long clothes come from one picture of movements. The file is loaded after the game has started; until then, and if it cannot
-// be loaded, people.js draws the earlier people.
+// folds of long clothes come from one picture of movements. The files are loaded while the loading screen waits for the graphics programs, and
+// the game never waits for them: until they are there, and if they cannot be loaded, people.js draws the earlier people.
 import * as T from 'three'
 import {send} from '../send.js'
-import {cast} from './crowd-cast.js'
+import {cast,stride} from './crowd-cast.js'
 const {min,max,hypot,floor,round,sqrt,ceil}=Math
 export const NEAR=9,MIDDLE=24,BAND=1.2,ROW=32,LINE=1024,START=128,STEP=8192
 const LIMIT=64
@@ -103,7 +103,7 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
    if(vTint<.5||vTint>4.5){
     float hair=vTint>4.5?0.:1.-lie.b,bare=0.;vec3 q=vRest;
     if(bald>.5)bare=smoothstep(1.738,1.772,q.y+.02*smoothstep(-.02,.07,q.z)+.006*(k.g-1.));if(shaved>.5)bare=max(bare,(1.-smoothstep(1.604,1.616,q.y+.25*max(0.,abs(q.x)-.024)))*smoothstep(1.55,1.56,q.y)*smoothstep(.02,.05,q.z));
-    k=mix(k,vec3(.86)+.1*k,bare*hair);hair*=1.-bare;k=mix(k,min(mix(vec3(dot(k,vec3(.25,.65,.1))),k,.6),vec3(1.16)),1.-hair);
+    k=mix(k,vec3(.6)+.06*k,bare*smoothstep(0.,.3,hair));hair*=1.-bare;k=mix(k,min(mix(vec3(dot(k,vec3(.25,.65,.1))),k,.6),vec3(1.16)),1.-hair);
     c=mix(k*mix(vSkin,vec3(.0072,.0061,.0056),hair),min(k,vec3(1.3))*vec3(.175,.168,.158),grey*smoothstep(.55,.92,hair));rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.25,1.05,hair);}
    else if(vTint<1.5)c=k*print(vUpper,top,vCloth,seed);
    else if(vTint<2.5){c=print(vLower,wrap,vCloth,seed);if(hem>.5){float far=clamp(1.-fwidth(vCloth.y)*40.,0.,1.),band=1.-smoothstep(.045,.05,vCloth.y),fine=.55+.45*step(.45,fract(vCloth.x*38.))*step(.5,fract(vCloth.y*60.));band*=mix(.75,fine,far);c=mix(c,seed<.4?vLower*.35:seed<.75?vUpper*.8:vec3(.36,.25,.09),band*.8);}c*=k;}
@@ -124,7 +124,7 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
   g.setAttribute('instanceMatrix',new T.InterleavedBufferAttribute(list,16,0));['what','how','tones','more'].forEach((n,i)=>g.setAttribute(n,new T.InterleavedBufferAttribute(list,4,16+i*4)))
   const crowd=new T.InstancedMesh(g,material,LIMIT);crowd.customDepthMaterial=depth;crowd.frustumCulled=false;crowd.castShadow=!!shade;crowd.receiveShadow=!shade;crowd.name=(shade?'people shadow ':'people ')+['near','middle','far'][detail];if(shade)crowd.layers.set(1);crowd.count=0;return {crowd,list,fit}
  }
- const views=[0,1,2].map(d=>group(d)),shades=[1,2].map(d=>group(d,true)),all=[...views,...shades];let made=null,ready=false,warm=2, // in the first frames every group draws one person without a size, so that the programs are built behind the loading screen
+ const views=[0,1,2].map(d=>group(d)),shades=[1,2].map(d=>group(d,true)),all=[...views,...shades];let made=null,ready=false,running=false,warm=2, // in the first frames every group draws one person without a size, so that the programs are built behind the loading screen
   asked=false,tasks=[]
  // A large picture goes to the graphics chip in squares, one a frame, and is softened for the distance after the last one.
  // Room for both is set aside in the very first frame, behind the loading screen.
@@ -158,14 +158,16 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
   const n=crowd.count;if(n>=LIMIT)return;const i=n*ROW+16,c=who,{takes}=made,set=takes[c.who],walk=set[c.walk],rest=set[c.rest],s=c.tall*(crowd.castShadow?1.6:1),parts=made.parts[level],code=a=>a?a[0]*STEP+a[1]:0,turn=x=>x-floor(x)
   at.position.set(p.x,p.y,p.z);at.rotation.set(0,p.a,0);at.scale.set(s*c.wide,s,s*c.wide);at.updateMatrix();crowd.setMatrixAt(n,at.matrix);at.matrix.toArray(v,n*ROW)
   v[i]=code(parts['head '+c.head]);v[i+1]=code(parts['body '+c.body]);v[i+2]=c.thing?code(parts['thing '+c.thing]):0;v[i+3]=rest.row+turn(p.time/rest.sec+c.seed)*rest.n
-  v[i+4]=walk.row+turn(p.step/(walk.far*c.tall)+c.seed)*walk.n;v[i+5]=p.pace;v[i+6]=fade;v[i+7]=c.seed;for(let k=0;k<4;k++)v[i+8+k]=c.tones[k]
+  v[i+4]=walk.row+turn(p.step/stride(walk,c)+c.seed)*walk.n;v[i+5]=p.pace;v[i+6]=fade;v[i+7]=c.seed;for(let k=0;k<4;k++)v[i+8+k]=c.tones[k]
   v[i+12]=c.code;v[i+13]=c.seed;v[i+14]=c.face;v[i+15]=c.belly;crowd.count=n+1
  }
  return {
-  prepare,crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),get ready(){return ready},get made(){return made},at,
-  // Called every frame: starts loading once the game runs, then hands over the pictures one at a time.
+  crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),get ready(){return ready},get made(){return made},at,
+  // Called behind the loading screen, when everything else has been loaded.
+  early(renderer){if(asked)return;asked=true;prepare(renderer);load().then(async()=>{while(tasks.length&&!running){tasks.shift()(renderer);if(!tasks.length)ready=true;await new Promise(r=>setTimeout(r,2))}}).catch(e=>{console.warn('people',e);tasks=[]})},
+  // Called every frame: whatever is left is handed over one picture at a time.
   tend(renderer){
-   if(!asked){asked=true;setTimeout(()=>load().catch(e=>{console.warn('people',e);tasks=[]}),1200)}
+   running=true
    if(!ready&&tasks.length&&renderer){tasks.shift()(renderer);if(!tasks.length)ready=true}
   },
   begin(){for(const g of all)g.crowd.count=0},
@@ -174,6 +176,6 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
    const c=p.cast;if(seen){const level=far<NEAR?0:far<MIDDLE?1:2,edge=level<2?(far-([NEAR,MIDDLE][level]-BAND))/BAND:0;if(edge>0){put(views[level],p,c,level,1-edge||1e-3);put(views[level+1],p,c,level+1,-edge)}else put(views[level],p,c,level,0)}
    if(shaded)put(shades[far<11?0:1],p,c,far<11?1:2,0)
   },
-  end(){if(warm){warm--;for(const {crowd} of all){crowd.count=1;crowd.visible=true}return}for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)send(list,crowd.count)}
+  end(){if(warm){warm--;for(const {crowd,list} of all){crowd.visible=true;if(!crowd.count){list.array.fill(0,0,ROW);crowd.count=1}send(list,crowd.count)}return}for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)send(list,crowd.count)}
  }
 }

@@ -10,7 +10,7 @@ const step=(a,b,v)=>{const t=min(1,max(0,(v-a)/(b-a)));return t*t*(3-2*t)}
 const shape=pts=>T.ShapeUtils.triangulateShape(pts.map(([x,z])=>new T.Vector2(x,z)),[])
 
 export function createGround(env){
- const {r,s,surf,near,box}=env,{coast,areas}=surf.map
+ const {r,s,surf,near}=env,{coast,areas}=surf.map
  const built=new Map() // cells with their paint, newest last
 
  // ---- the picture around the car -------------------------------------------------------------------------------
@@ -156,38 +156,97 @@ export function createGround(env){
   for(const k in piles)piles[k].add(surf[k],root,BED+.5)
   s.add(root)
  }
- // Sea wall rocks. Beside Marine Drive they lie exactly where they did before.
- const stone=new T.DodecahedronGeometry(1,0);stone.userData.reach=135
- const boulders=[1,2].map(k=>{const g=new T.IcosahedronGeometry(1,1),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),f=.86+.3*noise(round(x*9)+k*7,round(y*9)*3+round(z*9));p.setXYZ(i,x*f,y*f*.86,z*f)}g.computeVertexNormals();g.userData.reach=170;return g})
- function rocks(c){
+ // ---- boulders, sleepers and fence bays ----------------------------------------------------------------------------
+ // One list for each shape serves the whole map. Cells only note where things lie, and the nearest ones are copied into the lists
+ // as the car moves, so a long coast costs the same few draws as a short one.
+ const shelves=new Map(),heaps=new Set(),seat=new T.Matrix4(),turned=new T.Euler(),away=new T.Vector3(),hue=new T.Color()
+ function shelf(name,g,m,{from=0,reach,room,radius=2,cast=false}){const o=new T.InstancedMesh(g,m,room);o.count=0;o.visible=o.frustumCulled=o.matrixAutoUpdate=false;o.castShadow=cast;o.receiveShadow=true;o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.setColorAt(0,hue.set(0xffffff));o.instanceColor.setUsage(T.DynamicDrawUsage);s.add(o);shelves.set(name,{o,from,reach,room,radius})}
+ const NEAR=46;for(const i of [0,1,2]){shelf('rock'+i,surf.boulders[i],surf.rock,{reach:NEAR,room:300});shelf('far'+i,surf.boulders[i+3],surf.rock,{from:NEAR,reach:300,room:940})}
+ // Notes one thing. heap: the list of the cell. Angles turn round y first, then tip.
+ const lay=(heap,name,x,y,z,w,h,d,turn,tip,roll,tint)=>{seat.makeRotationFromEuler(turned.set(tip,turn,roll,'YXZ')).scale(away.set(w,h,d)).setPosition(x,y,z);hue.set(tint);(heap.lists[name]??=[]).push(...seat.elements,hue.r,hue.g,hue.b)}
+ const ball=new T.Sphere(),sight=new T.Frustum(),clip=new T.Matrix4();let laid=0,drawn=-1,seen=[]
+ const own=()=>{const {cam}=env,e=cam.matrixWorld.elements,l=hypot(e[8],e[10])||1;sight.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));return {x:e[12],z:e[14],fx:-e[8]/l,fz:-e[10]/l,sight}}
+ // Called about ten times a second. eyes: where the pictures are taken from, each {x, z, fx, fz, sight}. Without any it is the game's
+ // own camera. The two-player race has two, and both halves are drawn from the same lists.
+ function update(eyes=[own()]){
+  for(const h of heaps){if(h.root.parent)h.on=true;else if(h.on){heaps.delete(h);laid++}}
+  if(drawn===laid&&seen.length===eyes.length&&eyes.every((e,i)=>{const q=seen[i];return hypot(e.x-q.x,e.z-q.z)<4&&e.fx*q.fx+e.fz*q.fz>.985}))return
+  seen=eyes.map(({x,z,fx,fz})=>({x,z,fx,fz}));drawn=laid
+  for(const [name,q] of shelves){
+   const M=q.o.instanceMatrix,C=q.o.instanceColor,far=q.reach*q.reach,from=q.from*q.from;let n=0;ball.radius=q.radius+8
+   for(const h of heaps){const v=h.lists[name];if(!v||eyes.every(e=>max(abs(h.x-e.x),abs(h.z-e.z))>q.reach+110))continue
+    for(let i=0;i<v.length&&n<q.room;i+=19){
+     const X=v[i+12],Z=v[i+14];let best=1e12,shown=false;for(const e of eyes){const d=(X-e.x)**2+(Z-e.z)**2;if(d<best)best=d;if(!shown&&d<=far)shown=d<900||(ball.center.set(X,0,Z),e.sight.intersectsSphere(ball))}
+     if(!shown||best>far||best<from)continue // the nearer eye decides how fine a shape is
+     for(let k=0;k<16;k++)M.array[n*16+k]=v[i+k];for(let k=0;k<3;k++)C.array[n*3+k]=v[i+16+k];n++}}
+   q.o.visible=n>0;q.o.count=n;for(const t of [M,C]){t.clearUpdateRanges();t.addUpdateRange(0,n*t.itemSize);t.needsUpdate=true}
+  }
+ }
+
+ // The sea wall: boulders tipped in three rows, half buried on the land side and standing in the waves on the other. Galle Face
+ // has them at the foot of its wall. offset: metres inland from the edge of the sea. rise: how far each is lifted or sunk, in its own sizes.
+ const ROWS={r:[[1.25,.62,.3,-.3],[-.15,.8,.38,-.2],[-1.65,.72,.42,-.34]],w:[[-1.5,.62,.3,-.28],[-3.1,.7,.4,-.34]]},SHADES=[0xffffff,0xe6e0d8,0xc9c7c6,0xfff0dc,0xb9b2aa,0xdcd8d4]
+ function rocks(c,heap){
   let hash=(abs(c.j)*733+21)%2147483647;const roll=()=>((hash=hash*16807%2147483647)/2147483647)
-  const shades=[0x53483e,0x756451,0x464548,0x907b60]
-  for(let i=0;i<100;i++){
-   const z=c.j*CELL+i*1.6,q=at(z);if(c.j>=-12&&c.j<=33){
-    const x=env.shore(z)+.5+roll()*1.25;if(floor(x/CELL)!==c.i)continue
-    const k=.68+roll()*.47,turn=roll()*PI,a=roll()*.55,b=roll()*.6;if(q&&abs(x-q.x)<9)box(x,.03,z,k*1.45,k*.87,k*1.2,shades[i%4],turn,surf.rock,a,b,stone);continue
-   }
-   if(!q||q.k!=='r'||floor(q.x/CELL)!==c.i)continue
-   const y=level(z);for(let n=0;n<3;n++){const k=.62+roll()*.62;box(q.x+1.7-n*1.75+roll()*.9,.1+(y-.1)*n*.48,z+roll()*.9,k*1.4,k*.9,k*1.15,shades[floor(roll()*4)],roll()*6.3,surf.rock,roll()*.6,roll()*.6,boulders[n&1])}
+  for(let t=0;t<CELL;t+=1.28)for(const row of [0,1,2]){
+   const z=c.j*CELL+t+row*.43+roll()*.5,q=at(z),n=[roll(),roll(),roll(),roll(),roll(),roll(),roll()];if(!q)continue;const plan=ROWS[q.k]?.[row];if(!plan)continue
+   const [off,low,more,rise]=plan,x=q.x+off+(n[0]-.5)*.9;if(floor(x/CELL)!==c.i)continue
+   const k=low+more*n[1]*n[1],base=level(z),ground=q.k==='w'?base+.3-row*.35:base<-.5?max(base-.5,min(0,(off+.6)*.5)):-.05,i=floor(n[2]*3),tint=SHADES[floor(n[5]*6)]
+   for(const name of ['rock','far'])lay(heap,name+i,x,ground+rise*k,z,k*(.9+.25*n[3]),k*(.8+.35*n[5]),k*(.9+.25*n[4]),n[6]*6.283,(n[3]-.5)*.7,(n[4]-.5)*.7,tint)
   }
  }
 
  // ---- railway -----------------------------------------------------------------------------------------------------
- function track(list,root){
-  const bed=new Pile(),steel=new Pile(),rust=[.05,.03,.021],worn=[.42,.4,.38]
+ // A rail in section: foot, web and head. [out, up, next out, next up, shade], from the foot to the middle of the head.
+ const RAIL=[[.066,.037,.014,.062,.8],[.014,.062,.014,-.035,.42],[.036,-.035,.036,-.004,.9]],PLANK=.125
+ const wood=(list,shade=1)=>{ // blocks of old timber: [x, y, z, w, h, d, direction of the grain]
+  const p=[],n=[],u=[],c=[],f=[];for(const [x,y,z,w,h,d,along='x',part=0] of list){
+   const s=[w/2,h/2,d/2],g=along==='x'?0:along==='y'?1:2;for(let k=0;k<3;k++)for(const m of [-1,1]){if(k===1&&m<0&&y-s[1]<.01)continue
+    const a=k===g?(g+1)%3:g,b=3-k-a,q=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{const v=[0,0,0];v[k]=m*s[k];v[a]=i*s[a];v[b]=j*s[b];return v}),N=[0,0,0];N[k]=m
+    const e=(a===(k+1)%3?1:-1)*m>0?[0,1,2,0,2,3]:[0,2,1,0,3,2];for(const i of e){const v=q[i],at=[x+v[0],y+v[1],z+v[2]];p.push(...at);n.push(...N);u.push(at[g===a?a:b]/1.5+y,.504+PLANK*.93*min(1,max(0,(v[b]/(s[b]*2)+.5))));const k_=shade*(.55+.45*step(0,.35,at[1]));c.push(k_,k_,k_);f.push(part)}}}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.setAttribute('part',new T.Float32BufferAttribute(f,1));return g}
+ const sleeper=wood([[0,0,0,2.5,.16,.235]],1.5)
+ // One bay of the low fence between the track and the pavement: a post and three rails, stretched a little to fit.
+ const BAY=2.5,bay=wood([[0,.5,0,.15,1.16,.14,'y'],[BAY/2,.95,.06,BAY,.1,.05,'x',1],[BAY/2,.63,.06,BAY,.1,.05,'x',2],[BAY/2,.3,.06,BAY,.1,.05,'x',3]],.6)
+ shelf('sleeper',sleeper,surf.track,{reach:62,room:760});shelf('bay',bay,surf.track,{reach:230,room:380,cast:true})
+ function track(list,root,heap){
+  const bed=new Pile(),steel=new Pile()
   for(const {x,z,a,d} of list){
-   const X=cos(a),Z=-sin(a),K=max(1,round(d/9));let last=null
+   const X=cos(a),Z=-sin(a),K=max(1,round(d/9)),spots=[];let last=null
    for(let i=0;i<=K;i++){
-    const t=d*i/K,u=x+sin(a)*t,v=z+cos(a)*t,up=step(.3,4.5,near(u,v).best),c={u,v,t,y:-.055+.13*up,h:.105+.025*up},p=(c,o,y)=>[c.u+X*o,y,c.v+Z*o]
+    const t=d*i/K,u=x+sin(a)*t,v=z+cos(a)*t,up=step(.3,4.5,near(u,v).best),c={u,v,t,y:-.055+.13*up,h:.105+.025*up,up},p=(c,o,y)=>[c.u+X*o,y,c.v+Z*o];spots.push(c)
     if(last){
-     const A=last,B=c,strip=(pile,o,y,e,w,tint)=>pile.quad(p(A,o,A.y+y),p(B,o,B.y+y),p(B,e,B.y+w),p(A,e,A.y+w),[o,A.t],[o,B.t],[e,B.t],[e,A.t],tint,tint===rust)
-     strip(bed,-2.9,-.2,-1.75,0);strip(bed,-1.75,0,1.75,0);strip(bed,1.75,0,2.9,-.2)
-     for(const o of [-.84,.84]){const h=(A.h+B.h)/2;strip(steel,o-.045,-.02,o-.035,h,rust);strip(steel,o-.035,h,o+.035,h,worn);strip(steel,o+.035,h,o+.045,-.02,rust)}
+     const A=last,B=c,strip=(pile,o,y,e,w,m,tint,up)=>pile.quad(p(A,o,A.y+y),p(B,o,B.y+y),p(B,e,B.y+w),p(A,e,A.y+w),...m,tint,up),flat=(o,e)=>[[o,A.t],[o,B.t],[e,B.t],[e,A.t]]
+     strip(bed,-3.7,-.24,-1.75,0,flat(-3.7,-1.75));strip(bed,-1.75,0,1.75,0,flat(-1.75,1.75));strip(bed,1.75,0,3.7,-.24,flat(1.75,3.7))
+     for(const o of [-.84,.84]){
+      const H=(A.h+B.h)/2+.04,at=v=>v<=0?H+v:v,run=(v,w)=>[[A.t/1.6,v],[B.t/1.6,v],[B.t/1.6,w],[A.t/1.6,w]];let v=.03+.2*(o>0)
+      for(const [e,y,f,w,shade] of RAIL){const tint=[shade,shade,shade];strip(steel,o-e,at(y),o-f,at(w),run(v,v+.04),tint);strip(steel,o+f,at(w),o+e,at(y),run(v+.09,v+.05),tint);v+=.012}
+      strip(steel,o-.036,H-.004,o+.036,H,run(-3,-1.01),[1,1,1],true)}
     }
     last=c
    }
+   for(let t=.34;t<d;t+=.68){const f=t/d*K,i=min(K-1,floor(f)),A=spots[i],B=spots[i+1],g=f-i;if(min(A.up,B.up)<.75)continue;const n=noise(x+t,z);lay(heap,'sleeper',A.u+(B.u-A.u)*g+X*(n-.5)*.12,A.y+(B.y-A.y)*g-.045+.016*n,A.v+(B.v-A.v)*g+Z*(n-.5)*.12,1,1,1,a+(n-.5)*.03,0,0,[0xffffff,0xd8d2cc,0xb8b0a8,0xf0dcc8][floor(n*4)])}
   }
-  bed.add(surf.gravel,root);steel.add(surf.metal,root)
+  bed.add(surf.gravel,root);steel.add(surf.track,root);fence(list,heap)
+ }
+ // Runs beside the track nearest to the road, on the strip between it and the pavement. Left out where there is no room for it.
+ const off=(q,x,z)=>{const f=min(q.d,max(0,(x-q.x)*sin(q.a)+(z-q.z)*cos(q.a)));return hypot(x-q.x-sin(q.a)*f,z-q.z-cos(q.a)*f)}
+ function fence(list,heap){
+  const others=(env.rails?.()||list).filter(q=>list.some(o=>abs(o.x-q.x)<130&&abs(o.z-q.z)<130))
+  for(const q of list){
+   const K=max(1,round(q.d/BAY));let last=null
+   for(let i=0;i<=K;i++){
+    const t=q.d*i/K,x=q.x+sin(q.a)*t,z=q.z+cos(q.a)*t,k=near(x,z);let post=null
+    const l=hypot(k.X-x,k.Z-z)||1
+    // The road must lie straight across. Where its next piece has not been loaded yet, the nearest point is the end of the last one.
+    if(k.R&&k.best>3.55&&k.best<8.6&&/Marine Drive/.test(k.R.n||'')&&abs((k.X-x)*sin(q.a)+(k.Z-z)*cos(q.a))<l*.3){
+     const want=min(3.1,max(2.1,k.best-2.05)),o=k.best-want,X=x+(k.X-x)/l*o,Z=z+(k.Z-z)/l*o
+     if(abs(near(X,Z).best-want)<.3&&!others.some(r=>r!==q&&off(r,X,Z)<o-.05))post=[X,Z]}
+    // Somebody has always taken a bay out to get to the sea.
+    if(post&&last&&noise(round(post[0]),round(post[1]))>.035){const [X,Z]=last,d=hypot(post[0]-X,post[1]-Z);if(d>1.2&&d<3.8){const n=noise(X,Z),m=noise(Z,X);lay(heap,'bay',X,-.08-.09*n,Z,d/BAY,.92+.16*m,1,-Math.atan2(post[1]-Z,post[0]-X),(n-.5)*(m>.86?.36:.09),(m-.5)*.045,[0xffffff,0xd9d4ce,0xb9b2ac,0xf2e2d0][floor(m*4)])}}
+    last=post
+   }
+  }
  }
 
  // ---- grass tufts ---------------------------------------------------------------------------------------------------
@@ -230,17 +289,17 @@ export function createGround(env){
    const w=q=>q.k==='b'?min(70,q.room-5):q.k==='r'?1:-5,A=w(a),B=w(b),o=a.k==='b'?14:4;tri(d,[a.x-9,z,1],[b.x-9,z+10,1],[b.x+B,z+10,1],SAND);tri(d,[a.x-9,z,1],[b.x+B,z+10,1],[a.x+A,z,1],SAND);tri(d,[a.x+A,z,1],[b.x+B,z+10,1],[b.x+B+o,z+10,0],SAND);tri(d,[a.x+A,z,1],[b.x+B+o,z+10,0],[a.x+A+o,z,0],SAND)}
   // Nothing grows in the sea.
   for(let m=0;m<16;m++){const z=c.j*CELL+m*10,a=at(z),b=at(z+10);if(!a||!b||a.k==='h'||max(a.x,b.x)<edge[0])continue;const o=edge[0]-9;tri(d,[o,z,1],[o,z+10,1],[min(edge[2]+9,b.x-2),z+10,1],WALL);tri(d,[o,z,1],[min(edge[2]+9,b.x-2),z+10,1],[min(edge[2]+9,a.x-2),z,1],WALL)}
-  const q=at((c.j+.5)*CELL);if(q&&abs(q.x-edge[0])<900)for(let k=-3;k<4;k++)shoreline(c.j+k);rocks(c)
+  const q=at((c.j+.5)*CELL);if(q&&abs(q.x-edge[0])<900)for(let k=-3;k<4;k++)shoreline(c.j+k);const heap={root:c.root,x:(c.i+.5)*CELL,z:(c.j+.5)*CELL,lists:{},on:false};rocks(c,heap)
   for(const [j,o] of rows)if(abs(j-c.j)>8){s.remove(o);o.traverse(m=>m.geometry?.dispose());rows.delete(j)}
   piles.w.add(surf.land,c.root,BED+.5);piles.c.add(surf.concrete,c.root,BED+.5);piles.s.add(surf.sand,c.root,BED+.5)
-  if(tracks.length)track(tracks,c.root)
+  if(tracks.length)track(tracks,c.root,heap);if(Object.keys(heap.lists).length){heaps.add(heap);laid++}
   if(d.length){const g=ground.ink=new T.BufferGeometry();g.setAttribute('dab',new T.BufferAttribute(new Float32Array(d),4));g.setDrawRange(0,d.length/4)}
   built.set(c.i+':'+c.j,ground);for(const [k,g] of built)if(abs(g.i-c.i)>5||abs(g.j-c.j)>5){g.ink?.dispose();built.delete(k)}
   paint(c)
   return true
  }
  // Hidden, so their shaders are ready before the car first meets water, sand or a railway.
- for(const m of [surf.sea,surf.lake,surf.sand,surf.gravel,surf.concrete,surf.paver,surf.metal,lid]){const o=new T.Mesh(new T.BufferGeometry(),m);o.visible=false;s.add(o)}
+ for(const m of [surf.sea,surf.lake,surf.sand,surf.gravel,surf.track,surf.concrete,surf.paver,lid]){const o=new T.Mesh(new T.BufferGeometry(),m);o.visible=false;s.add(o)}
  // area and rail only claim their pieces. cell draws everything once all of them are known.
- return {area:()=>true,rail:()=>true,cell}
+ return {area:()=>true,rail:()=>true,cell,update}
 }

@@ -76,7 +76,7 @@ class Batch{
 
 export function createRoads({surf,street}){
  if(!surf)return null
- const looks=roadSurfaces(surf),wrapped=new WeakMap(),B={road:new Batch({uv:2,edge:4,lane:4,junc:4}),kerb:new Batch({stone:3}),paver:new Batch({uv:2,part:3}),verge:new Batch({uv:2}),rail:new Batch({uv:2})},high=createRaised({surf,Batch})
+ const looks=surf.roads=roadSurfaces(surf),wrapped=new WeakMap(),B={road:new Batch({uv:2,edge:4,lane:4,junc:4}),kerb:new Batch({stone:3}),paver:new Batch({uv:2,part:3}),verge:new Batch({uv:2}),rail:new Batch({uv:2})},high=createRaised({surf,Batch})
  let index,cells,nodes=new Map(),hoods=new Map(),sides=new Map(),rims=new Map(),rings=new Map(),loaded=null,waiting=false
  // What is worked out about a road holds until the next part of the map arrives.
  const fresh=()=>{if(index.data===loaded)return;loaded=index.data;for(const m of [nodes,hoods,sides,rims,rings])m.clear()}
@@ -90,7 +90,8 @@ export function createRoads({surf,street}){
   const tone=seed('~'),age=seed('@338640'),one=t.one==='yes',style=main||quick&&t.w>6?(one?ONEWAY:rank>4||rank>3&&(WIDE.test(t.n)||town&&tone>.6)?DOUBLE:DASHED):t.n||one?PLAIN:t.w<6&&roll>.66?CONCRETE:roll>.4?DUSTY:PLAIN
   // open: no kerb, the asphalt ends in dirt. line: 1 yellow by the kerb, 2 white along an open verge, 3 an expressway with a paved shoulder outside its line. solid: an unbroken centre line.
   const open=!lift&&(!main||edge.raised<2),line=quick&&one&&t.w>=10?3:quick||lift&&main&&one?2:rank>3?(open?2:1):rank>2?(open?(tone<.5?2:0):1):rank===2&&roll<.3?1:0
-  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone:quick?age*.3:lift?age*.6:age,lift,quick,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55||lift&&!quick&&/fly ?over/i.test(name),block:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t),up:lift?(x,z)=>heightOn(t,x,z):null}
+  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone:t.n==='Marine Drive'?.04:quick?age*.3:lift?age*.6:age, // Marine Drive was laid new not long ago
+   lift,quick,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55||lift&&!quick&&/fly ?over/i.test(name),block:t.n==='Marine Drive'?.3:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t),up:lift?(x,z)=>heightOn(t,x,z):null}
   // Wider roads lie over narrower ones, and no two crossing ways share a level, so nothing flickers where they overlap.
   g.y=.004+rank*.0024+(Math.abs(way)%5)*.0004
   wrapped.set(t,g);return g}

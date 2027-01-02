@@ -1,8 +1,9 @@
 # Builds the people for the photo look from Microsoft Rocketbox (MIT licence, see docs/licenses.txt): docs/photo/crowd.bin, crowd.webp and crowd-n.jpg.
-# usage: python photo/people-real.py <rocketbox/Assets> <blender.exe> <folder for temporary files> [--view]
+# usage: python photo/people-real.py <rocketbox/Assets> <blender.exe> <folder for temporary files>
 # Rocketbox gives the bodies, faces, folds and movements. Their own colours are taken out here and given back by photo/crowd.js, person by
 # person. Sarongs, sarees, skirts, hair without a hat, short sleeves, umbrellas and bags are made here.
 import sys,os,subprocess,pickle,importlib.util
+sys.dont_write_bytecode=True # compiled copies hold the path of this computer, and the repo is public
 here=os.path.dirname(os.path.abspath(__file__));spec=importlib.util.spec_from_file_location('kit',here+'/people-kit.py');kit=importlib.util.module_from_spec(spec);spec.loader.exec_module(kit)
 from importlib import import_module
 import numpy as np
@@ -20,6 +21,10 @@ MAN,WOMAN,CHILD=av['Male_Adult_12'],av['Female_Adult_06'],av['Male_Child_02'] # 
 WORK,BOY,KURTA,PILOT,KAMEEZ=av['Wood_Male_01'],av['Male_Child_02'],av['Male_Adult_15'],av['Pilot_Female_02'],av['Female_Adult_06']
 sheet=Sheet()
 
+def blur(a,r):
+ k=np.exp(-.5*(np.arange(-int(3*r)-1,int(3*r)+2)/r)**2);k/=k.sum();a=np.asarray(a,np.float32);h=len(k)//2
+ for ax in (0,1):b=np.pad(a,[(h,h) if i==ax else (0,0) for i in (0,1)],'edge');a=sum(w*np.take(b,np.arange(a.shape[ax])+i,ax) for i,w in enumerate(k))
+ return a
 # ---- pictures: every piece loses its own colour and keeps only how much lighter or darker, or how much redder, each spot is
 TILE={'m110':(0,2),'cm012':(1,2),'m204':(2,2),'f169':(3,2),'f202':(0,3),'made':(1,3)}
 def lay(a,part,tile,rows,plain=None):
@@ -30,7 +35,8 @@ def lay(a,part,tile,rows,plain=None):
   else:
    mean=c[own].mean(0);lum=(grey/(mean@GREY))[...,None]
    if mode=='skin':v=np.clip(lum**strength*(.45+.55*np.clip(c/mean/np.maximum(lum,1e-3),.6,1.6)),0,1.5)*.4
-   else:v=np.clip(np.repeat(lum,3,2)**strength,0,2.2)*.4
+   else:
+    w_=own.astype(np.float32);broad=blur(lum[...,0]*w_,22)/np.maximum(blur(w_,22),.02);lum=np.where(wide[...,None],lum/np.maximum(broad,.2)[...,None]**.85,lum);v=np.clip(np.repeat(lum,3,2)**strength,0,2.2)*.4
   ink[put]=v[put];lie[put]=d[put]
  if plain: # covers a print with plain cloth from elsewhere on the same garment
   (x0,y0,x1,y1),(fx,fy)=[[int(v*n) for v in q] for q in plain];w,h=x1-x0,y1-y0;u=np.minimum(np.minimum(np.arange(w),np.arange(w)[::-1])[None],np.minimum(np.arange(h),np.arange(h)[::-1])[:,None])/(.025*n);u=np.clip(u,0,1)[...,None]
@@ -70,7 +76,7 @@ def hang(m,level,hem,like,rows=5,loose=1.,cloth=None,thigh=.45):
  P,uv,q,W=map(np.concatenate,(P,uv,q,W));base=len(m.P);tri=[]
  if cloth:
   # Cloth from another garment: front and back are looked up apart, so that no triangle jumps across the picture.
-  f_,b_,_=closest(P,cloth.P,cloth.tri);uv,q=mixed(cloth.uv,cloth.tri,f_,b_),mixed(cloth.q,cloth.tri,f_,b_)
+  f_,b_,_=closest(P,cloth.P,cloth.tri);uv=mixed(cloth.uv,cloth.tri,f_,b_)
  idx=(lambda j,v:base+j*n+at[v]) if cloth else (lambda j,v:v if j==0 else base+(j-1)*n+at[v])
  for j in range(rows):
   for a,b in rim:tri+=[[idx(j,b),idx(j,a),idx(j+1,a)],[idx(j,b),idx(j+1,a),idx(j+1,b)]]
@@ -97,10 +103,6 @@ def painted_places(a,part,which,n):
   if abs(d)<1e-9:continue
   u=((b_[1]-c_[1])*(x-c_[0])+(c_[0]-b_[0])*(y-c_[1]))/d;v=((c_[1]-a_[1])*(x-c_[0])+(a_[0]-c_[0])*(y-c_[1]))/d;w=1-u-v;k=(u>-.06)&(v>-.06)&(w>-.06);out[lo[1]:hi[1],lo[0]:hi[0]][k]=(u[...,None]*p[0]+v[...,None]*p[1]+w[...,None]*p[2])[k]
  return out
-def blur(a,r):
- k=np.exp(-.5*(np.arange(-int(3*r)-1,int(3*r)+2)/r)**2);k/=k.sum();a=np.asarray(a,np.float32);h=len(k)//2
- for ax in (0,1):b=np.pad(a,[(h,h) if i==ax else (0,0) for i in (0,1)],'edge');a=sum(w*np.take(b,np.arange(a.shape[ax])+i,ax) for i,w in enumerate(k))
- return a
 rng=np.random.default_rng(5)
 def spread(img,known,times=14): # carries the edge of a piece outwards, so that nothing else shines through at its seams
  img,known=img.copy(),known.copy()
@@ -203,8 +205,8 @@ RINGS={'woman':(1.08,1.34),'man':(1.16,1.36)}
 REST={k:[belt(legs(b.head,b,1.)[0],RINGS[k][0])[0],belt(legs(b.head,b,1.)[1],RINGS[k][1])[0]] for k,b in (('woman',WOMAN),('man',MAN))}
 def spot(m,avatar_tile,uv,tint):m=m.copy();m.uv=place(avatar_tile,np.tile(uv,(len(m.P),1))+(m.q-m.q.mean(0))*.05);return m.paint(tint)
 def blouse_(torso,low,neck=.122):
- m=cut(torso,torso.P[:,1]-low);m=cut(m,np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1)-neck);uv=inside(m.uv);front=uv[:,1]<.535;uv[front,1]=2*.535-uv[front,1];d=np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1);edge=d<neck+.045;good=np.flatnonzero(~edge&(m.P[:,1]>1.25)) # the lining of the old collar is dark, so the edge takes its cloth from further out
- for i in np.flatnonzero(edge):uv[i]=uv[good[((m.P[good]-m.P[i]-unit(m.P[i]-[0,1.47,-.015])*.03)**2).sum(1).argmin()]]
+ m=cut(torso,torso.P[:,1]-low);m=cut(m,np.linalg.norm((m.P-[0,1.49,.006])*[1.22,.95,1.05],axis=1)-neck);uv=inside(m.uv);front=uv[:,1]<.535;uv[front,1]=2*.535-uv[front,1];d=np.linalg.norm((m.P-[0,1.49,.006])*[1.22,.95,1.05],axis=1);edge=d<neck+.045;good=np.flatnonzero(~edge&(m.P[:,1]>1.25)) # the lining of the old collar is dark, so the edge takes its cloth from further out
+ for i in np.flatnonzero(edge):uv[i]=uv[good[((m.P[good]-m.P[i]-unit(m.P[i]-[0,1.47,.006])*.03)**2).sum(1).argmin()]]
  m.uv=place(TILE['f169'],uv);return m
 def no_sleeve(m): # cloth over the shoulder follows the shoulder, not the arm
  for s_ in 'LR':m.W[:,B[s_+' Clavicle']]+=m.W[:,B[s_+' UpperArm']];m.W[:,B[s_+' UpperArm']]=0
@@ -224,20 +226,36 @@ def saree(kandy=False):
 SHOES=lambda body,tint=RAW:ground(WORK.take(0,[8,9,11,12],TILE['m110'],tint) if body is MAN else refit(WORK.take(0,[8,9,11,12],TILE['m110'],tint),MAN,body,.97),body)
 def bare_arms(body):m=BOY.take(0,[0,1],TILE['cm012'],SKIN);return m if body is BOY else refit(m,BOY,body,.98)
 def long_legs(a,which,tile,top):m=a.take(0,which,TILE[tile],LOWER);return cut(m,top-m.P[:,1])
+def button_band(top,hem): # the strip with the buttons runs on down to the hem
+ y=np.linspace(1.125,hem,8);x=np.array([-.024,.004]);P=np.array([[x_,y_,.3] for y_ in y for x_ in x]);A,C_,D_=(top.P[top.tri[:,i]] for i in range(3))
+ for p in P: # the cloth straight behind each point
+  d=(C_[:,0]-A[:,0])*(D_[:,1]-A[:,1])-(D_[:,0]-A[:,0])*(C_[:,1]-A[:,1]);ok=np.abs(d)>1e-12;d=np.where(ok,d,1);u=((p[0]-A[:,0])*(D_[:,1]-A[:,1])-(D_[:,0]-A[:,0])*(p[1]-A[:,1]))/d;v=((C_[:,0]-A[:,0])*(p[1]-A[:,1])-(p[0]-A[:,0])*(C_[:,1]-A[:,1]))/d;q=ok&(u>-.01)&(v>-.01)&(u+v<1.01);z=A[:,2]*(1-u-v)+C_[:,2]*u+D_[:,2]*v;p[2]=z[q].max() if q.any() else .15
+ src=WORK.take(0,[2],TILE['m110'],UPPER);back=P.copy();back[:,1]=1.13+(1.125-P[:,1])*.62;f_,b_,_=closest(back+[0,0,.01],src.P,src.tri);uv=mixed(src.uv,src.tri,f_,b_);q=mixed(src.q,src.tri,f_,b_);i=np.arange(0,14,2);tri=np.concatenate([np.stack([i,i+2,i+1],1),np.stack([i+1,i+2,i+3],1)]);f_,b_,_=closest(P,top.P,top.tri);P[:,2]+=.004;return Mesh(P,mixed(top.N,top.tri,f_,b_),uv,q,mixed(top.W,top.tri,f_,b_),np.full(len(P),UPPER),tri)
 def shirt_top(hem=.83,at=.72,thigh=.45):
- T=TILE['m110'];top=hang(WORK.take(0,[2],T,UPPER),1.1,hem,KURTA.take(0,[2,11,12],T,UPPER),6,1.05,thigh=thigh);return [top,WORK.take(0,[6],T,UPPER)]+[short(WORK.take(0,[i],T,UPPER),s,WORK,at) for s,i in (('R',3),('L',4))]
+ T=TILE['m110'];top=hang(WORK.take(0,[2],T,UPPER),1.1,hem,KURTA.take(0,[2,11,12],T,UPPER),6,1.05,thigh=thigh,cloth=KURTA.take(0,[2],TILE['m204'],UPPER));return [top,button_band(top,hem),WORK.take(0,[6],T,UPPER)]+[short(WORK.take(0,[i],T,UPPER),s,WORK,at) for s,i in (('R',3),('L',4))]
 def man_shirt():return Mesh.join([*shirt_top(),long_legs(WORK,[5,7],'m110',.9),SHOES(MAN),bare_arms(MAN)])
 def man_slippers():return Mesh.join([*shirt_top(.8,.8),long_legs(KURTA,[7,8],'m204',.87),bare_arms(MAN),bare_feet(MAN)])
 def man_office():
  T=TILE['m110'];t=WORK.take(0,[5,7],T,LOWER);top=cut(t,t.P[:,1]-.9);belt_=inside(top.uv)[:,1]>.968;top=top.pick(belt_[top.tri].all(1)).paint(EXTRA);top.P=top.P+top.N*.004
  return Mesh.join([WORK.take(0,[2,3,4,6],T,UPPER),long_legs(KURTA,[7,8],'m204',1.02),top,WORK.take(0,[0,1],T,SKIN),SHOES(MAN)])
+def man_loose(): # a long-sleeved shirt worn over the trousers, its sleeves turned up
+ T=TILE['m110'];body_=shirt_top(.82)[:2];arms=[]
+ for s_,i in (('R',3),('L',4)):
+  m=WORK.take(0,[i],T,UPPER);a,b_,c_=(MAN.head[B[s_+k]] for k in (' UpperArm',' Forearm',' Hand'));t=((m.P-b_)@(c_-b_))/((c_-b_)@(c_-b_));arms.append(cut(m,.34-t))
+ return Mesh.join([*body_,*arms,long_legs(WORK,[5,7],'m110',.88),bare_arms(MAN),bare_feet(MAN)])
+def man_shorts():
+ pants=refit(BOY.take(0,[6,7],TILE['cm012'],LOWER),BOY,MAN,1.04);calf=refit(BOY.take(0,[8,9],TILE['cm012'],SKIN),BOY,MAN,1.);return Mesh.join([tee(MAN),chest_skin(MAN),cut(pants,.86-pants.P[:,1]),cut(calf,calf.P[:,1]-.14),bare_arms(MAN),bare_feet(MAN)])
 def tee(body):m=BOY.take(0,[2,3,4,5,16],TILE['cm012'],UPPER);return m if body is BOY else refit(m,BOY,body)
 def chest_skin(body):m=BOY.take(1,[0],faces['boy']['tile'],BARE);m=cut(m,1.235-m.P[:,1]);m.P=m.P-m.N*.002;return refit(m,BOY,body)
 def under(top): # the skin that shows inside a neckline, kept just below the cloth
- m=chest_skin(WOMAN);m=cut(m,.175-np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));f_,b_,_=closest(m.P,top.P,top.tri);on=mixed(top.P,top.tri,f_,b_);n_=unit(mixed(top.N,top.tri,f_,b_));h_=((m.P-on)*n_).sum(1);near_=step(.09,.05,np.linalg.norm(m.P-on,axis=1))*step(.085,.115,np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));m.P=m.P-n_*((h_+.005)*near_)[:,None];return m
+ m=chest_skin(WOMAN);m=cut(m,.175-np.linalg.norm((m.P-[0,1.49,.006])*[1.22,.95,1.05],axis=1));f_,b_,_=closest(m.P,top.P,top.tri);on=mixed(top.P,top.tri,f_,b_);n_=unit(mixed(top.N,top.tri,f_,b_));h_=((m.P-on)*n_).sum(1);near_=step(.09,.05,np.linalg.norm(m.P-on,axis=1))*step(.085,.115,np.linalg.norm((m.P-[0,1.49,.006])*[1.22,.95,1.05],axis=1));m.P=m.P-n_*((h_+.005)*near_)[:,None];return m
 def man_tee():return Mesh.join([tee(MAN),chest_skin(MAN),long_legs(WORK,[5,7],'m110',.85),bare_arms(MAN),bare_feet(MAN)])
+def man_sarong_cloth(top=.9,gap=.012):form=WORK.take(0,[2,5,7],TILE['m110'],UPPER);return tube('sarong',MAN,form.P[form.P[:,1]<1.1],sarong_folds,top,.07,*RINGS['man'],REST['man'],LOWER,48,18,gap)
 def man_sarong():
- form=WORK.take(0,[2,5,7],TILE['m110'],UPPER);cloth=tube('sarong',MAN,form.P[form.P[:,1]<1.1],sarong_folds,.9,.07,*RINGS['man'],REST['man'],LOWER,48,18,.012);return Mesh.join([*shirt_top(thigh=.08),cloth,bare_arms(MAN),bare_feet(MAN,.2)])
+ return Mesh.join([*shirt_top(thigh=.08),man_sarong_cloth(),bare_arms(MAN),bare_feet(MAN,.2)])
+def man_sarong_tee():
+ s=man_sarong_cloth(1.0,.02);t=tee(MAN);k=step(.93,.995,s.P[:,1]);f_,b_,_=closest(s.P,t.P,t.tri);on=mixed(t.P,t.tri,f_,b_)+mixed(t.N,t.tri,f_,b_)*.006;s.P=s.P*(1-k[:,None])+on*k[:,None] # knotted tight at the waist
+ return Mesh.join([cut(t,np.where(np.abs(t.P[:,0])>.24,1,t.P[:,1]-.955)),chest_skin(MAN),s,bare_arms(MAN),bare_feet(MAN,.2)])
 def man_kurta():T=TILE['m204'];return Mesh.join([KURTA.take(0,[2,5,6,9,10,11,12,15,16],T,UPPER),KURTA.take(0,[7,8],T,LOWER),KURTA.take(0,[0,1],T,SKIN),KURTA.take(0,[3,4,13,14],T,RAW)])
 def collar(body):m=refit(WORK.take(0,[6],TILE['m110'],UPPER),MAN,body);c=m.P.mean(0);m.P=c+(m.P-c)*[1.34,.9,1.3];m.P[:,1]+=1.14-m.P[:,1].min();return m
 def socks():calf=BOY.take(0,[8,9],TILE['cm012'],SKIN);k=cut(calf,.2-calf.P[:,1]);k.P=k.P+k.N*.004;return [cut(calf,calf.P[:,1]-.19),spot(k,TILE['cm012'],(.5,.8),UPPER)]
@@ -256,6 +274,8 @@ def woman_skirt():
  top=hang(woman_top(),1.13,.935,Shape([(1.13,.148,.116,0),(1.0,.182,.142,-.015),(.91,.2,.16,-.02)]),3,cloth=plain_cloth(),thigh=.05);return Mesh.join([top,under(top),skirt,woman_arms(),bare_feet(WOMAN,.44)])
 def woman_trousers():
  top=hang(woman_top(),1.13,.84,Shape([(1.13,.148,.116,0),(1.0,.182,.145,-.015),(.82,.205,.168,-.025)]),6,cloth=plain_cloth());T=TILE['f169'];return Mesh.join([top,under(top),long_legs(PILOT,[3,4],'f169',.9),woman_arms(),bare_feet(WOMAN)])
+def woman_frock(): # a plain short-sleeved dress to below the knee
+ top=hang(woman_top(),1.13,.4,Shape([(1.13,.148,.118,0),(1.0,.185,.15,-.015),(.85,.215,.185,-.02),(.38,.275,.25,-.01)]),10,cloth=plain_cloth(),thigh=.2);low=top.P[:,1]<.95;top.W[low]=ring_weights(top.P[low],WOMAN,REST['woman'],.95);a=np.arctan2(top.P[:,0],top.P[:,2]);k=step(.95,.6,top.P[:,1]);top.P=top.P+top.N*(k*.011*np.sin(a*9+1.5*np.sin(a*2)))[:,None];top.N=unit(top.N*(1-k[:,None])+smooth_normals(top.P,top.tri)*k[:,None]);return Mesh.join([top,under(top),woman_arms(),bare_feet(WOMAN,.5)])
 def woman_kameez():
  T=TILE['f202'];torso=hang(woman_top(),1.13,.46,KAMEEZ.take(0,[2,5,10,11],T,UPPER),9,cloth=plain_cloth());low=torso.P[:,1]<.92;torso.W[low]=ring_weights(torso.P[low],WOMAN,REST['woman'],.92);over=torso.copy();over.N=smooth_normals(over.P,over.tri)
  path=[[-.085,.95,-.17],[-.09,1.15,-.15],[-.1,1.38,-.12],[-.11,1.47,-.04],[-.085,1.4,.06],[-.045,1.325,.115],[0,1.30,.13],[.045,1.325,.115],[.085,1.4,.06],[.11,1.47,-.04],[.1,1.38,-.12],[.09,1.15,-.15],[.085,.95,-.17]]
@@ -299,7 +319,7 @@ grown=lambda q:refit(q,GIRL,WOMAN)
 faces.update(tied2=graft(faces['tied'],faces['scarf'],(0,4)),plaits=graft(faces['tied'],faces['girl'],(1,4),fit=grown),bearded=graft(faces['short'],faces['beard'],(2,4),wide=.074,down=.15,up=.045),goatee=graft(faces['neat'],faces['cap'],(3,4),wide=.066,down=.135,up=.045))
 heads.update(tied2=(whole(faces['tied2']),WOMAN),bearded=(whole(faces['bearded']),MAN),goatee=(whole(faces['goatee']),MAN))
 heads['girlscarf']=(bare(refit(head(faces['girl']),GIRL,CHILD)),CHILD);heads['plaits']=(Mesh.join([refit(whole(faces['plaits']),WOMAN,CHILD),plaits()]),CHILD)
-MAKE=dict(shirt=(man_shirt,MAN),slippers=(man_slippers,MAN),office=(man_office,MAN),tee=(man_tee,MAN),sarong=(man_sarong,MAN),kurta=(man_kurta,MAN),saree=(saree,WOMAN),osariya=(lambda:saree(True),WOMAN),skirt=(woman_skirt,WOMAN),trousers=(woman_trousers,WOMAN),kameez=(woman_kameez,WOMAN),scarf=(woman_scarf,WOMAN),dress=(woman_dress,WOMAN),schoolboy=(boy_school,CHILD),schoolgirl=(girl_school,CHILD))
+MAKE=dict(shirt=(man_shirt,MAN),slippers=(man_slippers,MAN),office=(man_office,MAN),tee=(man_tee,MAN),loose=(man_loose,MAN),shorts=(man_shorts,MAN),sarong=(man_sarong,MAN),sarongtee=(man_sarong_tee,MAN),kurta=(man_kurta,MAN),saree=(saree,WOMAN),osariya=(lambda:saree(True),WOMAN),skirt=(woman_skirt,WOMAN),frock=(woman_frock,WOMAN),trousers=(woman_trousers,WOMAN),kameez=(woman_kameez,WOMAN),scarf=(woman_scarf,WOMAN),dress=(woman_dress,WOMAN),schoolboy=(boy_school,CHILD),schoolgirl=(girl_school,CHILD))
 bodies={k:(f(),body) for k,(f,body) in MAKE.items()}
 # ---- things people carry. Shaped round the body in the pose that goes with them, then tied to a hand, the back or the hips.
 PLAIN={'black':(.72,.03,.02),'metal':(.80,.03,.32),'stone':(.88,.03,.27),'white':(.96,.03,.62)} # flat colours in a corner of the shared picture
@@ -317,14 +337,16 @@ def box(c,size,tint,colour=None,power=.35,a=14,d=8):
 def still(src,body,n=1):
  T,H=turns_of(moves['f_idle_neutral_01' if src is WOMAN else 'm_idle_neutral_01'],src,None);return T[:n].copy(),H[:n,0]*body.head[0,1]/src.head[0,1]
 HOLD=dict(umbrella=lambda T,b:arm(T,b,'R',(-.14,-.97,.08),(.14,.86,.44)),phone=lambda T,b:(arm(T,b,'R',(-.12,-.96,.2),(.34,.42,.82)),nod(T,.34)),talk=lambda T,b:(arm(T,b,'R',lambda t:(-.2,-.95,.2+.1*np.sin(6.283*3*t)),lambda t:(.1+.18*np.sin(6.283*3*t+1),-.05+.42*np.sin(6.283*3*t),.85)),nod(T,.05)))
+HOLD['behind']=lambda T,b:[arm(T,b,s_,(k*.2,-.93,-.3),(-k*.62,-.62,-.5)) for s_,k in (('L',1),('R',-1))]
+HOLD['fold']=lambda T,b:[arm(T,b,'L',(.16,-.95,.3),(-.86,.1,.55)),arm(T,b,'R',(-.16,-.95,.26),(.84,.3,.5))]
 def nod(T,a):q=axis((1,0,0),a*.4);T[:,B['Neck']]=T[:,B['Neck']]@q;T[:,B['Head']]=T[:,B['Head']]@axis((1,0,0),a)
 def palm(T,J,body,s_):return J[0,B[s_+' Hand']]+T[0,B[s_+' Hand']]@((body.head[B[s_+' Hand']]-body.head[B[s_+' Forearm']])*.42)
 def umbrella():
  b=WOMAN;T,h=still(WOMAN,b);HOLD['umbrella'](T,b);J=chain(T,h,b);G=palm(T,J,b,'R');A=unit(np.array([.10,.95,-.26]));X=unit(np.cross(A,[0,0,1]));Z=np.cross(X,A);top=G+A*.80
  def canopy(u,v):q=u*8;f=q-np.floor(q);a=u*2*np.pi;r_=.48*v*(np.cos(np.pi/8)/np.cos((f-.5)*np.pi/4)*.75*v+1-.75*v);y=.17*(1-v*v*.95)-.17+.012*v*np.abs(f-.5)*-2;return top+A*y[:,None]+np.cos(a)[:,None]*X*r_[:,None]+np.sin(a)[:,None]*Z*r_[:,None]
  return tied(Mesh.join([flat(*grid(canopy,32,5),EXTRA),rod(G-A*.09,top+A*.04,.005,RAW,'metal'),rod(G-A*.1,G+A*.05,.013,RAW,'black')]),T[0],J[0],b,'R Hand')
-def carrier(): # a thin shop bag with its two ears
- b=MAN;T,h=still(MAN,b);J=chain(T,h,b);G=palm(T,J,b,'L')-[0,.03,0];bag=lambda u,v:np.stack([G[0]+np.sin(u*6.283)*(.028+.045*np.sin(np.clip(v*1.1,0,1)*np.pi)**.6)*(1+.12*np.sin(u*25+v*9)),G[1]-.13-.27*v+.03*np.cos(u*12.57)*(1-v),G[2]+np.cos(u*6.283)*(.075+.045*np.sin(np.clip(v*1.05,0,1)*np.pi)**.6)*(1+.07*np.sin(u*19-v*7))*np.where(v>.97,.3,1)],1)
+def carrier(b=MAN): # a thin shop bag with its two ears
+ T,h=still(b,b);J=chain(T,h,b);G=palm(T,J,b,'L')-[0,.03,0];bag=lambda u,v:np.stack([G[0]+np.sin(u*6.283)*(.028+.045*np.sin(np.clip(v*1.1,0,1)*np.pi)**.6)*(1+.12*np.sin(u*25+v*9)),G[1]-.13-.27*v+.03*np.cos(u*12.57)*(1-v),G[2]+np.cos(u*6.283)*(.075+.045*np.sin(np.clip(v*1.05,0,1)*np.pi)**.6)*(1+.07*np.sin(u*19-v*7))*np.where(v>.97,.3,1)],1)
  return tied(Mesh.join([flat(*grid(bag,16,7),EXTRA)]+[rod(G+[0,0,0],G+[0,-.13,k],.006,EXTRA) for k in (-.07,.07)]),T[0],J[0],b,'L Hand')
 def handbag():
  b=WOMAN;T,h=still(WOMAN,b);J=chain(T,h,b);c=J[0,B['Pelvis']]+[-.215,.06,-.035];shoulder=J[0,B['R Clavicle']]+[-.05,.022,-.012];parts=[box(c,(.085,.2,.27),EXTRA,power=.45)]
@@ -341,13 +363,18 @@ def sit(T,body):
 HOLD['sit']=sit
 def seat(): # a low cement wall to sit on, long enough for two
  b=MAN;T,h=still(MAN,b);sit(T,b);J=plant(T,h,b);y=J[0,0,1]-.105;m=Mesh.join([box((0,y-.035,-.1),(1.9,.07,.4),RAW,'stone',.12,20,8),box((0,y/2-.035,-.1),(1.84,y-.07,.32),RAW,'stone',.12,16,6)]);return tied(m,T[0],J[0],b,'Pelvis')
-def handset():b=MAN;T,h=still(MAN,b);HOLD['phone'](T,b);J=chain(T,h,b);G=palm(T,J,b,'R');m=box((0,0,0),(.07,.145,.01),RAW,'black',.2,8,4);a=axis((1,0,0),-.75);m.P=m.P@a.T+G+[0,.012,-.012];m.N=m.N@a.T;return tied(m,T[0],J[0],b,'R Hand')
-things={'umbrella':umbrella(),'carrier':carrier(),'handbag':handbag(),'pack':pack(MAN,1.44),'smallpack':pack(BOY,1.14),'seat':seat(),'phone':handset()}
+def handset(b=MAN):T,h=still(b,b);HOLD['phone'](T,b);J=chain(T,h,b);G=palm(T,J,b,'R');m=box((0,0,0),(.07,.145,.01),RAW,'black',.2,8,4);a=axis((1,0,0),-.75);m.P=m.P@a.T+G+[0,.012,-.012];m.N=m.N@a.T;return tied(m,T[0],J[0],b,'R Hand')
+def glasses():
+ parts=[];eye=np.array([0,1.683,.122])
+ for k in (1,-1):
+  c=eye+[k*.0335,0,0];a=np.linspace(0,2*np.pi,11);ring=np.stack([c[0]+.0235*np.cos(a)*(1+.08*np.cos(2*a)),c[1]+.0175*np.sin(a),c[2]-.35*np.abs(c[0]+.0235*np.cos(a))**1.6],1);parts+=[rod(p,q_,.0016,RAW,'black',4) for p,q_ in zip(ring,ring[1:])];parts.append(rod(c+[k*.0235,.004,-.012],[k*.078,1.688,.015],.0016,RAW,'black',4))
+ parts.append(rod(eye+[-.011,.003,.0],eye+[.011,.003,.0],.0016,RAW,'black',4));m=Mesh.join(parts);m.W[:]=0;m.W[:,B['Head']]=1;return m
+things={'glasses':glasses(),'umbrella':umbrella(),'carrier':carrier(),'handbag':handbag(),'pack':pack(MAN,1.44),'smallpack':pack(BOY,1.14),'seat':seat(),'phone':handset(),'phonew':handset(WOMAN),'carrierw':carrier(WOMAN)}
 
 # ---- movements: name, file, rounds stored, shorter steps or 0 for standing still, and a pose laid over it
 WALKS=[('walk','m_walk_neutral_01',24,1,None),('walk2','m_walk_neutral_02',24,1,None),('slow','m_walk_slow_01',24,1,None),('short','m_walk_slow_01',24,.84,None)]
-TAKES={'man':(MAN,MAN,WALKS+[('idle','m_idle_neutral_01',58,0,None),('idle2','m_idle_neutral_02',70,0,None),('look','m_idle_look_around_01',34,0,None),('phone','m_idle_neutral_01',40,0,'phone'),('talk','m_idle_neutral_02',70,0,'talk'),('sit','m_idle_neutral_01',30,0,'sit')]),
- 'woman':(WOMAN,WOMAN,[('walk','f_walk_neutral_01',24,1,None),('slow','f_walk_stroll_01',24,1,None),('short','f_walk_stroll_01',24,.8,None),('shade','f_walk_stroll_01',24,.9,'umbrella'),('idle','f_idle_neutral_01',70,0,None),('idle2','f_idle_neutral_02',56,0,None),('hold','f_hold_bag_idle_01',90,0,None),('wait','f_idle_neutral_01',50,0,'umbrella'),('phone','f_idle_neutral_02',40,0,'phone'),('talk','f_idle_neutral_02',70,0,'talk'),('sit','f_idle_neutral_01',30,0,'sit')]),
+TAKES={'man':(MAN,MAN,WALKS+[('idle','m_idle_neutral_01',58,0,None),('idle2','m_idle_neutral_02',70,0,None),('look','m_idle_look_around_01',34,0,None),('phone','m_idle_neutral_01',40,0,'phone'),('talk','m_idle_neutral_02',70,0,'talk'),('sit','m_idle_neutral_01',30,0,'sit'),('behind','m_idle_neutral_02',40,0,'behind'),('stroll','m_walk_slow_01',24,1,'behind'),('fold','m_idle_neutral_01',40,0,'fold'),('read','m_walk_slow_01',24,1,'phone')]),
+ 'woman':(WOMAN,WOMAN,[('walk','f_walk_neutral_01',24,1,None),('slow','f_walk_stroll_01',24,1,None),('short','f_walk_stroll_01',24,.8,None),('shade','f_walk_stroll_01',24,.9,'umbrella'),('idle','f_idle_neutral_01',70,0,None),('idle2','f_idle_neutral_02',56,0,None),('hold','f_hold_bag_idle_01',90,0,None),('wait','f_idle_neutral_01',50,0,'umbrella'),('phone','f_idle_neutral_02',40,0,'phone'),('talk','f_idle_neutral_02',70,0,'talk'),('sit','f_idle_neutral_01',30,0,'sit'),('fold','f_idle_neutral_02',40,0,'fold'),('read','f_walk_stroll_01',24,1,'phone')]),
  'child':(CHILD,MAN,[('walk','m_walk_neutral_01',24,1,None),('walk2','m_walk_neutral_02',24,1,None),('idle','m_idle_neutral_01',58,0,None),('look','m_idle_look_around_01',34,0,None),('talk','m_idle_neutral_02',70,0,'talk')])}
 SOLES={}
 def movement(body,source,ring,file,n,small,pose):
@@ -359,21 +386,18 @@ def movement(body,source,ring,file,n,small,pose):
  if small: # the real soles decide how high a walker is: where a heel or a toe would dip, the whole body rises a little
   sole=SOLES.setdefault(ring,bare_feet(body,.05));dip=np.array([min(0,posed(sole,T[f],J[f],body)[0][:,1].min()) for f in range(n)]);hip[:n,1]-=np.minimum(dip,(np.roll(dip,1)+2*dip+np.roll(dip,-1))/4);hip[n]=hip[0];J=chain(T,hip,body)
  q,_=rings_for(J,body,*RINGS['man' if ring!='woman' else 'woman'],True);return T,hip,q,far,(len(mv['turns'])-1)/mv['fps']
-if '--view' in sys.argv:
- VIEW=sys.argv[-1];exec(open(TEMP+'/view-now.py').read())
-
-if '--view' not in sys.argv:
- kinds=[(heads,(1500,300,72),lambda v:v[0]),(bodies,(2700,700,200),lambda v:v[0]),(things,(420,130,40),lambda v:v)];names=[n for k,_,_ in kinds for n in k];meshes=[g(k[n]) for k,_,g in kinds for n in k];counts=[c for k,c,_ in kinds for n in k]
- # Further off, heads end at the neck: the skin below it is hidden, and would be pulled into long dark slivers.
- low=[cut(m,m.P[:,1]-{'man':1.47,'woman':1.425,'child':1.17}[next(k for k,t in TAKES.items() if t[0] is b)]) for m,b in heads.values()];k=len(heads);made=lighten(meshes+low,[c[:1] if i<k else c for i,c in enumerate(counts)]+[(300,96)]*k,blender,TEMP,pickle);light=[made[i]+made[len(meshes)+i] for i in range(k)]+made[k:len(meshes)];flat_=[l for levels in zip(*light) for l in levels];data,info=streams(flat_);takes=[];cols=[]
- for c,(body,source,list_) in TAKES.items():
-  for name,file,n,small,pose in list_:
-   T,hip,q_,far,sec=movement(body,source,c,file,n,small,pose);takes.append([c,name,n,round(far,4),round(sec,3)]);q=quat(T)
-   for f in range(1,len(q)):q[f]=np.where((q[f]*q[f-1]).sum(-1,keepdims=True)<0,-q[f],q[f])
-   cols.append(np.concatenate([np.round(q.reshape(len(q),-1)*32000),np.round(hip*16000),np.round(q_.reshape(len(q_),-1)*16000)],1))
- motion=steps_of(np.concatenate(cols).T.ravel());who=lambda b:next(k for k,t in TAKES.items() if t[0] is b)
- head_=dict(heads=[[n,who(v[1])] for n,v in heads.items()],bodies=[[n,who(v[1])] for n,v in bodies.items()],things=[*things],points=info,takes=takes,parents=PARENT,rest={c:np.round(t[0].head,4).tolist() for c,t in TAKES.items()},ring=RING)
- text=json.dumps(head_,separators=(',',':')).encode();text+=b' '*(-len(text)%4);open(OUT+'crowd.bin','wb').write(gzip.compress(struct.pack('<I',len(text))+text+data+motion,9,mtime=0))
- Image.fromarray((np.clip(srgb(sheet.ink),0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd.webp',quality=80,method=6);Image.fromarray((np.clip(sheet.lie,0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd-n.jpg',quality=78,subsampling=0)
- for n,l in zip(names,light):print(n.ljust(12),[(len(m.P),len(m.tri),len(strip(m.tri))) for m in l])
- size=[os.path.getsize(OUT+f) for f in ('crowd.bin','crowd.webp','crowd-n.jpg')];print('files',*[v//1024 for v in size],'KB');assert sum(size)<3e6,'over 3 MB'
+# ---- the files
+kinds=[(heads,(1500,300,72),lambda v:v[0]),(bodies,(2700,700,200),lambda v:v[0]),(things,(420,130,40),lambda v:v)];names=[n for k,_,_ in kinds for n in k];meshes=[g(k[n]) for k,_,g in kinds for n in k];counts=[c for k,c,_ in kinds for n in k]
+# Further off, heads end at the neck: the skin below it is hidden, and would be pulled into long dark slivers.
+low=[cut(m,m.P[:,1]-{'man':1.47,'woman':1.425,'child':1.17}[next(k for k,t in TAKES.items() if t[0] is b)]) for m,b in heads.values()];k=len(heads);made=lighten(meshes+low,[c[:1] if i<k else c for i,c in enumerate(counts)]+[(300,96)]*k,blender,TEMP,pickle);light=[made[i]+made[len(meshes)+i] for i in range(k)]+made[k:len(meshes)];flat_=[l for levels in zip(*light) for l in levels];data,info=streams(flat_);blocks=sum(-(-n//128) for _,n in info);longest=max(n for _,n in info);print('blocks',blocks,'of 2048, longest strip',longest,'of 8191');assert blocks<2048 and longest<8192,'too many points for the numbers in crowd.js';takes=[];cols=[]
+for c,(body,source,list_) in TAKES.items():
+ for name,file,n,small,pose in list_:
+  T,hip,q_,far,sec=movement(body,source,c,file,n,small,pose);takes.append([c,name,n,round(far,4),round(sec,3)]);q=quat(T)
+  for f in range(1,len(q)):q[f]=np.where((q[f]*q[f-1]).sum(-1,keepdims=True)<0,-q[f],q[f])
+  cols.append(np.concatenate([np.round(q.reshape(len(q),-1)*32000),np.round(hip*16000),np.round(q_.reshape(len(q_),-1)*16000)],1))
+motion=steps_of(np.concatenate(cols).T.ravel());who=lambda b:next(k for k,t in TAKES.items() if t[0] is b)
+head_=dict(heads=[[n,who(v[1])] for n,v in heads.items()],bodies=[[n,who(v[1])] for n,v in bodies.items()],things=[*things],points=info,takes=takes,parents=PARENT,rest={c:np.round(t[0].head,4).tolist() for c,t in TAKES.items()},ring=RING)
+text=json.dumps(head_,separators=(',',':')).encode();text+=b' '*(-len(text)%4);open(OUT+'crowd.bin','wb').write(gzip.compress(struct.pack('<I',len(text))+text+data+motion,9,mtime=0))
+Image.fromarray((np.clip(srgb(sheet.ink),0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd.webp',quality=80,method=6);Image.fromarray((np.clip(sheet.lie,0,1)*255+.5).astype(np.uint8)).save(OUT+'crowd-n.jpg',quality=78,subsampling=0)
+for n,l in zip(names,light):print(n.ljust(12),[(len(m.P),len(m.tri),len(strip(m.tri))) for m in l])
+size=[os.path.getsize(OUT+f) for f in ('crowd.bin','crowd.webp','crowd-n.jpg')];print('files',*[v//1024 for v in size],'KB');assert sum(size)<3e6,'over 3 MB'

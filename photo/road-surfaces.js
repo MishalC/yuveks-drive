@@ -10,7 +10,7 @@ vec3 bend(vec3 N,vec3 P,vec2 m,vec2 n){
 }`
 
 // inputs: name and size of each vertex value. code sets diffuseColor and rough, and tilt where the surface is not flat.
-export function surface(name,inputs,uniforms,code){
+export function surface(name,inputs,uniforms,code,light=''){
  const m=new T.MeshStandardMaterial({roughness:1,metalness:0}),all=Object.entries(inputs),type=n=>['','float','vec2','vec3','vec4'][n],title=k=>'v'+k[0].toUpperCase()+k.slice(1),uneven=code.includes('tilt=')
  m.onBeforeCompile=sh=>{
   for(const [k,value] of Object.entries(uniforms))sh.uniforms[k]=k==='clock'?value:{value}
@@ -19,9 +19,9 @@ export function surface(name,inputs,uniforms,code){
   sh.fragmentShader=CRISP+all.map(([k,n])=>`varying ${type(n)} ${title(k)};`).join('')+'varying vec3 vW;'+Object.keys(uniforms).map(k=>`uniform ${k==='clock'?'float':'sampler2D'} ${k};`).join('')+(uneven?bend:'')+'\n'+sh.fragmentShader
    .replace('#include <map_fragment>',`float rough=.8;vec2 tilt=vec2(0.);{${code}}`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.03,1.);')
-   .replace('#include <normal_fragment_maps>',uneven?'normal=bend(normal,-vViewPosition,vW.xz,tilt);':'')
+   .replace('#include <normal_fragment_maps>',uneven?'normal=bend(normal,-vViewPosition,vW.xz,tilt);':'').replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+light)
  }
- m.customProgramCacheKey=()=>'roads-'+name+code.length;return m
+ m.customProgramCacheKey=()=>'roads-'+name+code.length+light.length;return m
 }
 
 // Asphalt, from m in metres on the ground. Two photo lookups in all, because roads fill half the screen: the stones, and one wear map.
@@ -29,20 +29,26 @@ export function surface(name,inputs,uniforms,code){
 export const asphalt=`
   vec3 wear=texture2D(pWear,m/12.7).rgb,tc=texture2D(pCol,m/2.7+.12*sin(m.yx*.37)).rgb;
   float slow=.5+.25*sin(m.x*.13+1.7*sin(m.y*.09))+.25*sin(m.y*.19+1.3*sin(m.x*.06)),grain=max(.15,1.+1.8*(dot(tc,vec3(5.5))-1.));rough=.86;`
+// The stones of a road shade each other, so at a low angle it mirrors far less of the sky than a smooth matt sheet would.
+export const dull='reflectedLight.indirectSpecular*=.3;reflectedLight.directSpecular*=.45;'
 // The colour of a road from its tone, 0 for new and dark, 1 for old and pale.
-export const tarmac=t=>`mix(vec3(.049,.0495,.051),vec3(.1,.096,.0905),${t})*grain*(.84+.16*slow+.24*wear.g)`
+export const tarmac=t=>`mix(vec3(.034,.0345,.036),vec3(.1,.096,.0905),${t})*grain*(.84+.16*slow+.24*wear.g)`
 // A line h wide each way at distance d, for a pixel w wide. Far away it fades and does not flicker.
 export const line=`
   #define LINE(d,h,w) (clamp((h-(d))/(w)+.5,0.,1.)*min(1.,2.*(h)/(w)))`
-export const paint={white:'vec3(.68,.67,.63)',yellow:'vec3(.64,.4,.065)'}
+export const paint={white:'vec3(.56,.545,.495)',yellow:'vec3(.53,.35,.08)'}
+// Chips out of the paint, looked up only where there is paint.
+export const chips='if(cover>.01)cover*=mix(1.,.2,smoothstep(.49,.6,textureLod(pWear,m*.83,1.5).g+.3*(wear.g-.5)+.1*band));'
+// How much of the paint is left: thin where tyres run, gone in places. band: 1 in a wheel track.
+export const worn='(.2+.7*smoothstep(.16,.56,wear.g*.7+(grain-1.)*.7-.24*band+.1))*(1.-.78*smoothstep(.52,.72,wear.b+.4*(grain-1.)))'
 // Block paving, from p in metres along and across. tone picks the colour of the blocks, edge is the distance to the nearest side.
 export const paving=(p,tone,edge)=>`
   vec3 tc=texture2D(pCol,${p}/2.).rgb/vec3(.064,.042,.032),wear=texture2D(pWear,vW.xz*.083).rgb;float t_=${tone},lum=dot(tc,vec3(.3333));
-  vec3 base=t_<.45?vec3(.3,.172,.116):t_<.72?vec3(.32,.218,.152):t_<.9?vec3(.34,.258,.182):vec3(.262,.246,.215);
+  vec3 base=t_<.45?vec3(.168,.108,.085):t_<.72?vec3(.222,.161,.122):t_<.9?vec3(.26,.205,.154):vec3(.222,.21,.187);
   vec3 c=base*mix(vec3(lum),tc,t_<.9?.75:.2)*(.72+.5*wear.g);
   // Patches mended with plain cement, and dirt that gathers in the joints and along both sides.
   float mend=smoothstep(.76,.775,wear.b+.03*lum);c=mix(c,vec3(.27,.25,.212)*(.7+.5*wear.g),mend);
-  float dirt=clamp(smoothstep(.34,0.,${edge}+.55*(wear.b-.5))*.75+smoothstep(.58,.74,wear.g)*.4,0.,1.);c=mix(c,vec3(.2,.15,.105)*(.55+.45*lum),dirt);rough=.9;
+  float dirt=clamp(smoothstep(.5,0.,${edge}+.6*(wear.b-.5))*.8+smoothstep(.5,.72,wear.g)*.5,0.,1.);c=mix(c,vec3(.2,.15,.105)*(.55+.45*lum),dirt);rough=.9;
   diffuseColor.rgb=c;`
 
 export function roadSurfaces(surf){
@@ -51,6 +57,7 @@ export function roadSurfaces(surf){
   vec2 m=vW.xz;${asphalt}
   float s=vUv.y,style=floor(vLane.x+.1),open=step(vLane.x-style,.25),half_=vLane.z,tone=vLane.w,code=floor(vJunc.w+.5),raw=step(3.5,code),lines=code-4.*raw,wide=step(2.5,lines),x=vUv.x+wide,far=abs(x);half_-=1.6*wide; // wide: an expressway, its lanes moved over by a paved shoulder on the left
   float dl=vEdge.x,dr=vEdge.z,kl=clamp(vEdge.y,0.,1.),kr=clamp(vEdge.w,0.,1.),small=step(half_,3.9);
+  grain=mix(1.,grain,.75+.25*min(tone,1.)); // newer asphalt is smoother
   vec3 c=${tarmac('clamp(tone+.4*small,0.,1.1)')};
   c*=1.-.2*wide*vec3(.85,1.,1.25);
   // Tyres polish two pale bands in every lane. Oil drips between them.
@@ -101,10 +108,10 @@ export function roadSurfaces(surf){
     if(vJunc.z>1.5&&here>.5&&j>6.&&j<9.6&&half_>5.&&clear_>1.3){ // an arrow in each lane
      float a=abs(far-mid),shaft=step(a,.075)*step(6.9,j),head=step(6.,j)*step(j,7.1)*step(a,(j-6.)*.3);white=max(white,max(shaft,head));}
    }
-   float worn=smoothstep(.08,.4,wear.g*.7+(grain-1.)*.5-.16*band),cover=max(white,yellow)*(.5+.44*worn);
+   float cover=max(white,yellow)*${worn};${chips}
    c=mix(c,mix(${paint.white},${paint.yellow},step(white,yellow-.001))*(.8+.2*grain),cover);rough=mix(rough,.75,cover);
   }
-  diffuseColor.rgb=c;`)
+  diffuseColor.rgb=c;`,dull)
 
  // stone: metres along, place across the profile, painted or not. Across: below 0 the gutter, up to .5 the kerb, 2 drain slabs, 4 a grate, 6 a rail.
  const kerb=surface('kerb',{stone:3},{pCol:P.concrete[0],pWear},`
@@ -122,7 +129,7 @@ export function roadSurfaces(surf){
   else{c_=vec3(.24,.215,.19)*(.5+.5*smoothstep(.085,.02,abs(v-6.)));rough=.34;}
   diffuseColor.rgb=c_;`)
 
- const paver=surface('paver',{uv:2,part:3},{pCol:P.brick[0],pWear},paving('vUv','vPart.x','min(vPart.y,vPart.z)'))
+ const paver=surface('paver',{uv:2,part:3},{pCol:P.brick[0],pWear},paving('vUv','vPart.x','min(vPart.y,vPart.z)'),dull)
 
  // Red dirt with stones. uv.x is metres out from the edge of the asphalt, below zero where dirt lies over the asphalt, and uv.y the width.
  // Both sides fray. Behind a pavement uv.y is 0 and uv.x runs to 1 at the far side.

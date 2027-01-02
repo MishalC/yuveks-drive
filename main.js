@@ -27,6 +27,7 @@ import {createTrees,createPlants} from './photo/plants.js'
 import {createRoads} from './photo/roads.js'
 import {createBuildings} from './photo/buildings.js'
 import {createGround} from './photo/ground.js'
+import {settle} from './photo/rails.js'
 import {createFurniture} from './photo/furniture.js'
 import {createDuel} from './race/race.js'
 // The page race.html sets data-mode="race": two players, one above the other (race/race.js). Without it nothing below changes.
@@ -120,6 +121,7 @@ worker.onmessage=({data})=>{
  if(photo)for(const t of roads)if(expressway(t)||t.h0!==undefined)t.back??={...t,w:5}
  streets=photo?roads.filter(t=>!t.back):roads
  roadIndex.clear().load(roads.map(t=>{const r=10+(t.back?skirt(t):0);return {minX:min(t.x,t.u)-r,maxX:max(t.x,t.u)+r,minY:min(t.z,t.v)-r,maxY:max(t.z,t.v)+r,t}}))
+ if(photo)settle(rails)
  pending=data.cells.sort((a,b)=>hypot(a.i-cx,a.j-cz)-hypot(b.i-cx,b.j-cz))
  readyWorld()
 }
@@ -154,7 +156,7 @@ if(photo)$('#shade').style.background='linear-gradient(#0a162433,transparent 18%
 const matt=o=>photo?new T.MeshStandardMaterial({roughness:.85,...o}):new T.MeshLambertMaterial(o),sign=map=>photo?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshBasicMaterial({map})
 const street=photo?createStreet({surf,near}):null
 // Each part of the map has its own file. A hook that returns nothing leaves the earlier drawing in place.
-const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{market:env.market=createMarket(env),roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
+const env={r,s,cam,surf,street,trees,atlas,near,shore,mesh,box,rails:()=>rails,rise:(X,Z)=>street?.covers(X,Z)?street.height(X,Z):city.roads?.height(X,Z)??0},city=photo?{market:env.market=createMarket(env),roads:createRoads(env),buildings:createBuildings(env),plants:createPlants(env),ground:createGround(env),furniture:createFurniture(env)}:{}
 city.roads?.link(roadIndex,cells)
 function tex(w,h,paint){let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
 const atlases=await Promise.all(['asphalt_02','concrete_wall_004','grass_path_2','plaster','veranda','tower','glass','weathered','glazing','kiosk','arcade','ballast'].map(async name=>{
@@ -306,7 +308,7 @@ function updateVisibility(){
    if(dirty)obj.instanceMatrix.needsUpdate=obj.instanceColor.needsUpdate=true
   }
  }
- city.plants?.update(visibleCamera,city.furniture?.laid)
+ city.plants?.update(visibleCamera,city.furniture?.laid);city.ground?.update()
 }
 function box(x,y,z,w,h,d,color,angle=0,m=solid,tilt=0,roll=0,g=cube){
  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(tilt,angle,roll,'YXZ');o.updateMatrix()
@@ -1179,7 +1181,7 @@ while(pending.length){
  do{pump()}while(pending.length&&performance.now()<deadline)
  if(pending.length&&gpu)await new Promise(resolve=>requestAnimationFrame(resolve))
 }
-if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),fleet.moving];await look.warm()}
+if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),fleet.moving];people.early(r);await look.warm()}
 y=oldY=lowest()
 let nextCull=0,lastCullYaw=99,lastCullPitch=0,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
