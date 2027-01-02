@@ -14,6 +14,7 @@ import {createTraffic} from './photo/traffic.js'
 import {createCabin} from './photo/cabin.js'
 import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
+import {createKerb} from './photo/kerb.js'
 import {createSurfaces} from './photo/surfaces.js'
 import {createStreet} from './photo/street.js'
 import {createTrees,createPlants} from './photo/plants.js'
@@ -23,7 +24,7 @@ import {createGround} from './photo/ground.js'
 import {createFurniture} from './photo/furniture.js'
 // The photo look is the default. Add ?look=old to the address to compare with the earlier one.
 const wantPhoto=new URLSearchParams(location.search).get('look')!=='old'
-const $=s=>document.querySelector(s),{sin,cos,abs,min,max,floor,PI,hypot,atan2}=Math,clamp=T.MathUtils.clamp
+const $=s=>document.querySelector(s),{sin,cos,abs,min,max,floor,ceil,PI,hypot,atan2}=Math,clamp=T.MathUtils.clamp
 let seed=899,rand=()=>((seed=seed*16807%2147483647)/2147483647),pick=a=>a[Math.floor(rand()*a.length)]
 import RBush from 'rbush'
 let choices=[
@@ -593,7 +594,7 @@ const body={object:chassis};let cab
 function shadow(obj,w,d){let a=mesh(new T.PlaneGeometry(w,d),shadowMat,obj);a.rotation.x=-PI/2;a.position.y=.05}
 shadow(player,sel==2?1.35:3.4,sel<2?6:3.4)
 const fleet=photo&&createTraffic(surf),people=photo&&await createPeople(surf),places=photo&&createPlaces({near,starts:atlas.starts}),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
-if(photo){s.add(...people.crowds);fleet.own(sel,choices[sel][4],chassis,axles);const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06);body.min=b.min;body.max=b.max;cab=createCabin(fleet,sel,choices[sel][4],top);cab.object.visible=false;s.add(cab.object)}
+if(photo){s.add(...people.crowds,...fleet.meshes);fleet.own(sel,choices[sel][4],chassis,axles);const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06);body.min=b.min;body.max=b.max;cab=createCabin(fleet,sel,choices[sel][4],top);cab.object.visible=false;s.add(cab.object)}
 const traffic=[],models=[]
 for(let i=0;i<5&&!photo;i++){
  let m=new T.Group()
@@ -605,7 +606,7 @@ for(let i=0;i<5&&!photo;i++){
  }
  models.push(m)
 }
-for(let i=0;i<16;i++){let m=photo?fleet.make(blob):models[i%5].clone();m.visible=false;if(photo)fleet.slot(m,i);s.add(m);traffic.push({m,slot:i})}
+for(let i=0;i<(photo?fleet.size:16);i++){let m=photo?fleet.make(fleet.kind(i),i*5+3):models[i%5].clone();m.visible=false;if(!photo)s.add(m);traffic.push({m,slot:i})}
 const nearCars=[],farCars=models.map(m=>m.children[0]?.geometry)
 if(gpu&&!photo){
  const builder=new Worker('nearby.js')
@@ -622,9 +623,11 @@ if(gpu&&!photo){
  }
  builder.postMessage(0)
 }
-const parkedModels=gpu?Array.from({length:14},(_,i)=>{
- const m=photo?fleet.make(blob):models[i%4].clone();m.visible=false;s.add(m);return m
+const parkedModels=photo?fleet.parked:gpu?Array.from({length:14},(_,i)=>{
+ const m=models[i%4].clone();m.visible=false;s.add(m);return m
 }):[]
+const kerb=photo&&createKerb({fleet,roadIndex,rails:()=>rails,paint:city.roads,stops:()=>city.furniture?.stops||[],street,height:env.rise,origin,built:(X,Z,dx,dz)=>wallAt(X,Z,dx,dz,24)<24})
+let lanes=[] // the roads traffic can start on, listed again with every layout
 const scenery=new T.InstancedMesh(cube,solid,1800),tool=new T.Object3D(),tone=new T.Color()
 scenery.frustumCulled=false;scenery.castShadow=scenery.receiveShadow=true
 if(gpu)s.add(scenery)
@@ -646,14 +649,15 @@ function layout(){
  if(city.roads?.lights(X,Z)===false)continue
  signals.push({X,Z,list})
  }
- for(let t of roads.filter(t=>t.d>17&&t.w>=8).sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z))){
+ if(photo){kerb.update(x,z,roads);lanes=[];const here=near(x,z).R?.n
+ for(const t of roads)if(t.w>=6&&t.d>6&&hypot(x-(t.x+t.u)/2,z-(t.z+t.v)/2)<190)for(let i=ceil(t.d/(t.w<9?60:20))*(here&&t.n===here?4:1);i--;)lanes.push(t)}
+ else for(let t of roads.filter(t=>t.d>17&&t.w>=8).sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z))){
  if(hypot(t.x-x,t.z-z)>170)break
  let side=(t.i%2?1:-1),q=t.w/2+1.1
  for(let n of [-1,1])if(!photo&&actors.length<28)actors.push({t,n,q})
  let off=side*(q+1.8),X=t.x+sin(t.a)*t.d*.48+cos(t.a)*off,Z=t.z+cos(t.a)*t.d*.48-sin(t.a)*off
  if(parked.length<14&&near(X,Z).best>1.2&&!(t.n==='Marine Drive'&&X<t.x+sin(t.a)*t.d*.48)&&!street?.covers(X,Z))parked.push({X,Z,t})
  }
- if(street)for(const {x:X,Z,a} of street.spots)if(hypot(X-x,Z-z)<170){if(parked.length>=14)parked.pop();parked.unshift({X,Z,t:{a,i:0}})}
  if(photo)places.plan({x,z,yaw,roads,cells,signals,street,paint:city.roads})
 }
 const {rise}=env,movingCars=photo?[player,...traffic.map(c=>c.m)]:[];let walked=0
@@ -665,13 +669,12 @@ function cityLife(){
  tool.position.set(X,Y,Z);tool.scale.set(w,h,d);tool.rotation.set(tilt,a,0,'YXZ');tool.updateMatrix()
  scenery.setMatrixAt(count,tool.matrix);scenery.setColorAt(count++,tone.set(color))
  }
- for(let i=0;i<parkedModels.length;i++){
+ if(!photo)for(let i=0;i<parkedModels.length;i++){
   const m=parkedModels[i],spot=parked[i]
   m.visible=!!spot&&hypot(spot.X-x,spot.Z-z)<budgets.props
   if(!m.visible)continue
   m.position.set(spot.X,.035+rise(spot.X,spot.Z),spot.Z);m.rotation.y=spot.t.a
-  if(photo){fleet.parked(m,spot.X,spot.Z);fleet.detail(m,hypot(spot.X-cam.position.x,spot.Z-cam.position.z))}
-  else m.children[1].visible=hypot(spot.X-x,spot.Z-z)<70
+  m.children[1].visible=hypot(spot.X-x,spot.Z-z)<70
  }
  if(!gpu)for(const {X,Z,t} of parked)extras.push([X,Z,2,-1,'#777',t.i])
  if(photo){people.begin(cam);for(const p of places.move(min(.1,max(0,time-walked)),{cars:movingCars,red:t=>phase(t.a)!==2,height:rise}))people.add(p);people.end();walked=time}
@@ -754,24 +757,37 @@ function queue(){
  }
  for(let c of traffic.filter(c=>{let q=c.lead;for(let i=0;q&&q!==c&&i<traffic.length;i++)q=q.lead;return q===c}))c.lead=null
 }
+// Where a vehicle joins the traffic: on a road wide enough for it, mostly the ones ahead, clear of the others and out of sight once the drive has begun.
+function join(car){
+ const wide=isBus(car.slot)?10:fleet.bulk(car.m).z>2.4?9:6,ahead=[x-sin(yaw)*60,z-cos(yaw)*60];let best=null,score=1/0
+ for(let i=0;i<9;i++){
+  const t=pick(lanes);if(!t||t.w<wide)continue
+  const f=t.d*(.1+.8*rand()),X=t.x+sin(t.a)*f,Z=t.z+cos(t.a)*f,far=hypot(X-x,Z-z),front=(x-X)*sin(camYaw)+(z-Z)*cos(camYaw)
+  if(far<27||far>185||time>2&&far<110&&front>-12||traffic.some(q=>q.t&&hypot(q.m.position.x-X,q.m.position.z-Z)<13))continue
+  const value=hypot(X-ahead[0],Z-ahead[1])*(t.w<9?2.4:1)+rand()*50;if(value<score){score=value;best=[t,f]}
+ }
+ if(best){car.t=best[0];car.f=best[1];car.dir=car.t.one=='yes'?1:pick([1,-1]);car.lane=rand()<.45?-1:1}
+}
 function updateCars(dt){
  if(photo)queue()
  for(let car of traffic){
  let {m,slot}=car
  if(!car.t||hypot(m.position.x-x,m.position.z-z)>220){
- if(time<(car.retry||0))continue;car.retry=time+.5;let pool=roads.filter(t=>t.w>=9&&t.d>10&&hypot(x-(t.x+t.u)/2,z-(t.z+t.v)/2)>27&&hypot(x-t.x,z-t.z)<185)
+ if(time<(car.retry||0))continue;car.retry=time+.5
+ if(photo){car.t=null;car.m.visible=false;join(car);if(!car.t)continue}else{
+ let pool=roads.filter(t=>t.w>=9&&t.d>10&&hypot(x-(t.x+t.u)/2,z-(t.z+t.v)/2)>27&&hypot(x-t.x,z-t.z)<185)
  let t=pick(pool)
  if(!t||traffic.some(q=>q.t===t))continue
  car.t=t;car.dir=t.one=='yes'?1:pick([1,-1]);car.f=t.d*.5
- }
+ }}
  let {t,dir}=car
  let red=signals.some(l=>l.list.includes(t)&&(dir>0?l.X===t.u&&l.Z===t.v:l.X===t.x&&l.Z===t.z)&&phase(t.a)!==2&&(dir>0?t.d-car.f:car.f)<min(t.d*.65,isBus(slot)?16:11))
  let past=(m.position.x-x)*sin(t.a)*dir+(m.position.z-z)*cos(t.a)*dir>0
- if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(isBus(slot)?7:10)
+ if(!red&&!car.lead&&(!m.visible||past||hypot(m.position.x-x,m.position.z-z)>(isBus(slot)?8:5)&&!between(m,isBus(slot),11,.6)))car.f+=dir*dt*(t.w<8?6:isBus(slot)?7:10)
  if(car.f>t.d||car.f<0){
  let u=dir>0?t.u:t.x,w=dir>0?t.v:t.z,next=null,score=-2
  for(let {t:q} of roadIndex.search({minX:u,minY:w,maxX:u,maxY:w})){
- if(q===t||q.w<8)continue
+ if(q===t||q.w<(photo?isBus(slot)?10:6:8))continue
  let d=q.x===u&&q.z===w?1:q.u===u&&q.v===w&&q.one!='yes'?-1:0
  if(!d)continue
  let value=cos(q.a-t.a)*dir*d+(t.n===q.n?.3:0)
@@ -780,11 +796,10 @@ function updateCars(dt){
  if(!next){car.t=null;m.visible=false;continue}
  car.t=t=next;dir=car.dir;car.f=dir>0?0:t.d
  }
- let off=dir*min(2.4,t.w/4)
+ let off=dir*min(2.4,t.w/4);if(photo)off=t.w<9?dir*1.2:t.w<10?dir*2:t.one=='yes'&&t.w>=12?2.4*car.lane:off
  m.position.set(t.x+sin(t.a)*car.f+off*cos(t.a),.025,t.z+cos(t.a)*car.f-off*sin(t.a))
  m.rotation.y=t.a+(dir<0?PI:0);m.visible=true
- if(photo){fleet.detail(m,hypot(cam.position.x-m.position.x,cam.position.z-m.position.z));fleet.roll(m,dt)}
- else if(gpu){
+ if(gpu&&!photo){
   const type=slot%5,dist=hypot(x-m.position.x,z-m.position.z)
   const near=nearCars[type]&&dist<budgets.traffic+(car.close?4:0)
   car.close=!!near
@@ -1051,6 +1066,11 @@ function step(dt){
  if(abs(dx*cos(ang)-dz*sin(ang))<(sel==2?1.17:1.64)&&abs(dx*sin(ang)+dz*cos(ang))<(isBus(a.slot)?5.7:3.5)){
  if((dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
  }}
+ if(photo)for(const m of parkedModels){ // nearest first
+ if(m.near>45)break
+ const dx=x-m.position.x,dz=z-m.position.z,ang=m.rotation.y,b=fleet.bulk(m)
+ if(abs(dx*cos(ang)-dz*sin(ang))<b.x+(sel==2?.4:.78)&&abs(dx*sin(ang)+dz*cos(ang))<b.z+(sel==2?.9:1.7)&&(dx*sin(yaw)+dz*cos(yaw))*v>0){x+=sin(yaw)*v*dt;z+=cos(yaw)*v*dt;pad.hit(v);v*=-.28}
+ }
  ride(suspension,dt,v,(v-prev)/dt,input.rate,b||hand?0:f,sel)
  follow+=(yaw-follow)*(1-Math.exp(-dt*(view===2?24:8)))
  if(audio&&!muted&&tick%4===0)audio.update(sel,v,top,motor,suspension.load,view)
@@ -1060,7 +1080,7 @@ while(pending.length){
  do{pump()}while(pending.length&&performance.now()<deadline)
  if(pending.length&&gpu)await new Promise(resolve=>requestAnimationFrame(resolve))
 }
-if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),...parkedModels];await look.warm()}
+if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),fleet.moving];await look.warm()}
 let nextCull=0,lastCullYaw=99,lastCullPitch=0,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
 let fixed=gpu&&!photo // the photo look starts on Auto, which lowers sharpness a little when needed to hold 60 FPS
@@ -1120,6 +1140,7 @@ function loop(now){
   updateVisibility();nextCull=time+.1;lastCullYaw=camYaw;lastCullPitch=orbit.pitch;lastView=view
  }
  city.furniture?.frame(cells)
+ if(photo)fleet.draw(cam,traffic,rx,rz,dt)
  if(!orbit.yaw||abs(wrap(camYaw-shadowYaw))>.35)shadowYaw=camYaw
  if(photo)look.aim(x,z,shadowYaw)
  else{sun.target.position.set(x,0,z);sun.position.set(x-45,62,z+28)}
