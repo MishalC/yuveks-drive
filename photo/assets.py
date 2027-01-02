@@ -48,20 +48,30 @@ def normal(height,strength):
 def save_pack(name,n,third,q=86):
     Image.fromarray(np.clip(np.stack([n[...,0]*127.5+127.5,n[...,1]*127.5+127.5,third*255],-1),0,255).astype(np.uint8)).save(out+name+'-n.jpg',quality=q,subsampling=0)
 
-# Sky. The sun disc is removed here because the game's sun light replaces it.
-a=read_hdr(src+'sky4k.hdr');h,w=a.shape[:2]
-el=(.5-(np.arange(h)+.5)/h)*np.pi;ph=((np.arange(w)+.5)/w-.5)*2*np.pi;E,P=np.meshgrid(el,ph,indexing='ij')
-d=np.stack([np.cos(E)*np.cos(P),np.sin(E),np.cos(E)*np.sin(P)],-1)
-ang=np.degrees(np.arccos(np.clip(d@np.array([.6333813,.22214131,.7412701]),-1,1)))
-ring=(ang>2.6)&(ang<3.4);t=np.clip((3-ang)/.8,0,1)[...,None];t=t*t*(3-2*t);a=a*(1-t)+np.minimum(a[ring].mean(0),3)*t
-a=np.minimum(a,6)
-base=shrink(a,16)
-k=np.array([1,4,6,4,1])/16
-for _ in range(3):
-    base=sum(np.roll(base,i-2,1)*k[i] for i in range(5));pad=np.pad(base,((2,2),(0,0),(0,0)),'edge');base=sum(pad[i:i+base.shape[0]]*k[i] for i in range(5))
-write_hdr(out+'sky-base.hdr',base)
-top=h//2+16;ratio=a[:top]/np.maximum(grow(base,h,w)[:top],1e-4)
-Image.fromarray((np.sqrt(np.clip(ratio/4,0,1))*255+.5).astype(np.uint8)).save(out+'sky-detail.jpg',quality=84,subsampling=0)
+# Sky. The sun is found and its disc removed here, because the game's sun light replaces it.
+if os.path.exists(src+'sky48-4k.hdr'):
+    a=read_hdr(src+'sky48-4k.hdr').astype(np.float64);h,w=a.shape[:2];lum=a@np.array([.2126,.7152,.0722])
+    el=(.5-(np.arange(h)+.5)/h)*np.pi;ph=((np.arange(w)+.5)/w-.5)*2*np.pi;E,P=np.meshgrid(el,ph,indexing='ij')
+    d=np.stack([np.cos(E)*np.cos(P),np.sin(E),np.cos(E)*np.sin(P)],-1);hot=np.where(lum>lum.max()*.5,lum,0);S=(d*hot[...,None]).sum((0,1));S/=np.linalg.norm(S)
+    print('sun: across %.3f up %.3f degrees, peak %.0f'%(np.degrees(np.arctan2(S[2],S[0])),np.degrees(np.arcsin(S[1])),lum.max()))
+    ang=np.degrees(np.arccos(np.clip(d@S,-1,1)));area=np.cos(E)*(np.pi/h)*(2*np.pi/w);disc=ang<3;print('sunlight in the picture',((a*area[...,None])[disc].sum(0)).round(3))
+    ring=(ang>3)&(ang<4);t=np.clip((3.6-ang)/1.2,0,1)[...,None];t=t*t*(3-2*t);a=a*(1-t)+np.minimum(a[ring].mean(0),4)*t;a=np.minimum(a,6)
+    top=el>0;print('skylight on flat ground',(a*(area*np.sin(np.maximum(E,0)))[...,None]).sum((0,1)).round(3))
+    base=shrink(a,16);k=np.array([1,4,6,4,1])/16
+    for _ in range(3):
+        base=sum(np.roll(base,i-2,1)*k[i] for i in range(5));pad=np.pad(base,((2,2),(0,0),(0,0)),'edge');base=sum(pad[i:i+base.shape[0]]*k[i] for i in range(5))
+    write_hdr(out+'sky-base.hdr',base)
+    top=h//2+16;ratio=a[:top]/np.maximum(grow(base,h,w)[:top],1e-4)
+    Image.fromarray((np.sqrt(np.clip(ratio/4,0,1))*255+.5).astype(np.uint8)).save(out+'sky-detail.jpg',quality=84,subsampling=0)
+
+# Materials matched to the real streets, 2 Jan 2027. Same layout as the surfaces below.
+for name,key,size in [('asphalt','clean_asphalt',1024),('brick','brick_pavement_04',1024),('laterite','red_dirt_mud_01',1024),('painted','painted_plaster_wall',1024),('stained','worn_mossy_plasterwall',1024),('clay','clay_roof_tiles_02',1024),('tin','worn_corrugated_iron',512),('roller','rusty_metal_shutter',512)]:
+    if not os.path.exists(src+key+'-col.jpg'):continue
+    col=Image.open(src+key+'-col.jpg').convert('RGB');col.resize((size,size),Image.LANCZOS).save(out+name+'.webp',quality=80,method=6)
+    n=np.asarray(Image.open(src+key+'-nor.jpg').convert('RGB').resize((size,size),Image.LANCZOS)).copy();g=np.asarray(Image.open(src+key+'-rough.jpg').convert('L').resize((size,size),Image.LANCZOS))
+    n[...,2]=g;Image.fromarray(n).save(out+name+'-n.jpg',quality=80,subsampling=0)
+    print(name,'mean linear colour',np.round(((np.asarray(col)/255.)**2.2).mean((0,1)),3).tolist(),'rough',round(float(g.mean()/255),2),'KB',os.path.getsize(out+name+'.webp')//1000,os.path.getsize(out+name+'-n.jpg')//1000)
+if not os.path.exists(src+'asphalt_04-col.jpg'):sys.exit() # the first round's downloads are not here
 
 # Surfaces. Normal x and y in red and green, roughness in blue.
 for name,key,size in [('road','asphalt_04',1024),('paver','patterned_concrete_pavers',1024),('plaster','white_plaster_02',1024),('concrete','concrete_wall_008',1024),('shutter','painted_metal_shutter',512),('bark','palm_tree_bark',512)]:

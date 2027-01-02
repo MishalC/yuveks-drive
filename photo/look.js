@@ -4,10 +4,10 @@ import * as T from 'three'
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
-// Measured from the sky photo: the sun is 12.8 degrees up. It is turned to set over the sea, a little north of west.
-const AZIMUTH=-160*Math.PI/180,HEIGHT=46.5*Math.PI/180,TURN=(36+160)/360
+// Measured from the sky photo: the sun is 47.9 degrees up, as on a mid-afternoon in Colombo. It is turned to stand over the sea, a little north of west.
+const AZIMUTH=-160*Math.PI/180,HEIGHT=47.879*Math.PI/180,TURN=(34.265+160)/360
 export const sunDirection=new T.Vector3(Math.cos(HEIGHT)*Math.cos(AZIMUTH),Math.sin(HEIGHT),Math.cos(HEIGHT)*Math.sin(AZIMUTH))
-export const SUN=[7.2,6.75,5.9]
+export const SUN=[6.1,5.85,5.1]
 
 const skyCode=`
 uniform sampler2D skyBase,skyDetail;
@@ -63,7 +63,7 @@ void main(){
  float d=textureLod(depthMap,at,0.).r;
  vec2 s=at*2.-1.;vec3 ray=ahead+right*(s.x*lens.x)+up*(s.y*lens.y);float stretch=length(ray);ray/=stretch;
  if(d>=1.){
-  vec3 c=skyColor(ray)*mix(vec3(1.),vec3(.8,.98,1.12),smoothstep(.02,.5,ray.y));float a=dot(ray,sun);
+  vec3 c=skyColor(ray)*mix(vec3(1.),vec3(.68,.93,1.14),smoothstep(.0,.42,ray.y));float a=dot(ray,sun);
   c+=vec3(1.,.97,.9)*(smoothstep(.99992,.99997,a)*60.+pow(max(a,0.),900.)*3.);
   color=vec4(mix(c,horizon(ray),smoothstep(.035,-.004,ray.y)),1.);return;
  }
@@ -198,7 +198,7 @@ export async function createLook({r,s,cam,sun}){
  const ao=pass(occlusion,{lens,frame,depthMap:u(null),size:vec2()})
  const mixed=pass(compose,{...sky,lens,scene:u(null),depthMap:u(null),shade:u(null),half_:vec2(),right:vec3(),up:vec3(),ahead:vec3(),sun:u(sunDirection),eye:u(2),density:u(.00055)})
  const taa=pass(resolve,{frame,now:u(null),past:u(null),depthMap:u(null),size:vec2(),outSize:vec2(),jitter:vec2(),back:mat(),ago:mat(),inside:mat(),outside:mat(),boxA:vec3(),boxB:vec3(),fresh:u(1),body:u(0)})
- const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(1.12)})
+ const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(1.3)})
  const target=(w,h,o={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,...o})
  let light=true,scene,shade,whole,history=[],W=0,H=0,w=0,h=0,scale=1,count=0
  // Eleven bits a channel: half the memory traffic, which matters on a chip that shares memory with the processor.

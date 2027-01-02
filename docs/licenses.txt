@@ -554,12 +554,28 @@ Photo look (docs/photo)
 Sky and surface photographs, CC0 from Poly Haven. Resized, recompressed and packed by
 photo/assets.py. Files ending in -n hold surface direction in red and green, and roughness in blue.
 
-sky-base.hdr, sky-detail.jpg: Table Mountain 1 (Pure Sky)
-https://polyhaven.com/a/table_mountain_1_puresky
+sky-base.hdr, sky-detail.jpg: Kloofendal 48d Partly Cloudy (Pure Sky), 4K HDR, sun disc removed
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
 road.webp, road-n.jpg: Asphalt 04
 https://polyhaven.com/a/asphalt_04
 paver.webp, paver-n.jpg: Patterned Concrete Pavers
 https://polyhaven.com/a/patterned_concrete_pavers
+asphalt.webp, asphalt-n.jpg: Clean Asphalt
+https://polyhaven.com/a/clean_asphalt
+brick.webp, brick-n.jpg: Brick Pavement 04
+https://polyhaven.com/a/brick_pavement_04
+laterite.webp, laterite-n.jpg: Red Dirt Mud 01
+https://polyhaven.com/a/red_dirt_mud_01
+painted.webp, painted-n.jpg: Painted Plaster Wall
+https://polyhaven.com/a/painted_plaster_wall
+stained.webp, stained-n.jpg: Worn Mossy Plasterwall
+https://polyhaven.com/a/worn_mossy_plasterwall
+clay.webp, clay-n.jpg: Clay Roof Tiles 02
+https://polyhaven.com/a/clay_roof_tiles_02
+tin.webp, tin-n.jpg: Worn Corrugated Iron
+https://polyhaven.com/a/worn_corrugated_iron
+roller.webp, roller-n.jpg: Rusty Metal Shutter
+https://polyhaven.com/a/rusty_metal_shutter
 plaster.webp, plaster-n.jpg: White Plaster 02
 https://polyhaven.com/a/white_plaster_02
 concrete.webp, concrete-n.jpg: Concrete Wall 008

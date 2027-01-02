@@ -14,7 +14,7 @@ const sunny=`vec3 toSun=normalize((viewMatrix*vec4(${sunDirection.toArray().map(
 export async function createSurfaces(r){
  const loader=new T.TextureLoader(),sharp=Math.min(8,r.capabilities.getMaxAnisotropy())
  const load=async(path,color)=>{const t=await loader.loadAsync(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=sharp;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;return t}
- const names=['road','paver','plaster','concrete','shutter','bark']
+ const names=['road','paver','plaster','concrete','shutter','bark','asphalt','brick','laterite','painted','stained','clay','tin','roller']
  const [map,zone,soil,wear,water,grassN,ballastN,grassC,ballastC,...pairs]=await Promise.all([fetch('photo/land.json').then(r=>r.json()),load('photo/land.webp'),load('photo/soil.jpg'),load('photo/wear.jpg'),load('photo/water-n.jpg'),load('photo/grass-n.jpg'),load('photo/ballast-n.jpg'),load('grass_path_2.webp',true),load('ballast.webp',true),...names.flatMap(n=>[load('photo/'+n+'.webp',true),load('photo/'+n+'-n.jpg')])])
  const maps=Object.fromEntries(names.map((n,i)=>[n,[pairs[i*2],pairs[i*2+1]]]))
  maps.grass=[grassC,grassN];maps.ballast=[ballastC,ballastN];maps.water=[null,water];maps.land=[soil,grassN]
@@ -239,5 +239,5 @@ export async function createSurfaces(r){
   sh.vertexShader='attribute vec4 finish;varying vec4 vFinish;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
   sh.fragmentShader='varying vec4 vFinish;\n'+sh.fragmentShader.replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFinish.x,.06,1.);').replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;')
  }
- return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,rock,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot}
+ return {road,paver,plaster,concrete,shutter,bark,earth,land,tuft,sand,gravel,rock,sea,lake,glass,leaf,cloth,metal,car,clock,crossings,wear,map,spot,photos:maps}
 }
