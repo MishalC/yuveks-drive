@@ -10,10 +10,6 @@ def rings(rows,mat,n=24,group='body',ends=True,p=.8,flip=False):
   for r,s in ((R[0],1),(R[-1],-1)):
    s=s*(1 if R[0][0][2]>R[-1][0][2] else -1);q=np.array(r);F=[(i,(i+1)%n,n) for i in range(n)];M.add(np.vstack([q,q.mean(0)]),np.tile([0,0,float(s)],(n+1,1)),F if s>0 else [f[::-1] for f in F],mat,group)
  return R
-def face(rows,mat,want,group='body',closeU=False):
- # A grid that is turned so that it looks the way asked for: a direction, or away from a point.
- G=np.asarray(rows,float);n,m=G.shape[:2];A=G[:-1,:-1];B=G[:-1,1:];C=G[1:,1:];k=np.cross(B-A,C-A).reshape(-1,3);mid=((A+C)/2).reshape(-1,3);w=np.asarray(want[1],float);d=np.tile(w,(len(mid),1)) if want[0]=='to' else mid-w
- M.grid(G,mat,group,closeU=closeU,flip=bool((k*d).sum()<0))
 def more(rows,n=4):return [tuple(r) for r in smooth(rows,n)]
 def shell(upper,lower,out,bulge,mat,th=.006,m=7,n=3,e=1):
  # A curved cover between an upper and a lower line, with a rounded rim all the way round.
