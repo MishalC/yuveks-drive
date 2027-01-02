@@ -15,12 +15,12 @@ export function createFences({near,occupied,street,verge,inPark,parks,paints,too
  function run(h,f,X,Z,cell,kind,look){
   const big=h.size>500,R=f.R,o=R.w/2+verge(R.w)+.1+(kind===STONE?.5:0),mx=(f.A[0]+f.B[0])/2,mz=(f.A[1]+f.B[1])/2,dx=(R.u-R.x)/R.d,dz=(R.v-R.z)/R.d,flip=dx*f.ux+dz*f.uz<0?-1:1,ux=dx*flip,uz=dz*flip
   for(let t=3;t<f.gap-2;t+=4)if(occupied(mx+f.nx*t,mz+f.nz*t,h))return // another building stands between this one and the road
-  const half=min(46,f.L/2+(big?7+rnd()*9:2.5+rnd()*3.5)),N=ceil(half*2/1.6),at=f.gap>4.4?floor(N*(.25+rnd()*.5)):-9,wide=big?3:2,line=[],{tall,tint,cope,metal,age}=look
+  const half=min(46,f.L/2+(big?7+rnd()*9:2.5+rnd()*3.5)),N=ceil(half*2/2),at=f.gap>4.4?floor(N*(.25+rnd()*.5)):-9,wide=2,line=[],{tall,tint,cope,metal,age}=look
   const reach=half+f.gap+4,close=[];for(const g of parks.values())if(mx>g.x0-reach&&mx<g.x1+reach&&mz>g.z0-reach&&mz<g.z1+reach)close.push(g)
   for(let i=0;i<=N;i++){
-   const t=-half+i*half*2/N,x=mx+ux*t,z=mz+uz*t;let p=null;const k=near(x+f.nx*(f.gap-3),z+f.nz*(f.gap-3))
-   if(k.R&&abs(sin(k.R.a-R.a))<.5){const a=x-k.X,b=z-k.Z,d=hypot(a,b)||1,q=[k.X+a/d*o,k.Z+b/d*o],id=key(round(q[0]/1.7),round(q[1]/1.7)),own=claims.get(id),n=near(q[0],q[1])
-    if(n.best>=verge(n.R?.w??R.w)-.25&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&(own===undefined||own===h)&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,close))){claims.set(id,h);cell.claims.push(id);p=q}}
+   const t=-half+i*half*2/N,x=mx+ux*t,z=mz+uz*t;let p=null;const s=((x-R.x)*(R.u-R.x)+(z-R.z)*(R.v-R.z))/(R.d*R.d),k=s>=0&&s<=1?{R,X:R.x+s*(R.u-R.x),Z:R.z+s*(R.v-R.z)}:near(x+f.nx*(f.gap-3),z+f.nz*(f.gap-3)) // on the road's own straight piece no search is needed
+   if(k.R&&abs(sin(k.R.a-R.a))<.5){const a=x-k.X,b=z-k.Z,d=hypot(a,b)||1,q=[k.X+a/d*o,k.Z+b/d*o],id=key(round(q[0]/1.7),round(q[1]/1.7)),own=claims.get(id);let n
+    if((own===undefined||own===h)&&!occupied(q[0],q[1],null)&&!occupied(q[0]-f.nx*3.5,q[1]-f.nz*3.5,h)&&(n=near(q[0],q[1])).best>=verge(n.R?.w??R.w)-.25&&!street?.covers(q[0],q[1])&&!(close.length&&inPark(q[0],q[1],1,close))){claims.set(id,h);cell.claims.push(id);p=q}}
    line.push(p)
   }
   // Where the wall ends it turns in towards the house, so it never stands about like a screen.
