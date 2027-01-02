@@ -6,7 +6,18 @@ import * as T from 'three'
 import {createFacades,dice} from './facade.js'
 import {hex,list,PAINT,WALL,GROUND,SKIN,MARK,BOX,bytes,near5,plane,crate,panel,wallFace,written,full,clear,cut,only} from './pen.js'
 import {createLandmarks,taken} from './landmarks.js'
+import {createFences} from './fences.js'
 const {hypot,sin,cos,abs,min,max,floor,round,ceil,atan2,PI}=Math
+
+// House paints as they are on the street: strong, and often two on one building. The shader squares them, so white is about .68.
+const TONE=Object.fromEntries(Object.entries({white:'d6d4cb cfccc1 dad8d0 c9c7bf',cream:'d6c9a0 d2c08c dacda9 cbb784',yellow:'cfa347 d4b058 c4973d d9bd6c',peach:'cc9070 c58a6a d2a080',brick:'a8563b b2623f 98493a',pink:'c68e90 bd7d85',sky:'88a9c4 7598bb a0b8ca',blue:'2d5894 24467f 3869a4 1e3a69',
+ mint:'8aaa88 7b9c79 a3b88f',green:'2d5a45 3a684c 47745a',grey:'989a99 80858a adada8',slate:'424950 53606a 3a4046',red:'a12628 8c2226 ad382e',brown:'5d3d2a 6b4a33',bare:'8f8b80 979287 87837a'}).map(([k,v])=>[k,list(v)]))
+// Which second paint goes with which first one.
+const MATE={white:['blue','red','slate','brick','green','grey','yellow','brown'],cream:['brown','brick','green','red','white','peach'],yellow:['white','brown','red','blue'],peach:['white','brown','brick'],brick:['cream','white'],pink:['white','brown'],sky:['white','blue','slate'],blue:['white','sky','yellow','grey'],mint:['white','green','cream'],green:['white','cream','yellow'],grey:['white','red','slate','yellow'],slate:['red','white','yellow','grey'],red:['slate','white','grey']}
+const COAT={shop:{white:18,cream:18,yellow:12,blue:12,sky:8,green:6,brick:6,grey:7,mint:5,pink:4,peach:6,slate:4},house:{white:28,cream:26,yellow:9,peach:8,sky:6,mint:7,pink:5,grey:4,green:2,brick:4},flats:{white:32,cream:24,peach:8,sky:8,grey:9,yellow:7,mint:5,pink:5},
+ public:{cream:24,white:20,yellow:16,sky:10,blue:10,green:8,mint:8,brick:4},office:{white:34,grey:20,cream:12,slate:12,blue:12,brick:8},clad:{blue:26,slate:26,red:18,white:16,grey:14}}
+// The second paint: 0 none, 1 pillars, 2 floor bands, 3 panels under windows, 4 a frame, 5 the whole ground floor, 7 pierced blocks.
+const PLAN={shop:{0:24,1:20,2:20,3:14,4:14,7:3},house:{0:60,5:14,2:12,1:8,3:6},flats:{0:24,1:22,2:30,3:24},public:{0:22,1:24,2:28,3:26},office:{0:24,1:26,2:26,4:16,7:4}}
 
 // What kind of place this is. Positions follow the map: x east and z south of 79.854 E, 6.89 N.
 function zone(x,z,shore){
@@ -22,7 +33,7 @@ function zone(x,z,shore){
 export function createBuildings({s,cam,surf,street,near,shore}){
  const {wall,hush,fit,shade,uniforms}=createFacades(surf)
  createLandmarks({s},wall,hush)
- const homes=new Map(),buckets=new Map(),claims=new Map(),queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
+ const homes=new Map(),buckets=new Map(),parks=new Map(),queue=[],stats={slice:0,cells:0,ms:0,worst:0,boxes:0}
  let seed=1,settled=false,seen=0
  const rnd=()=>(seed=seed*16807%2147483647)/2147483647,pick=a=>a[floor(rnd()*a.length)],odds=(...w)=>{let r=rnd();for(let i=0;i<w.length;i+=2){if(r<w[i+1])return w[i];r-=w[i+1]}return w.at(-2)}
 
@@ -46,7 +57,25 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  }
  const each=(h,f)=>{for(let i=floor(h.x0/16);i<=floor(h.x1/16);i++)for(let j=floor(h.z0/16);j<=floor(h.z1/16);j++)f(key(i,j))}
 
+ // ---- Where shops stand
+ // Parks: those of the streamed cells, and the large ones kept in the map of all Colombo.
+ const ground=(id,P)=>{if(P.length<3||parks.has(id))return;let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of P){x0=min(x0,x);x1=max(x1,x);z0=min(z0,z);z1=max(z1,z)}if((x1-x0)*(z1-z0)>900)parks.set(id,{P,x0,x1,z0,z1})}
+ ;(surf.map?.areas||[]).forEach(([k,v],n)=>{if(k!=='g')return;let x=0,z=0;const P=[];for(let i=0;i<v.length;i+=2)P.push([(x+=v[i])/2,(z+=v[i+1])/2]);ground('large'+n,P)})
+ function inPark(x,z,far){
+  for(const g of parks.values()){if(x<g.x0-far||x>g.x1+far||z<g.z0-far||z>g.z1+far)continue;if(inside(g.P,x,z))return true
+   if(far>1)for(let i=0,j=g.P.length-1;i<g.P.length;j=i++){const a=g.P[j],b=g.P[i],u=b[0]-a[0],v=b[1]-a[1],t=max(0,min(1,((x-a[0])*u+(z-a[1])*v)/(u*u+v*v||1)));if(hypot(x-a[0]-u*t,z-a[1]-v*t)<far)return true}}
+  return false
+ }
+ // How many mapped buildings stand within r metres. A shopping street has them packed close.
+ function crowd(x,z,r,me){let n=0;const seen_=new Set();for(let i=floor((x-r)/16);i<=floor((x+r)/16);i++)for(let j=floor((z-r)/16);j<=floor((z+r)/16);j++){const l=buckets.get(key(i,j));if(l)for(const h of l)if(h!==me&&!seen_.has(h)&&hypot(h.x-x,h.z-z)-h.r<r){seen_.add(h);n++}}return n}
+ // Shops need a through road, neighbours, and no park or big public building beside them.
+ function trades(h,Z,road){
+  if(Z==='pettah')return true;if(road<6||inPark(h.x,h.z,Z==='garden'?70:38))return false
+  const n=crowd(h.x,h.z,42,h);return n>=(Z==='garden'?15:Z==='suburb'?road>=9?4:7:road>=9?6:10)
+ }
+
  // ---- Kind, height and colours
+ const draw=(h,salt)=>dice(h.q.id&0xffffff,salt,h.q.id>>>24)%1000/1000,choose=(table,v)=>{let sum=0;for(const k in table)sum+=table[k];v*=sum;for(const k in table)if((v-=table[k])<0)return k;return Object.keys(table)[0]},one=(a,v)=>a[floor(v*a.length)]
  const verge=w=>w>=9?2.1:w>6?1.5:1
  function decide(h){
   const {q}=h;seed=imul(q.id)%2147483646+1;rnd();rnd()
@@ -63,6 +92,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    const score=f.gap-(f.road>=9?6:0)-min(L,8)*.2+(f.hidden?8:0);if(f.road&&score<best){best=score;h.front=f}
    h.faces.push(f)
   })
+  h.trade=false;if(q.stall&&(Z==='garden'||Z==='fort'||inPark(h.x,h.z,45)||crowd(h.x,h.z,30,h)<5))return false // a roadside shop joins a row of real buildings, and never stands alone
   if(h.faces.length<3||q.stall&&h.faces.some(f=>[0,.5,1].some(k=>[-.3,1].some(o=>occupied(f.A[0]+f.ux*f.L*k+f.nx*o,f.A[1]+f.uz*f.L*k+f.nz*o,h)))))return false
   // Long and short side of the outline, along its longest wall.
   const l=h.faces.reduce((a,b)=>b.L>a.L?b:a);let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const [x,z] of P){const a=x*l.ux+z*l.uz,b=x*l.nx+z*l.nz;a0=min(a0,a);a1=max(a1,a);b0=min(b0,b);b1=max(b1,b)}
@@ -80,6 +110,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   else if((Z==='coast'||Z==='inner')&&size>150&&rnd()<.24)kind='flats'
   else kind='house'
   if(h.short<4.2&&kind!=='hut')kind=main||Z==='pettah'?'shop':'hut'
+  h.trade=q.stall||trades(h,Z,road);if(kind==='shop'&&!h.trade)kind=size<30?'hut':size>420?'public':'house'
   h.kind=kind
   const tall={shop:()=>Z==='pettah'?odds(2,.38,3,.4,4,.18,5,.04):main?odds(1,.16,2,.42,3,.28,4,.1,5,.04):odds(1,.5,2,.42,3,.08),house:()=>size<62?odds(1,.85,2,.15):Z==='suburb'?odds(1,.56,2,.42,3,.02):odds(1,.3,2,.58,3,.12),hut:()=>1,
    flats:()=>size>420?odds(5,.3,6,.2,8,.25,11,.15,14,.1):odds(3,.35,4,.4,5,.2,6,.05),office:()=>size>600&&(Z==='fort'||Z==='coast')?odds(7,.3,10,.3,14,.25,19,.15):odds(3,.3,4,.35,5,.2,7,.15),colonial:()=>odds(2,.45,3,.4,4,.15),public:()=>odds(1,.2,2,.42,3,.28,4,.1),shed:()=>1}
@@ -90,7 +121,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
 
  // Turns the kind into wall patterns. front, side and rear describe the faces; roof picks the top.
  function style(h){
-  const {kind,floors}=h,Z=h.zone,main=h.front.road>=9,S=h.S=floor(rnd()*256)
+  const {kind,floors}=h,Z=h.zone,main=h.front.road>=9&&h.trade,S=h.S=floor(rnd()*256)
   h.age=floor(255*min(1,(Z==='pettah'?.45:Z==='garden'||Z==='fort'?.12:.25)+rnd()*rnd()*.85));h.frame=odds(0,.34,1,.3,2,.2,3,.16);h.trim=pick(PAINT.trim);h.parapet=.8;h.over=0;h.rail=odds('solid',.45,'bars',.45,'glass',.1);h.cool=.2
   let marks=h.frame,upper=WALL.window,ground=GROUND.same,bay=3.1,a=.85,d=.95,D=2.25,deep=.2,cols=3,G=3.05,F=3.05,roof='flat',tint=pick(PAINT.house),side=null
   if(kind==='shop'){
@@ -98,7 +129,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
    if(floors<5&&(h.front.L>8.5&&Z==='pettah'||rnd()<.12))marks|=MARK.patch;if(rnd()<.45)side=pick(PAINT.bare);if(floors<3&&rnd()<.5)roof=odds('tin',.6,'fibre',.4);h.cool=Z==='pettah'?.3:.24
   }else if(kind==='house'){
    ground=GROUND.house;G=F=2.95;marks|=(rnd()<.62?MARK.ledge:0)|(rnd()<.6?MARK.grille:0)|(rnd()<.14?MARK.surround:0)|(rnd()<.1?MARK.dado:0);bay=3.3;a=odds(.6,.4,.85,.45,1.1,.15);cols=a>1?4:a>.7?3:2;h.age=floor(h.age*.8)
-   roof=Z==='garden'?odds('clay',.72,'flat',.28):odds('clay',.4,'fibre',.24,'tin',.16,'flat',.2);if(floors===1&&roof==='flat'&&rnd()<.5)h.stubs=true;h.cool=.12;if(rnd()<.18)side=pick(PAINT.bare);if(Z==='garden')tint=pick(PAINT.pale);if(floors>1&&rnd()<.3)upper=WALL.balcony
+   roof=Z==='garden'?odds('clay',.72,'flat',.28):odds('clay',.56,'fibre',.14,'tin',.1,'flat',.2);if(floors===1&&roof==='flat'&&rnd()<.5)h.stubs=true;h.cool=.12;if(rnd()<.18)side=pick(PAINT.bare);if(Z==='garden')tint=pick(PAINT.pale);if(floors>1&&rnd()<.3)upper=WALL.balcony
   }else if(kind==='hut'){roof=odds('tin',.6,'fibre',.3,'flat',.1);G=F=2.7;ground=main?GROUND.shops:GROUND.house;bay=2.6;a=.5;cols=2;if(ground===GROUND.shops)G=3.6;if(rnd()<.4)tint=pick(PAINT.bare);h.cool=0}
   else if(kind==='flats'){tint=pick(rnd()<.5?PAINT.pale:PAINT.shop);upper=odds(WALL.balcony,.52,WALL.loggia,.3,WALL.window,.18);bay=odds(3.6,.4,4.2,.4,4.8,.2);a=1.05;ground=main?odds(GROUND.shops,.45,GROUND.lobby,.3,GROUND.open,.25):odds(GROUND.open,.45,GROUND.lobby,.3,GROUND.same,.25);G=ground===GROUND.same?3.05:3.6;h.cool=.3;marks|=rnd()<.4?MARK.ledge:0;h.age=floor(h.age*.7)}
   else if(kind==='office'){
@@ -106,6 +137,16 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   }else if(kind==='colonial'){tint=pick(rnd()<.24?PAINT.brick:PAINT.stone);h.trim=hex('#ece5d4');upper=odds(WALL.arch,.55,WALL.window,.45);marks=(rnd()<.6?1:0)|MARK.surround;ground=main&&rnd()<.6?GROUND.arcade:GROUND.same;G=4.4;F=4.1;bay=3.3;a=.62;d=.85;D=upper===WALL.arch?2.5:3;deep=.32;cols=2;h.parapet=1;if(rnd()<.35)roof='clay';h.cool=.06}
   else if(kind==='public'){tint=pick(PAINT.pale);upper=odds(WALL.corridor,.68,WALL.window,.32);ground=GROUND.same;G=F=3.3;bay=3.3;a=upper===WALL.corridor?bay/2-.16:.95;d=.95;D=upper===WALL.corridor?2.85:2.3;deep=upper===WALL.corridor?2:.2;roof=odds('fibre',.45,'clay',.3,'tin',.25);h.cool=.06;h.trim=pick(PAINT.trim)}
   else if(kind==='shed'){tint=pick(rnd()<.5?PAINT.pale:PAINT.bare);G=F=h.short>16?6:4.6;ground=GROUND.shutters;upper=WALL.none;roof=odds('tin',.7,'fibre',.3);h.cool=0}
+  // Paint. Chosen from the building's own number, so a change here never moves a wall or a window.
+  const coat=draw(h,11),glassy=upper===WALL.curtain,big=(kind==='shop'||kind==='office'&&!glassy)&&main&&h.size>150&&floors>1&&floors<6&&draw(h,12)<(h.size>330?.6:.34);let plan=0
+  if(kind!=='colonial'&&kind!=='shed'&&!glassy){
+   const table=COAT[big?'clad':kind==='hut'?'house':kind],base=choose(Z==='garden'&&!big?{white:50,cream:34,yellow:8,peach:5,mint:3}:table,coat);tint=one(TONE[base],draw(h,13));const mate=one(MATE[base],draw(h,14))
+   plan=big?6:kind==='hut'?0:+choose(PLAN[kind]||PLAN.house,draw(h,15));if(Z==='garden'&&plan>3)plan=0;if(plan===7&&floors<2)plan=4
+   h.trim=plan||draw(h,16)<.34?one(TONE[mate],draw(h,17)):one(TONE[draw(h,18)<.7?'white':'cream'],draw(h,17));if(kind==='house'||kind==='hut'||kind==='public')if(!plan&&draw(h,19)<.3){marks|=MARK.dado;h.trim=one(TONE[mate],draw(h,17))}
+   if(big){upper=WALL.none;roof='flat';marks&=~(MARK.patch|MARK.ledge|MARK.surround)}
+   if(plan===7)h.trim=one(TONE[draw(h,22)<.7?'white':'cream'],draw(h,17));if(kind==='hut'&&draw(h,20)<.3)tint=one(TONE.bare,coat);side=draw(h,21)<(kind==='shop'?.3:kind==='house'?.1:.05)?one(TONE.bare,coat):draw(h,21)<.5&&kind==='shop'?one(TONE.white,coat):null
+  }else if(kind==='shed')tint=one(TONE[choose({bare:40,cream:16,white:16,green:8,sky:10,grey:10},coat)],draw(h,13))
+  h.plan=plan;h.big=big
   if(h.short>19&&(roof==='clay'||roof==='fibre'&&kind!=='public'))roof='flat'
   if(roof!=='flat'&&h.P.length>4&&h.fill<.55)roof='flat'
   if(roof!=='flat'){h.parapet=0;h.over=kind==='shed'?.5:h.short<5?.4:.75}
@@ -114,10 +155,10 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   Object.assign(h,{marks,upper,ground,bay,a,d,D,deep,cols,G:floors>1?G:max(G,ground===GROUND.shops?G:F),F,roof,tint,side})
   h.H=h.G+(floors-1)*F
   for(const f of h.faces){
-   const show=f===h.front||f.road&&f.gap<9&&!f.hidden;f.k=max(1,round(f.L/bay));f.seed=S+round(f.ux*40)+round(f.uz*23)*3&255;f.marks=marks;f.tint=tint;f.ground=GROUND.same;f.up=upper;f.a=a;f.d=d;f.D=D;f.deep=deep;f.cols=cols
+   const show=f===h.front||f.road&&f.gap<9&&!f.hidden;f.k=max(1,round(f.L/bay));f.seed=S+round(f.ux*40)+round(f.uz*23)*3&255;f.marks=marks;f.tint=tint;f.plan=h.plan;f.ground=GROUND.same;f.up=upper;f.a=a;f.d=d;f.D=D;f.deep=deep;f.cols=cols
    if(show)f.ground=ground===GROUND.house&&f!==h.front?GROUND.same:ground
    else{
-    f.marks=f.marks&~(MARK.patch|MARK.ledge)|(kind==='house'||kind==='public'||kind==='flats'&&!f.hidden||h.size>330&&!f.hidden?0:MARK.sparse);if(kind==='house')f.marks|=marks&MARK.ledge;if(side)f.tint=side
+    f.marks=f.marks&~(MARK.patch|MARK.ledge)|(kind==='house'||kind==='public'||kind==='flats'&&!f.hidden||h.size>330&&!f.hidden?0:MARK.sparse);if(kind==='house')f.marks|=marks&MARK.ledge;if(side){f.tint=side;f.plan=0}if(f.plan===6||f.plan===7||f.plan===4)f.plan=0
     if(kind!=='office'&&kind!=='public'&&upper!==WALL.arch){f.up=WALL.window;f.a=min(a,.7);f.d=1;f.D=2.15;f.deep=.2;f.cols=2;f.k=max(1,round(f.L/(kind==='house'?3.5:4.4)))}
     if(kind==='shed')f.up=WALL.none
     if(ground===GROUND.shutters&&f.L>h.short*.8&&!h.front.road)f.ground=ground
@@ -132,7 +173,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
  function raise(h,X,Z){
   const {H,G,S,age}=h,top=H+h.parapet,P=h.clear
   for(const f of h.faces){
-   wallFace(f.A[0]-X,f.A[1]-Z,f.B[0]-X,f.B[1]-Z,-.12,top,f.nx,f.nz,f.L,H,f.ground||h.floors>1?G:H,bytes(f.k,h.floors,f.up,f.ground),bytes(near5(f.a),near5(f.d),near5(f.D),near5(f.deep)),bytes(f.seed,f.marks,age,near5(h.over)),f.tint|near5(h.parapet)<<24,h.trim|f.cols<<24)
+   wallFace(f.A[0]-X,f.A[1]-Z,f.B[0]-X,f.B[1]-Z,-.12,top,f.nx,f.nz,f.L,H,f.ground||h.floors>1?G:H,bytes(f.k,h.floors,f.up,f.ground|f.plan<<3),bytes(near5(f.a),near5(f.d),near5(f.D),near5(f.deep)),bytes(f.seed,f.marks,age,near5(h.over)),f.tint|near5(h.parapet)<<24,h.trim|f.cols<<24)
   }
   const Q=P.map(([x,z])=>[x-X,z-Z])
   // A narrow cement path runs round the foot of a house, so walls do not grow straight out of the grass.
@@ -217,28 +258,8 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const m=verge(f.R.w)-.25,out=p=>{const g=f.gap*.5,k=near(p[0]+f.nx*g,p[1]+f.nz*g);return max(0,min(10,(k.R?k.best+g:f.gap)-m))},a=out(f.A),b=out(f.B);if(a+b<.5)return
   paved(h,[f.A[0]+f.nx*a,f.A[1]+f.nz*a],[f.B[0]+f.nx*b,f.B[1]+f.nz*b],f.B,f.A,X,Z)
  }
- // Garden wall and gate along the road in front of a house. Each stretch of verge belongs to the first house that asks for it.
- function fence(h,X,Z,cell){
-  const f=h.front;if(!f.R||f.gap<2.4||f.gap>13||!['house','public','flats'].includes(h.kind)||h.kind==='house'&&rnd()<.12)return
-  const R=f.R,o=R.w/2+verge(R.w)+.1,mx=(f.A[0]+f.B[0])/2,mz=(f.A[1]+f.B[1])/2,dx=(R.u-R.x)/R.d,dz=(R.v-R.z)/R.d,flip=dx*f.ux+dz*f.uz<0?-1:1,ux=dx*flip,uz=dz*flip,half=f.L/2+2+rnd()*2.5,N=ceil(half*2/1.6),gate=f.gap>4.4?floor(N*(.25+rnd()*.5)):-9
-  const tall=odds(1.25,.25,1.6,.4,1.95,.35),tint=rnd()<.3?pick(PAINT.bare):rnd()<.5?h.tint:pick(PAINT.house),block=rnd()<.2?1:0,metal=pick(PAINT.gate),age=min(255,h.age+50),line=[]
-  for(let i=0;i<=N;i++){
-   const t=-half+i*half*2/N,x=mx+ux*t,z=mz+uz*t;let p=null;const k=near(x+f.nx*f.gap*.5,z+f.nz*f.gap*.5)
-   if(k.R&&abs(sin(k.R.a-R.a))<.5){const a=x-k.X,b=z-k.Z,d=hypot(a,b)||1;const q=[k.X+a/d*o,k.Z+b/d*o],id=key(round(q[0]/1.7),round(q[1]/1.7)),own=claims.get(id);if(near(q[0],q[1]).best>=verge(R.w)-.25&&!occupied(q[0],q[1],null)&&(own===undefined||own===h.q.id)&&!street?.covers(q[0],q[1])){claims.set(id,h.q.id);cell.claims.push(id);p=q}}
-   line.push(p)
-  }
-  for(let i=0;i<N;){
-   const a=line[i];if(!a){i++;continue}
-   const g=i===gate&&line[i+1]&&line[i+2];let j=g?i+2:i+1;if(!line[j]){i=j;continue}
-   if(!g)while(j<N&&j!==gate&&line[j+1]&&abs((line[j][0]-a[0])*(line[j+1][1]-a[1])-(line[j][1]-a[1])*(line[j+1][0]-a[0]))<.12)j++
-   const b=line[j],l=hypot(b[0]-a[0],b[1]-a[1]);if(l<.6||l>40){i=j;continue}
-   const vx=(b[0]-a[0])/l,vz=(b[1]-a[1])/l,x=(a[0]+b[0])/2-X,z=(a[1]+b[1])/2-Z,s1=vx*f.nz-vz*f.nx // keep the face turned to the road
-   if(g){const d=p=>(p[0]-f.A[0])*f.nx+(p[1]-f.A[1])*f.nz,o=(p,t)=>[p[0]+f.nx*t,p[1]+f.nz*t],[e,w]=s1>0?[a,b]:[b,a];if(d(a)>.5&&d(b)>.5)paved(h,o(e,.9),o(w,.9),o(w,-d(w)),o(e,-d(e)),X,Z)
-    panel(SKIN.gate,metal,h.S,age,0,x,z,vx,vz,l-.5,.05,min(tall+.15,1.9));for(const p of [a,b]){crate(SKIN.fence,tint,h.S,age,p[0]-X,p[1]-Z,vx,vz,.42,.42,-.1,tall+.3);crate(SKIN.plain,h.trim,h.S,age,p[0]-X,p[1]-Z,vx,vz,.54,.54,tall+.3,tall+.4)}}
-   else{panel(SKIN.fence,tint,h.S,age,block,x,z,vx,vz,l,.15,tall);crate(SKIN.plain,block?pick(PAINT.bare):h.trim,h.S,age,x,z,vx,vz,l+.04,.24,tall,tall+.07)}
-   i=j
-  }
- }
+ const fences=createFences({near,occupied,street,verge,inPark,tools:{rnd,pick,odds,paved},paints:{gate:list('2f3a3c 5b3424 24303c 6b7070 343230 26402f 7c2a22'),wall:(h,kind)=>{
+  const v=draw(h,31),w=draw(h,32),base=kind===2?'white':choose({cream:28,white:24,yellow:9,green:9,brick:9,grey:7,peach:6,bare:8},v);return {tint:kind===2?one(list('b9b5a8 aba799 c2beb2'),w):kind===3?one(PAINT.tin,w):draw(h,33)<.3&&!h.side?h.tint:one(TONE[base],w),cope:one(TONE[base==='bare'||draw(h,34)<.4?'bare':one(MATE[base]||['white'],w)],v)}}}})
 
  // ---- Parts that stand proud of the walls. Written once per building when the car first comes near it.
  const LIMIT=900,placeF=new Float32Array(LIMIT*9),lookF=new Uint32Array(LIMIT*2);let m=0
@@ -257,16 +278,21 @@ export function createBuildings({s,cam,surf,street,near,shore}){
     if(show&&f.marks&MARK.ledge)for(let j=1;j<h.floors;j++)close(BOX.plaster,0,70,trim,mid,G+(j-1)*F-.06,0,f.L,.12,.07)
     if(f.L>4)for(const u of show?[.2,f.L-.2]:[.22])close(BOX.metal,0,60,pipe,u,.1,0,.085,top-.2,.1)
     if(f.ground===GROUND.shops){
-     const k=max(1,floor(f.L/4.6+.5)),w=f.L/k;far(BOX.plaster,0,160,hex('#c3beb1'),mid,G-.02,0,f.L+.04,.14,1.1)
+     const k=max(1,floor(f.L/4.6+.5)),w=f.L/k;far(BOX.plaster,0,160,one(TONE.bare,rnd()),mid,G-.02,0,f.L+.04,.14,1.1)
+     const tin=list('8f9899 7c807f 6a5a4c 5f7d6e 4d6c8c 84503f'),canvas=list('8f2b26 24594a 27486f a07a2f 2f5f7c 94492a 6b6f72 b9b3a2')
      for(let i=0;i<k;i++){
-      const c=(i+.5)*w,r=dice(i,0,f.seed),state=(r>>>8&255)/255,tile=r&255;far(BOX.sign,tile%48,160,0,c,2.93,0,w-.2,G-3.06,.15)
+      const c=(i+.5)*w,r=dice(i,0,f.seed),state=(r>>>8&255)/255,tile=r&255,v=rnd()
+      // Boards: one under the slab, and often a second on top of it for the business upstairs. They are never all one size.
+      far(BOX.sign,tile%48,160,0,c,2.93,0,w-.1-rnd()*.25,G-3.06,.1+rnd()*.2);if(v>.5&&!h.big){const tall=.7+rnd()*.8,W=w*(.55+rnd()*.42);far(BOX.sign,(tile+7+floor(rnd()*30))%48,160,0,c+(w-W)*(rnd()-.5)*.9,G+.12+rnd()*.12,.06+rnd()*.3,W,min(tall,h.floors>1?1.5:.9),.1)}
       close(BOX.plaster,0,70,trim,i*w+.1,0,0,.2,2.9,.1);if(i===k-1)close(BOX.plaster,0,70,trim,f.L-.1,0,0,.2,2.9,.1)
-      const q=rnd();if(q<.42)far(BOX.awning,0,140,pick(list('9b2f27 27604f 2b4f7d b98a35 3d6a8c a8552c')),c,2.84,.16,w-.15,.05,1.5+rnd()*.4,.5)
-      else if(q<.6)far(BOX.blade,floor(rnd()*48),150,0,i*w+.1,G+.18+rnd()*.3,.12,.1,.62,1.5)
-      if(state>=.6){let u=c-w/2+.5;for(let b=0;b<4&&u<c+w/2-.5;b++){const s=.34+rnd()*.3,t=.25+rnd()*.5;if(rnd()<.75)close(BOX.crate,0,65,pick(list('a58459 64798a 94604e b8a684 74805e bdb7a8 7f6148 8d8b84')),u+s/2,.1,.1+rnd()*.2,s,t,.35+rnd()*.25);u+=s+.08+rnd()*.3}}
-      close(BOX.plaster,0,60,hex('#a7a195'),c,-.05,0,w-.3,.16,.45)
+      const q=rnd();if(q<.24)far(BOX.tin,0,140,pick(tin),c,2.84,.14,w-.05,.04,1.5+rnd()*.9,.34+rnd()*.25);else if(q<.46)far(BOX.awning,rnd()<.5?1:0,140,pick(canvas),c,2.84,.16,w-.15,.05,1.4+rnd()*.5,.5)
+      if(rnd()<.2)far(BOX.blade,floor(rnd()*48),150,0,i*w+.1,G+.05+rnd()*.4,.12,.1,.5+rnd()*.25,1.3+rnd()*.5)
+      if(state>=.6){let u=c-w/2+.35;for(let b=0;b<7&&u<c+w/2-.4;b++){const s=.34+rnd()*.26,edge=abs(u+s/2-c)/w;if(rnd()<(edge>.22?.9:.3)){const t=.28+rnd()*.34,out=.06+rnd()*.25,deep=.34+rnd()*.25;close(BOX.crate,floor(rnd()*32),65,0,u+s/2,.11,out,s,t,deep);if(edge>.3&&rnd()<.6)close(BOX.crate,floor(rnd()*32),65,0,u+s/2+.03,.11+t,out,s*.92,.26+rnd()*.3,deep*.9)}u+=s+.03+rnd()*.12}}
+      close(BOX.plaster,0,60,hex('#8d887c'),c,-.05,0,w-.06,.16,.5)
      }
-     if(h.floors>1&&rnd()<.28){const W=min(f.L-.6,2.6+rnd()*2.4),y=G+.35+floor(rnd()*(h.floors-1))*F;if(W>1.8)far(BOX.sign,floor(rnd()*48),170,0,W/2+.3+rnd()*(f.L-W-.6),y+.4,.05,W,W*.28,.16)}
+     if(h.big){const W=min(f.L*.5,8.5),T=min(W*.3,H-G-.8);if(W>2.5&&T>.7)far(BOX.sign,floor(rnd()*48),190,0,W/2+.5+rnd()*(f.L-W-1),G+.3+rnd()*(H-G-T-.5),.04,W,T,.22)}
+     else if(h.floors>1&&rnd()<.34){const W=min(f.L-.6,2.4+rnd()*2.6),y=G+.35+floor(rnd()*(h.floors-1))*F;if(W>1.8)far(BOX.sign,floor(rnd()*48),170,0,W/2+.3+rnd()*(f.L-W-.6),y+.4,.05,W,W*.28,.16)}
+     if(h.roof==='flat'&&h.floors<5&&f.L>5&&rnd()<.16){const W=min(f.L-1,3.5+rnd()*3);far(BOX.sign,floor(rnd()*48),190,0,W/2+.5+rnd()*(f.L-W-1),top+.35,-.2,W,W*.36,.12);for(const o of [-.35,.35])far(BOX.metal,0,120,hex('#55585a'),f.L/2+W*o*.5,top-.1,-.25,.07,.7,.07)}
     }else if(f.ground===GROUND.lobby)far(BOX.plaster,0,150,trim,mid,3.08,0,min(f.L*.5,7),.2,2)
     if(f.up===WALL.none||f.up===WALL.curtain||f.up===WALL.strip&&!show)continue
     const w=f.L/f.k,doorAt=f.seed%f.k
@@ -290,7 +316,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
      }
     }
    }
-   if(!stage)big=m
+   if(!stage){for(const r of h.rails||[])box(r,X,Z,BOX.bars,0,150,r.k,r.c,r.y,-.03,r.l,r.high,.06);big=m}
   }
   h.record={F:placeF.slice(0,m*9),U:lookF.slice(0,m*2),n:m,big}
  }
@@ -330,8 +356,8 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   const under=new T.Mesh(g,hush);under.renderOrder=-1;under.raycast=()=>{};under.matrixAutoUpdate=false;o.add(under);o.renderOrder=1 // after cars and trees, which hide much of it
   if(cell.mesh){cell.root.remove(cell.mesh);cell.mesh.geometry.dispose()}cell.mesh=o;cell.root.add(o)
  }
- const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);apron(h,c.X,c.Z);porch(h,c.X,c.Z);fence(h,c.X,c.Z,c)}
- function forget(c){for(const h of c.list)each(h,k=>{const l=buckets.get(k);if(l){const i=l.indexOf(h);if(i>=0)l.splice(i,1);if(!l.length)buckets.delete(k)}});for(const k of c.claims)claims.delete(k);if(homes.get(c.key)===c)homes.delete(c.key)}
+ const open=(h,c)=>{if(!h.q)return;if(!decide(h)){h.faces=null;return}raise(h,c.X,c.Z);apron(h,c.X,c.Z);porch(h,c.X,c.Z);fences.around(h,c.X,c.Z,c)}
+ function forget(c){for(const h of c.list)each(h,k=>{const l=buckets.get(k);if(l){const i=l.indexOf(h);if(i>=0)l.splice(i,1);if(!l.length)buckets.delete(k)}});fences.forget(c);if(homes.get(c.key)===c)homes.delete(c.key)}
  let job=null
  function work(x,z,until){
   // Roads past the edge of the loaded map can change which way a house faces, so outer cells are done again once they are inside.
@@ -347,6 +373,7 @@ export function createBuildings({s,cam,surf,street,near,shore}){
   stats,
   build(cell){
    const c={key:cell.key,i:cell.i,j:cell.j,X:cell.i*160,Z:cell.j*160,x:cell.i*160+80,z:cell.j*160+80,root:cell.root,list:[],claims:[],done:false,rim:false,added:false}
+   for(const q of cell.items)if(q.k==='g')ground(q.id,q.p)
    for(const q of cell.items)if(q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)&&!taken.has(q.id)){const h=note(q);if(h){c.list.push(h);each(h,k=>{const l=buckets.get(k);l?l.push(h):buckets.set(k,[h])})}}
    // Roadside shops are not put in the buckets, so real buildings take no notice of them.
    for(const q of cell.stalls||[]){const h=note(q);if(h)c.list.push(h)}cell.stalls=null
