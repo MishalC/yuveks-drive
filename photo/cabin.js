@@ -31,12 +31,14 @@ export function createCabin(fleet,sel,colour,top){
   skin(sh);Object.assign(sh.uniforms,shared)
   sh.vertexShader=sh.vertexShader.replace('void main() {','uniform mat4 inside;varying vec3 vCab;\nvoid main() {').replace('#include <project_vertex>','#include <project_vertex>'+place)
   sh.fragmentShader=('uniform vec3 cabSun;uniform float roof[5],cabMid;varying vec3 vCab;\n'+sh.fragmentShader).replace('smoothstep(.85,.1,vP.y)','smoothstep(.6,.1,vCab.y)')
-   .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-   {float t=(roof[0]-vCab.y)/max(cabSun.y,.02);vec2 o=vCab.xz+cabSun.xz*t-vec2(cabMid,0.);
-   float shut=smoothstep(.04,-.04,abs(o.x)-roof[3])*smoothstep(.04,-.04,o.y-roof[1])*smoothstep(-.04,.04,o.y-roof[2]);
+   // No road dust in here, and no shadow lookup where the sun cannot reach: both cost time on every pixel.
+   .replace('texture2D(pWear,vP.zy*.31+plate*.17).g','.3').replace('texture2D(pWear,vP.zx*.23+plate*.11).g','.4')
+   .replace('#include <lights_fragment_begin>',`float shut;{float t=(roof[0]-vCab.y)/max(cabSun.y,.02);vec2 o=vCab.xz+cabSun.xz*t-vec2(cabMid,0.);
+   shut=smoothstep(.04,-.04,abs(o.x)-roof[3])*smoothstep(.04,-.04,o.y-roof[1])*smoothstep(-.04,.04,o.y-roof[2]);
    float side=(cabMid+sign(cabSun.x)*.82-vCab.x)/(abs(cabSun.x)<.01?.01:cabSun.x),back=cabSun.z<0.?(roof[2]-vCab.z)/cabSun.z:99.;
-   if(roof[4]>0.&&side>0.)shut=max(shut,smoothstep(.02,-.02,vCab.y+cabSun.y*min(side,back)-roof[4]));
-   reflectedLight.directDiffuse*=1.-shut;reflectedLight.directSpecular*=1.-shut;}`)
+   if(roof[4]>0.&&side>0.)shut=max(shut,smoothstep(.02,-.02,vCab.y+cabSun.y*min(side,back)-roof[4]));}
+   `+T.ShaderChunk.lights_fragment_begin.replaceAll('receiveShadow )','receiveShadow && shut < .99 )'))
+   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directDiffuse*=1.-shut;reflectedLight.directSpecular*=1.-shut;')
  }
  key(paint,'photo-cabin')
  solid(made.body,paint);const wheel=solid(made.turning,paint);wheel.position.set(...made.hub)
