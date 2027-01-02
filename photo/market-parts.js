@@ -176,8 +176,12 @@ export function trim(F,w,{H,near,u0,u1,T},r){
  for(let u=-a+.08;u<a-.2;){const k=.34+r()*.2,h=k*(1.05+r()*.5),v=-.02+r()*.12,y=H-.1-h-(r()<.3?h*.8:0);if(r()<.72)hung(F,u,y,v,k,h,floor(r()*16));u+=k*(.8+r()*.5)}
 }
 
-// Picks a board that is not among the last few. shown: the numbers used just before.
-const boards=(r,shown)=>()=>{let n=0;for(let i=0;i<6;i++){n=floor(r()*COUNT.board);if(!shown.includes(n))break}shown.push(n);if(shown.length>8)shown.shift();return PIC.board(n)}
+// Picks a board that is not among the last few, then steps on to one that no shop within 30 m has. shown: the numbers used just before,
+// with the spot being worked on (at) and every board put up so far in this map cell (used).
+const boards=(r,shown)=>()=>{let n=0;for(let i=0;i<6;i++){n=floor(r()*COUNT.board);if(!shown.includes(n))break}shown.push(n);if(shown.length>8)shown.shift()
+ const [x,z]=shown.at,near=new Set();for(const q of shown.used)if((q[1]-x)**2+(q[2]-z)**2<900)near.add(q[0])
+ for(let i=0;i<COUNT.board&&near.has(n);i++)n=(n+7)%COUNT.board
+ shown.used.push([n,x,z]);return PIC.board(n)}
 // The board on the roof of a stall, and now and then a big one on a steel frame above it.
 export function hoarding(F,w,H,r,low,shown){
  const B=boards(r,shown),v=.16+r()*.3,h=.55+r()*.6,k=w*(.78+r()*.24);let y=H+.08+r()*.1;if(r()<.9){F.box((w-k)*(r()-.5),y,v,k,h,.07,B(),FULL,PIC.plain,STEEL,true,true);y+=h}
