@@ -14,7 +14,11 @@ def probe(S):
 def facing(q):a=unit(np.cross([0,1,0],q));return np.stack([a,np.cross(q,a),q],1)
 # Behind a lens or a grille: the same piece set back, and walls down to it.
 def bucket(M,S,names,mat,deep,wall):
+ if LOW:
+  if mat in ('redback','bowl'):return
+  deep=.001
  T=np.concatenate([S.part(n) for n in names]);V,inv=np.unique(T,return_inverse=True);T=inv.reshape(-1,3);P,N_=S.near(S.P[V]);M.add(P-N_*deep,N_,T,mat)
+ if LOW:return
  E=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]);have={(int(a),int(b)) for a,b in E};B=[(a,b) for a,b in have if (b,a) not in have];Q=[];H=[];t=[]
  for a,b in B:i=np.cross(unit(N_[a]+N_[b]),unit(P[b]-P[a]));k=len(Q);Q+=[P[a],P[b],P[b]-N_[b]*deep,P[a]-N_[a]*deep];H+=[i]*4;t+=[(k,k+2,k+1),(k,k+3,k+2)]
  M.add(Q,H,t,wall)
@@ -89,12 +93,33 @@ def person(M,hip,neck,hands,feet,top='shirt',legs='trousers',bare=True,hat=None,
    M.box(f+np.array([0,-.055,.055]),(.042,.034,.125),boots,.028,2);M.box(f+np.array([0,-.090,.055]),(.043,.008,.128),'rubber',.006,1)
 
 # ------------------------------------------------------------ the last steps
+# The low version for the traffic: every material's triangles are merged down together until the body has about `target` of them.
+def fewer(M,target):
+ LOWNAME=WHAT
+ by={}
+ for P,N_,T,m,o in M.g['body']:
+  if m=='seal' or LOWNAME=='hatch' and m in ('roofcloth','cabin') or LOWNAME=='tuk' and m=='hem':continue
+  if LOWNAME=='hatch' and m=='plateR':P=P-[0,0,.030]
+  by.setdefault(m,[]).append((P,T))
+ total=sum(len(T) for l in by.values() for _,T in l);keep={'paint':1.5,'cabin':.5,'rubber':.6,'skin':.8,'liner':.5,'black':.9,'graphite':.35,'hem':.6};w=lambda m:keep.get(m,1)
+ k=target/sum(len(T)*w(m) for m,l in by.items() for _,T in l);M.g['body']=[]
+ for m,l in by.items():
+  off=np.cumsum([0]+[len(P) for P,_ in l]);P=np.concatenate([p for p,_ in l]);T=np.concatenate([t+off[i] for i,(_,t) in enumerate(l)]);_,f,inv=np.unique(np.round(P*4000).astype(int),axis=0,return_index=True,return_inverse=True);P=P[f];T=inv.ravel()[T];T=T[(T[:,0]!=T[:,1])&(T[:,1]!=T[:,2])&(T[:,0]!=T[:,2])];r=min(1,k*w(m))
+  if r<.98 and len(T)>24:
+   me=bpy.data.meshes.new(m);me.from_pydata(P.tolist(),[],T.tolist());ob=bpy.data.objects.new(m,me);bpy.context.scene.collection.objects.link(ob);d=ob.modifiers.new('d','DECIMATE');d.ratio=r;d.use_collapse_triangulate=True;e=ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh();P=np.array([v.co[:] for v in e.vertices]);T=np.array([q.vertices[:] for q in e.polygons])
+  if not len(T):continue
+  # normals: smooth where faces meet gently, hard where they do not
+  F=np.cross(P[T[:,1]]-P[T[:,0]],P[T[:,2]]-P[T[:,0]]);U=unit(F);of={}
+  for i,q in enumerate(T):
+   for v in q:of.setdefault(int(v),[]).append(i)
+  N_=np.array([unit(sum(F[j] for j in of[int(v)] if U[j]@U[i]>.62)+1e-12) for i,q in enumerate(T) for v in q]);M.add(P[T.ravel()],N_,np.arange(len(T)*3).reshape(-1,3),m)
 def finish(M,name,places,meta,w=1.5,l=3,nx=48,nz=96):
  from collections import Counter
  c=Counter()
  for P,N_,T,m,_ in M.g['body']:c[m]+=len(T)
  say(dict(c))
- if not QUICK:bake(M,places);say('baked')
+ if not QUICK and not LOW:bake(M,places);say('baked')
  if os.environ.get('CAR_DUMP'):import pickle;pickle.dump(M.g,open(os.environ['CAR_DUMP'],'wb'))
+ if LOW:fewer(M,dict(tuk=2250,hatch=1950,bike=2050)[name]);bake(M,places,rays=32);M.g['shade']=[];save(M,os.path.join(OUT,f'own-{name}-low.bin'),dict(meta,wheels=places));say('done');return
  U=under(M,places,w=w,l=l,nx=nx,nz=nz) if not QUICK else np.zeros((nz,nx));j,i=np.mgrid[0:nz,0:nx];U=np.clip((U-.05)/.95,0,1)**1.5*np.clip(np.minimum(np.minimum(i,nx-1-i)/8,np.minimum(j,nz-1-j)/10),0,1)
  save(M,os.path.join(OUT,f'own-{name}.bin'),dict(meta,wheels=places,under=[w,l,nx,nz,base64.b64encode(np.round(np.clip(U,0,1)*255).astype('u1').tobytes()).decode()]));say('done')
