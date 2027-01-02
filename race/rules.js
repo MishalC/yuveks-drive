@@ -22,6 +22,8 @@ export function createRules(length){
 }
 // 96.84 becomes 1:36.8
 export const clock=t=>{const n=Math.floor(t*10+1e-6);return Math.floor(n/600)+':'+String(Math.floor(n/10)%60).padStart(2,'0')+'.'+n%10}
+// The same with one more figure, for a finish so close that both would read alike.
+export const closely=t=>clock(t)+Math.floor(t*100+1e-6)%10
 // The gap in words. Close ones get a second figure after the point, so a win never reads as 0.0.
 export const gapText=t=>t<.95?t.toFixed(2):t.toFixed(1)
 export const metres=m=>m>=995?(m/1000).toFixed(1)+' km':Math.max(0,Math.round(m/10)*10)+' m'

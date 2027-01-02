@@ -1,5 +1,5 @@
 // What the players read: joining, choosing, the two halves while racing, the pause and the result.
-import {clock,metres,gapText} from './rules.js'
+import {clock,closely,metres,gapText} from './rules.js'
 const el=(tag,cls='',html='')=>{const e=document.createElement(tag);if(cls)e.className=cls;e.innerHTML=html;return e}
 const set=(e,v)=>{if(e.now!==v){e.now=v;e.textContent=v}},on=(e,c,v)=>{if(e.classList.contains(c)!==!!v)e.classList.toggle(c,!!v)}
 const keys=rows=>'<table>'+rows.map(([k,t])=>'<tr><td>'+k.map(q=>`<kbd>${q}</kbd>`).join('')+'<td>'+t).join('')+'</table>'
@@ -46,7 +46,7 @@ export function createScreens({choices,shown,paint,act}){
   go(){stop.hidden=true},get stopped(){return !stop.hidden},
   end({winner,times,gap},sel,items){
    end.className='bg'+(winner===1?' b':'');set(q(end,'h2')[0],winner===null?'No winner':winner<0?'A draw':`Player ${winner+1} wins`);set(q(end,'.by')[0],winner===null?'Nobody reached the finish':winner<0?'Both at the same moment':gap===null?'The other one did not reach the finish':`by ${gapText(gap)} seconds`)
-   q(end,'.p').forEach((e,i)=>{const [key,title]=choices[sel[i]];on(e,'on',winner===i);set(q(e,'.took')[0],times[i]===null?'No time':clock(times[i]));set(q(e,'.with')[0],title);const p=q(e,'img')[0];p.src=shown(key,'Front');p.style.filter=paint(i,sel)[2]||''});endMenu.fill(items)},
+   q(end,'.p').forEach((e,i)=>{const [key,title]=choices[sel[i]];on(e,'on',winner===i);set(q(e,'.took')[0],times[i]===null?'No time':(gap!==null&&gap<.1?closely:clock)(times[i]));set(q(e,'.with')[0],title);const p=q(e,'img')[0];p.src=shown(key,'Front');p.style.filter=paint(i,sel)[2]||''});endMenu.fill(items)},
   menu:()=>stop.hidden?end.hidden?null:endMenu:stopMenu,
   fps(text){fps.hidden=!text;if(text)set(fps,text)}
  }

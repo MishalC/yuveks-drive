@@ -2,7 +2,7 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';import RBush from 'rbush'
 import {at,locate,LINE,LENGTH,WIDE,ROLL,GATE} from './race/track.js'
 import {createCar,bump,overlap} from './race/car.js'
-import {createRules,clock,gapText,metres,COUNT} from './race/rules.js'
+import {createRules,clock,closely,gapText,metres,COUNT} from './race/rules.js'
 import {nearAt,floorOf,margin} from './photo/levels.js'
 import {SIZES} from './photo/barriers.js'
 const {hypot,sin,cos,abs,PI}=Math,dt=1/120,LIMITS=[[32,5.8,.218],[25,4.7,.279],[36,7,.32],[18,4.6,.29]]
@@ -72,7 +72,7 @@ assert(contact>2000,'they really touched');assert(worst<.45,'they stay out of ea
  g.start();while(g.held)g.tick(dt,[0,0]);for(let i=0;i<700;i++)g.tick(dt,[i*.1,i*.2]);assert.equal(g.state,'go');assert.equal(g.place(1),1);g.stop();assert.equal(g.result().winner,1);assert.equal(g.result().gap,null)
  g.start();while(g.held)g.tick(dt,[0,0]);g.tick(dt,[0,0]);g.tick(dt,[200,200]);assert.equal(g.result().winner,-1)
 }
-assert.equal(clock(96.84),'1:36.8');assert.equal(clock(59.96),'0:59.9');assert.equal(clock(0),'0:00.0');assert.equal(gapText(.04),'0.04');assert.equal(gapText(2.44),'2.4');assert.equal(metres(1140),'1.1 km');assert.equal(metres(214),'210 m');assert.equal(metres(-3),'0 m')
+assert.equal(clock(96.84),'1:36.8');assert.equal(clock(59.96),'0:59.9');assert.equal(clock(0),'0:00.0');assert.equal(closely(83.519),'1:23.51');assert.equal(gapText(.04),'0.04');assert.equal(gapText(2.44),'2.4');assert.equal(metres(1140),'1.1 km');assert.equal(metres(214),'210 m');assert.equal(metres(-3),'0 m')
 console.log('race fine: closest overlap',worst.toFixed(2)+' m,',contact,'steps in contact')
 // ---- Two controllers and two halves of the keyboard: everyone drives their own vehicle.
 {
