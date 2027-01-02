@@ -94,21 +94,22 @@ export function createCrowd({wear}){
   Object.assign(sh.uniforms,own)
   sh.vertexShader=pull+`varying vec2 vPic,vCloth;varying vec3 vRest;flat varying vec3 vSkin,vUpper,vLower,vExtra;flat varying vec4 vMore;flat varying vec2 vHow;flat varying float vTint;
 vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.))/255.;return c*(c*(c*.305306011+.682171111)+.012522878);}
-`+sh.vertexShader.replace('#include <beginnormal_vertex>','vec3 posed,objectNormal;dress(posed,objectNormal);').replace('#include <begin_vertex>','vec3 transformed=posed;vPic=inPicture;vCloth=onCloth;vRest=atRest;vTint=pullTint;vMore=more;vHow=how.zw;vSkin=hue(tones.x);vUpper=hue(tones.y);vLower=hue(tones.z);vExtra=hue(tones.w);')
+`+sh.vertexShader.replace('#include <beginnormal_vertex>','vec3 posed,objectNormal;dress(posed,objectNormal);').replace('#include <begin_vertex>','vec3 transformed=posed;vPic=inPicture;vCloth=onCloth;vRest=atRest;vTint=pullTint;vMore=more;vHow=how.zw;vSkin=hue(tones.x);vUpper=hue(tones.y);vLower=hue(tones.z);vExtra=hue(tones.w);').replace('#include <shadowmap_vertex>',()=>T.ShaderChunk.shadowmap_vertex.replaceAll('shadowNormalBias','shadowNormalBias * 2.8')) // a point of the shadow picture is 6 cm wide: too coarse for a chin on a shirt, so people only take shade from what is further away
   sh.fragmentShader=`uniform sampler2D pInk,pLie,pWear;varying vec2 vPic,vCloth;varying vec3 vRest;flat varying vec3 vSkin,vUpper,vLower,vExtra;flat varying vec4 vMore;flat varying vec2 vHow;flat varying float vTint;
 `+print+sh.fragmentShader.replace('#include <map_fragment>',`
    // Two levels share the band between them: one leaves out the spots that the other draws.
    if(vHow.x!=0.){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))+vHow.y));if(vHow.x>0.?n>vHow.x:n<=1.+vHow.x)discard;}
-   vec3 k=texture2D(pInk,vPic).rgb*2.5,lie=texture2D(pLie,vPic).rgb,c;float rough=.92,shine=.8,lift=1.12,seed=vMore.y,codes=vMore.x,grey=mod(codes,16.)/15.,top=mod(floor(codes/16.),8.),wrap=mod(floor(codes/128.),8.),hem=mod(floor(codes/1024.),2.),bald=mod(floor(codes/2048.),2.),shaved=floor(codes/4096.);
+   vec3 k=texture2D(pInk,vPic).rgb*2.5,lie=texture2D(pLie,vPic).rgb,c;float rough=.92,shine=.8,lift=1.,seed=vMore.y,codes=vMore.x,grey=mod(codes,16.)/15.,top=mod(floor(codes/16.),8.),wrap=mod(floor(codes/128.),8.),hem=mod(floor(codes/1024.),2.),bald=mod(floor(codes/2048.),2.),shaved=floor(codes/4096.);
    if(vTint<.5||vTint>4.5){
     float hair=vTint>4.5?0.:1.-lie.b,bare=0.;vec3 q=vRest;
     if(bald>.5)bare=smoothstep(1.738,1.772,q.y+.02*smoothstep(-.02,.07,q.z)+.006*(k.g-1.));if(shaved>.5)bare=max(bare,(1.-smoothstep(1.604,1.616,q.y+.25*max(0.,abs(q.x)-.024)))*smoothstep(1.55,1.56,q.y)*smoothstep(.02,.05,q.z));
     k=mix(k,vec3(.86)+.1*k,bare*hair);hair*=1.-bare;k=mix(k,min(mix(vec3(dot(k,vec3(.25,.65,.1))),k,.6),vec3(1.16)),1.-hair);
-    c=mix(k*mix(vSkin,vec3(.0135,.0115,.0105),hair),min(k,vec3(1.3))*vec3(.27,.26,.245),grey*smoothstep(.55,.92,hair));rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.6,1.1,hair);}
+    c=mix(k*mix(vSkin,vec3(.0072,.0061,.0056),hair),min(k,vec3(1.3))*vec3(.175,.168,.158),grey*smoothstep(.55,.92,hair));rough=mix(.62,.85,hair);shine=mix(.75,.22,hair);lift=mix(1.25,1.05,hair);}
    else if(vTint<1.5)c=k*print(vUpper,top,vCloth,seed);
    else if(vTint<2.5){c=print(vLower,wrap,vCloth,seed);if(hem>.5){float far=clamp(1.-fwidth(vCloth.y)*40.,0.,1.),band=1.-smoothstep(.045,.05,vCloth.y),fine=.55+.45*step(.45,fract(vCloth.x*38.))*step(.5,fract(vCloth.y*60.));band*=mix(.75,fine,far);c=mix(c,seed<.4?vLower*.35:seed<.75?vUpper*.8:vec3(.36,.25,.09),band*.8);}c*=k;}
    else if(vTint<3.5)c=k*vExtra;
    else{c=k*.4;rough=.65;}
+   if(vTint>.5&&vTint<4.5)c*=.68; // washed cotton in this sun: white keeps its folds
    if(vTint>.5&&vTint<3.5)c*=.88+.24*texture2D(pWear,vCloth*2.3).g;
    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;')
   .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=shine;material.specularF90=shine;')

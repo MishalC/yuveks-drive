@@ -232,10 +232,10 @@ def man_office():
  T=TILE['m110'];t=WORK.take(0,[5,7],T,LOWER);top=cut(t,t.P[:,1]-.9);belt_=inside(top.uv)[:,1]>.968;top=top.pick(belt_[top.tri].all(1)).paint(EXTRA);top.P=top.P+top.N*.004
  return Mesh.join([WORK.take(0,[2,3,4,6],T,UPPER),long_legs(KURTA,[7,8],'m204',1.02),top,WORK.take(0,[0,1],T,SKIN),SHOES(MAN)])
 def tee(body):m=BOY.take(0,[2,3,4,5,16],TILE['cm012'],UPPER);return m if body is BOY else refit(m,BOY,body)
-def chest_skin(body):m=BOY.take(1,[0],faces['boy']['tile'],SKIN);m=cut(m,1.235-m.P[:,1]);m.P=m.P-m.N*.002;return refit(m,BOY,body)
+def chest_skin(body):m=BOY.take(1,[0],faces['boy']['tile'],BARE);m=cut(m,1.235-m.P[:,1]);m.P=m.P-m.N*.002;return refit(m,BOY,body)
 def under(top): # the skin that shows inside a neckline, kept just below the cloth
  m=chest_skin(WOMAN);m=cut(m,.175-np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));f_,b_,_=closest(m.P,top.P,top.tri);on=mixed(top.P,top.tri,f_,b_);n_=unit(mixed(top.N,top.tri,f_,b_));h_=((m.P-on)*n_).sum(1);near_=step(.09,.05,np.linalg.norm(m.P-on,axis=1))*step(.085,.115,np.linalg.norm((m.P-[0,1.49,-.015])*[1.22,.95,1.05],axis=1));m.P=m.P-n_*((h_+.005)*near_)[:,None];return m
-def man_tee():return Mesh.join([tee(MAN),chest_skin(MAN),long_legs(WORK,[5,7],'m110',.865),bare_arms(MAN),bare_feet(MAN)])
+def man_tee():return Mesh.join([tee(MAN),chest_skin(MAN),long_legs(WORK,[5,7],'m110',.85),bare_arms(MAN),bare_feet(MAN)])
 def man_sarong():
  form=WORK.take(0,[2,5,7],TILE['m110'],UPPER);cloth=tube('sarong',MAN,form.P[form.P[:,1]<1.1],sarong_folds,.9,.07,*RINGS['man'],REST['man'],LOWER,48,18,.012);return Mesh.join([*shirt_top(thigh=.08),cloth,bare_arms(MAN),bare_feet(MAN,.2)])
 def man_kurta():T=TILE['m204'];return Mesh.join([KURTA.take(0,[2,5,6,9,10,11,12,15,16],T,UPPER),KURTA.take(0,[7,8],T,LOWER),KURTA.take(0,[0,1],T,SKIN),KURTA.take(0,[3,4,13,14],T,RAW)])

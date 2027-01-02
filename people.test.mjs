@@ -44,7 +44,7 @@ const {unzip,unpack,LINE,START}=await import('./photo/crowd.js'),{cast,SKIN,FACE
 const sizes=['crowd.bin','crowd.webp','crowd-n.jpg'].map(f=>fs.statSync('docs/photo/'+f).size);assert.ok(sizes.reduce((a,b)=>a+b)<3e6,'the people are over 3 MB')
 const made=await unpack(await unzip(new Response(fs.readFileSync('docs/photo/crowd.bin')))),{data}=made.points,{data:poses,width:W}=made.poses,signed=v=>v>32767?v-65536:v
 const light=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)
-for(const c of SKIN){const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));assert.ok(light(c)<.24&&light(c)>.04&&r>g&&g>b,'skin '+c)}
+for(const c of SKIN){const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));assert.ok(light(c)<.085&&light(c)>.015&&r>g&&g>b,'skin '+c)}
 // Every outfit, head and thing is there at all three distances, and everybody gets one that fits their body.
 for(const level of made.parts){for(const b in FACES){assert.ok(level['body '+b]?.[1]>60,b);for(const h of FACES[b]){assert.ok(level['head '+h]?.[1]>30,h);assert.equal(made.heads[h],made.who[b],b+' '+h)}}for(const t of made.info.things)assert.ok(level['thing '+t]?.[1]>10,t)}
 const outfits={},tones={},seen=new Set(SKIN.map(h=>parseInt(h.slice(1),16)))

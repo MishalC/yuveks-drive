@@ -1,7 +1,8 @@
 // Who the people are and what they wear. Everything follows from one number, so the same person always looks the same.
 const {min,max,floor,round}=Math
 // Skin as seen in Colombo: most people medium brown, some lighter, some darker. Nothing lighter than the first is ever used (people.test.mjs checks it).
-export const SKIN=['#a67a5c','#a07456','#9a6f52','#946a4d','#8e6549','#886044','#815a3f','#795239','#6e4a33','#62412d']
+// Chosen by measuring the finished picture in full sun, where the first comes out as a clear light brown. When the light in look.js changes, measure again.
+export const SKIN=['#70472f','#6a432c','#654029','#5f3c27','#593925','#533523','#4c3020','#452c1d','#3e271a','#372317']
 const HOW_MANY=[3,5,8,10,10,9,7,5,3,1]
 const LIGHT=['#dcd9d1','#d3d7da','#b3c0cb','#9fafc0','#c3ccd1','#cbc2af','#b3bca9','#bda9a2','#d6cfbd','#a8b8b5'],DEEP=['#5f7488','#45566b','#744a49','#556a58','#877b6b','#6a6f78','#7d6a52','#4f4a56'],TEE=['#3b4757','#6e4240','#2c2e33','#bfbab0','#566d61','#94794a','#7f868b','#4d6372','#80584a','#5d6150']
 const TROUSER=['#26282c','#33373d','#1f2023','#4b4e52','#3d3a36','#2c333d','#5d5b56','#46423a','#6b6a66','#34302d'],JEAN=['#4a5462','#5b6570','#3c444f','#6a737c'],WRAP=['#5b3238','#3a5453','#6b5038','#45415c','#46594a','#686d70','#6a4a3e','#8d8a82']
