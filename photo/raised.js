@@ -24,7 +24,7 @@ export function createRaised({surf,Batch}){
   if(kind==1.){float n=vUv.x/3.05,j=abs(fract(n)-.5)*3.05,t=fract(sin(floor(n)*91.7)*437.5);c=mix(vec3(dot(c,vec3(.333))),c,.6)*1.42*(.9+.16*t);c*=1.-.6*(1.-smoothstep(.012,.012+w,1.525-j));c*=1.-.12*smoothstep(.45,.2,above);c=mix(c,vec3(.16,.13,.095)*(.6+.5*wide_.b),.75*smoothstep(.2,.0,above+.14*(wide_.b-.5)));}
   else if(kind==2.){vec2 q=vec2(vUv.x/1.5,vUv.y/1.5);vec2 j=abs(fract(q)-.5)*1.5,f=fwidth(vUv)+.004;float t=fract(sin(dot(floor(q),vec2(12.9,78.2)))*437.5);c*=.84+.24*t;c*=1.-.6*max(1.-smoothstep(.01,.01+f.x,.75-j.x),1.-smoothstep(.01,.01+f.y,.75-j.y));c=mix(c,vec3(.17,.125,.085)*(.6+.5*wide_.b),.75*smoothstep(1.,.05,above+.9*(wide_.g-.5)));}
   else if(kind==3.){c*=.92-.3*smoothstep(.5,.75,wide_.b);c=mix(c,vec3(.14,.11,.08),.6*smoothstep(1.1,.0,above+.8*(wide_.g-.5)));}
-  else if(kind==0.){c*=.8;}
+  else if(kind==0.){c*=.8;if(below>2.9&&above>8.){float j=abs(fract(vUv.x/3.)-.5)*3.;c*=1.-.45*(1.-smoothstep(.01,.01+w,1.5-j));c*=1.-.3*smoothstep(.5,.72,wide_.b);}} // seen from below: cast in lengths, with damp patches
   diffuseColor.rgb=c;`)
  concrete.side=T.DoubleSide
  // uv: metres along and up. part: kind.
