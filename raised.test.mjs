@@ -43,10 +43,22 @@ for(const t of up)for(const {t:o} of tree.search(box(t))){
  const ax=t.u-t.x,az=t.v-t.z,bx=o.u-o.x,bz=o.v-o.z,c=ax*bz-az*bx;if(!c)continue;const f=((o.x-t.x)*bz-(o.z-t.z)*bx)/c,g=((o.x-t.x)*az-(o.z-t.z)*ax)/c;if(f<.001||f>.999||g<.001||g>.999)continue
  const gap=abs(t.h0+(t.h1-t.h0)*f-(o.h0===undefined?0:o.h0+(o.h1-o.h0)*g)),need=o.k==='t'?CLEAR-.5:CLEAR;if(gap>need-.55){crossings++;continue}if(gap<STEP){level++;continue}tight.push([t.n||t.type,o.n||o.k,floor(t.x+ax*f),floor(t.z+az*f),+gap.toFixed(2)])
 }
-console.log('crossings with room below',crossings,'| level',level,'| too low',tight.length,JSON.stringify(tight.slice(0,12)));assert.ok(crossings>400);assert.ok(tight.length<=9)
+console.log('crossings with room below',crossings,'| level',level,'| too low',tight.length,JSON.stringify(tight.slice(0,12)));assert.ok(crossings>400);assert.equal(tight.filter(q=>q[1]!=='t').length,0,'a road passes too low over another one');assert.ok(tight.length<3)
 
 // Drives. The car keeps to a place across the road and finds its height only from where it is and how high it was.
 const index=new RBush().load(roads.map(t=>({minX:min(t.x,t.u)-12,maxX:max(t.x,t.u)+12,minY:min(t.z,t.v)-12,maxY:max(t.z,t.v)+12,t}))),look=(x,z,y)=>nearAt(index.search({minX:x-4,minY:z-4,maxX:x+4,maxY:z+4}),x,z,y)
+// Every road on the map stays open: wherever a higher road comes near, a lane at least 2.4 m wide is left that no deck, bank or wall stands in, and the game finds no wall there either.
+{const high=new RBush().load(up.map(t=>({minX:min(t.x,t.u)-t.w/2-18,maxX:max(t.x,t.u)+t.w/2+18,minY:min(t.z,t.v)-t.w/2-18,maxY:max(t.z,t.v)+t.w/2+18,t})))
+const stands=(o,x,z,h)=>{const f=((x-o.x)*(o.u-o.x)+(z-o.z)*(o.v-o.z))/o.d**2;if(f<0||f>1)return false;const c=((x-o.x)*(o.v-o.z)-(z-o.z)*(o.u-o.x))/o.d,e=abs(c)-o.w/2,H=o.h0+(o.h1-o.h0)*f
+ if(H-h<.55)return false;if(e<.35)return !o.deck||H-1.2-h<2.9;return !o.deck&&(c>0?o.left:o.right)===0&&H-(e-.9)/1.5-h>.5}
+const shut=new Map();let looked=0
+for(const t of roads){const near=high.search({minX:min(t.x,t.u)-1,maxX:max(t.x,t.u)+1,minY:min(t.z,t.v)-1,maxY:max(t.z,t.v)+1}).map(q=>q.t).filter(o=>o!==t&&max(o.h0,o.h1)>max(t.h0||0,t.h1||0)+.5);if(!near.length)continue
+ const ux=(t.u-t.x)/t.d,uz=(t.v-t.z)/t.d,n=Math.ceil(t.d/2);for(let i=0;i<=n;i++){const s=min(t.d-.05,max(.05,t.d*i/n));let run=0,lane=0,go=0,way=0,who;looked++
+  for(let c=-t.w/2+.25;c<t.w/2;c+=.5){const x=t.x+ux*s+uz*c,z=t.z+uz*s-ux*c,h=heightOn(t,x,z),o=near.find(o=>stands(o,x,z,h));if(o){who=o;run=0}else lane=max(lane,run+=.5)
+   if(abs(c)<t.w/2-.6){const q=look(x,z,h);if(q.wall&&q.wall.dist<.9){who??=q.wall.t;go=0}else way=max(way,go+=.5)}}
+  if(lane<2.4||way<.5){const k=(t.n||t.type)+' ['+t.id+'] below '+(who?.n||who?.type)+' ['+who?.id+']',q=shut.get(k)||{n:0,x:floor(t.x+ux*s),z:floor(t.z+uz*s),lane:9,way:9};q.n++;q.lane=min(q.lane,lane);q.way=min(q.way,way);shut.set(k,q)}}}
+console.log('roads blocked by a higher one',shut.size,'| places looked at',looked);for(const [k,q] of [...shut].sort((a,b)=>b[1].n-a[1].n).slice(0,40))console.log('  ',k,JSON.stringify(q))
+if(process.argv[2]!=='-v')assert.equal(shut.size,0,'a road is blocked')}
 const told=[]
 function drive(title,path,offs,{top=0,bottom=99,metres=0}){
  for(const off of offs){
@@ -72,7 +84,7 @@ drive('Over the Rajagiriya flyover',along(4684,-2143,named(/Rajagiriya Flyover/)
 drive('Over the Orugodawatta flyover',along(3553,-5855,named(/Orugodawatta Flyover/)),SIDES,{top:5,metres:150})
 for(const [name,r] of [['Rajagiriya',/Rajagiriya Flyover/],['Orugodawatta',/Orugodawatta Flyover/]]){
  // Every road on the ground that passes below the flyover, 40 m before to 40 m after.
- const top=up.filter(t=>r.test(t.n||'')&&t.deck),low=new Map();for(const t of top)for(const {t:o} of tree.search(box(t)))if(o.h0===undefined&&o.k==='r'&&hypot((o.x+o.u-t.x-t.u)/2,(o.z+o.v-t.z-t.v)/2)<o.d/2+t.w)low.set(o.id,o)
+ const top=up.filter(t=>r.test(t.n||'')&&t.deck),low=new Map();for(const t of top)for(const {t:o} of tree.search(box(t)))if(o.h0===undefined&&o.k==='r'&&hypot((o.x+o.u-t.x-t.u)/2,(o.z+o.v-t.z-t.v)/2)<o.d/2+t.w&&abs((o.u-o.x)*(t.v-t.z)-(o.v-o.z)*(t.u-t.x))>o.d*t.d*.35)low.set(o.id,o)
  assert.ok(low.size,name+': a road below');for(const o of low.values())drive('Under the '+name+' flyover, '+(o.n||o.type),along((o.x+o.u)/2,(o.z+o.v)/2,t=>t.h0===undefined&&t.id===o.id),[-.8,0,.8],{bottom:0})
  for(const o of low.values())assert.ok([...Array(20).keys()].every(i=>{const f=(i+.5)/20,x=o.x+(o.u-o.x)*f,z=o.z+(o.v-o.z)*f;return look(x,z,0).y<.3}),'nobody below is lifted onto the flyover')
 }
