@@ -116,7 +116,7 @@ export async function createSurfaces(r){
   vec3 grass=mix(vec3(.088,.112,.035),mix(vec3(.108,.124,.036),vec3(.07,.11,.03),near_.b),own*max(lawn,.5+lush*.5))*(1.+.06*lawn*sin(dot(m,vec2(.62,.27))));
   grass*=mix(vec3(1.),mix(vec3(.84,.9,.86),vec3(1.4,1.14,.95),smoothstep(.38,.62,broad.g*.7+near_.g*.3)),own);
   vec3 c=mix(soil*pow(d.g,1.15),grass*mix(pow(d.g,1.15),d.r,own),green);
-  float t=broad.g*.65+near_.g*.35;vec3 slab=mix(mix(vec3(.2,.183,.155),vec3(.275,.25,.205),smoothstep(.4,.5,t)),vec3(.31,.25,.17),.8*smoothstep(.53,.66,t))*d.b*(.78+.44*near_.b)*(1.-.5*near_.r);
+  float t=broad.g*.65+near_.g*.35;vec3 slab=mix(mix(vec3(.168,.155,.134),vec3(.236,.216,.18),smoothstep(.4,.5,t)),vec3(.27,.212,.142),.85*smoothstep(.51,.64,t))*d.b*(.78+.44*near_.b)*(1.-.5*near_.r);
   c=mix(c,slab,hard)*(1.-.3*wall*wall*own);
   vec4 pk=texture2D(pNor,m/3.1);tilt=(pk.xy*2.-1.)*(.9-.6*hard-.4*spot.a);rough=.97-.08*hard;
   diffuseColor.rgb=c;`,{metres:'vec2(0.)',uniforms:ground,extra:'uniform sampler2D pZone,pSpot;',normal:'normal=bend(normal,-vViewPosition,vW.xz,tilt);'})
