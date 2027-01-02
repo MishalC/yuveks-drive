@@ -4,12 +4,15 @@
 import * as T from 'three'
 import {layStalls,inMarket,MARKET,APRON} from './market-rules.js'
 import * as parts from './market-parts.js'
-import {GROUND} from './pen.js'
+import {GROUND,WALL} from './pen.js'
 const {hypot,sin,cos,abs,min,max,floor,round,atan2}=Math
 
 // A steady run of numbers from 0 to 1 that starts from one whole number.
 const roll=seed=>{let h=Math.imul(seed|0,2654435761)>>>0||1;return ()=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return h/4294967296}}
 const SLAB=['#8d8579','#7c766c','#9a8f7e','#6f6a62','#8a6a58'].map(h=>parts.ink(h)),NEAR=72
+
+// The sheet of pictures is started while the player is still in the garage.
+if(typeof window!=='undefined'&&!/[?&]look=old\b/.test(location.search))parts.warm()
 
 export function createMarket({s,surf}){
  let material=null;const laid=new Map(),fronts=new Map(),stats={stalls:0,cells:0,longest:0,spent:0}
@@ -47,12 +50,12 @@ export function createMarket({s,surf}){
  }
 
  // ---- Shop fronts
- const open=c=>{let f=fronts.get(c.key);if(!f||f.cell!==c)fronts.set(c.key,f={cell:c,list:[],mesh:null});return f}
+ const open=c=>{let f=fronts.get(c.key);if(!f||f.cell!==c)fronts.set(c.key,f={cell:c,list:[],shown:[],mesh:null});return f}
  function front(h,c){if(h.zone==='pettah'&&h.faces)for(const f of h.faces){
-  const shops=f.ground===GROUND.shops&&f.L>1.8;if(!shops&&(f.hidden||f.L<5||h.H<8||h.kind==='house'||h.kind==='hut'||h.kind==='public'))continue
-  const r=roll(h.q.id*31+round(f.ux*60)+round(f.uz*40)*3),F=parts.frame((f.A[0]+f.B[0])/2-c.X,(f.A[1]+f.B[1])/2-c.Z,atan2(f.nx,f.nz));if(!shops&&r()>.5)continue;parts.clear()
+  const shops=f.ground===GROUND.shops&&f.L>1.8;if(!shops&&(f.hidden||f.L<5||h.H<8||h.H>24||h.kind!=='shop'&&h.kind!=='flats'||h.upper===WALL.none))continue
+  const r=roll(h.q.id*31+round(f.ux*60)+round(f.uz*40)*3),F=parts.frame((f.A[0]+f.B[0])/2-c.X,(f.A[1]+f.B[1])/2-c.Z,atan2(f.nx,f.nz));if(!shops&&r()>.75)continue;parts.clear()
   if(!shops){parts.mural(F,f.L,h.H,r);open(c).list.push(parts.take());continue}
-  parts.shopfront(F,f.L,{G:h.G,H:h.H,shops:max(1,floor(f.L/4.6+.5)),floors:h.floors,step:h.F,main:f.road>=9,lower:f.road<6||f.gap<1.8,roof:h.roof==='flat'||h.floors<2},r);open(c).list.push(parts.take())
+  parts.shopfront(F,f.L,{G:h.G,H:h.H,shops:max(1,floor(f.L/4.6+.5)),floors:h.floors,step:h.F,main:f.road>=9,lower:f.road<6||f.gap<1.8,roof:h.roof==='flat'||h.floors<2},r,open(c).shown);open(c).list.push(parts.take())
  }}
  function finish(c){
   const w=fronts.get(c.key);if(!w||w.cell!==c)return
@@ -84,8 +87,8 @@ export function createMarket({s,surf}){
  // The jobs of one cell, each about a millisecond: the stalls themselves, then their goods a stretch at a time.
  function prepare(h,x,z){
   const {cell:{i,j,root}}=h,X=i*160,Z=j*160,list=h.list,frames=q=>parts.frame(q.x-X,q.z-Z,q.turn,q.kind==='rail'?.15:.03),made=new Map(),jobs=[]
-  const some=[];for(let from=0;from<list.length;from+=12)jobs.push(()=>{
-   parts.clear();for(const q of list.slice(from,from+12)){const F=frames(q),r=roll(q.key);if(q.kind==='rail'){parts.railing(F,q.w,false);continue}ground(parts.frame(q.x-X,q.z-Z,q.turn),q,r);if(q.kind==='stall'){const m=parts.stall(F,q.w,q.deep,r);made.set(q,m);parts.hoarding(F,q.w,m.H,r,q.under)}else if(r()<.8)parts.umbrella(F,(r()-.5)*(q.w-1.4),-min(.45+r()*.5,q.deep-.25),r)}
+  const some=[],shown=[];for(let from=0;from<list.length;from+=12)jobs.push(()=>{
+   parts.clear();for(const q of list.slice(from,from+12)){const F=frames(q),r=roll(q.key);if(q.kind==='rail'){parts.railing(F,q.w,false);continue}ground(parts.frame(q.x-X,q.z-Z,q.turn),q,r);if(q.kind==='stall'){const m=parts.stall(F,q.w,q.deep,r);made.set(q,m);parts.hoarding(F,q.w,m.H,r,q.under,shown)}else if(r()<.8)parts.umbrella(F,(r()-.5)*(q.w-1.4),-min(.45+r()*.5,q.deep-.25),r)}
    some.push(parts.take())
   })
   jobs.push(()=>{parts.clear();parts.join(some);hang(root,X,Z,0);stats.stalls+=list.length})
