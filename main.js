@@ -1174,7 +1174,7 @@ function loop(now){
  chassis.rotation.set(suspension.pitch,0,suspension.bank,'YXZ')
  chassis.position.y=suspension.lift
  axles.rotation.z=sel===2?suspension.bank:0
- if(photo)fleet.ride(player.position,v,keys.Space||pad.hand||touch.hand||v>0&&(keys.KeyS||keys.ArrowDown||pad.brake||touch.brake))
+ if(photo)fleet.ride(player.position,v,keys.Space||pad.hand||touch.hand||(v>0||motor.hold>0)&&(keys.KeyS||keys.ArrowDown||pad.brake||touch.brake))
  player.visible=view!==2
  pump();cityLife();cockpit()
  rig=cameraRig(suspension,view,sel)

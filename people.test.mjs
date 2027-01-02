@@ -38,3 +38,41 @@ console.log('slowest later plan',worst.toFixed(1),'ms, slowest first plan',first
 const {dress}=await import('./photo/people.js'),TOPS=['shirtMan','shirtTucked','topWoman','kameez'],LEGS=['trousers','shorts','sarong','saree','skirt'],HEADS=['hairShort','hairTied','hijab'],one=(p,list)=>p.wear.filter(w=>list.includes(w)).length===1
 for(let k=1;k<3000;k++){const key=Math.imul(k,2654435761)>>>0,p=dress(key);assert.ok(one(p,TOPS)&&one(p,LEGS)&&one(p,HEADS)&&one(p,['shoe','sandal']),p.kind+' '+p.wear);assert.deepEqual(dress(key),p);assert.ok(p.tall>.6&&p.tall<1.06&&p.tones.every(Number.isInteger))}
 console.log('everybody is dressed')
+
+// ---- The people made from Rocketbox, read from the packed file the way the game reads it.
+const {unzip,unpack,LINE,START}=await import('./photo/crowd.js'),{cast,SKIN,FACES}=await import('./photo/crowd-cast.js')
+const sizes=['crowd.bin','crowd.webp','crowd-n.jpg'].map(f=>fs.statSync('docs/photo/'+f).size);assert.ok(sizes.reduce((a,b)=>a+b)<3e6,'the people are over 3 MB')
+const made=await unpack(await unzip(new Response(fs.readFileSync('docs/photo/crowd.bin')))),{data}=made.points,{data:poses,width:W}=made.poses,signed=v=>v>32767?v-65536:v
+const light=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)
+for(const c of SKIN){const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));assert.ok(light(c)<.085&&light(c)>.015&&r>g&&g>b,'skin '+c)}
+// Every outfit, head and thing is there at all three distances, and everybody gets one that fits their body.
+for(const level of made.parts){for(const b in FACES){assert.ok(level['body '+b]?.[1]>60,b);for(const h of FACES[b]){assert.ok(level['head '+h]?.[1]>30,h);assert.equal(made.heads[h],made.who[b],b+' '+h)}}for(const t of made.info.things)assert.ok(level['thing '+t]?.[1]>10,t)}
+const outfits={},tones={},seen=new Set(SKIN.map(h=>parseInt(h.slice(1),16)))
+for(let k=1;k<6000;k++)for(const mode of ['walk','stand','talk','wait','sit','cross']){
+ const p={key:Math.imul(k,2654435761)>>>0,mode,turn:k%3,wall:k%2===0,speed:1.3},c=cast(p,undefined,made);assert.deepEqual(cast({...p},undefined,made),c);assert.ok(seen.has(c.tones[0])&&c.tones.every(Number.isInteger),'colours');assert.ok(c.who!=='child','a child without a grown-up')
+ assert.ok(made.takes[c.who][c.walk]?.far>0&&made.takes[c.who][c.rest],c.who+' '+c.walk+' '+c.rest);assert.ok(c.tall>.8&&c.tall<1.05&&c.code<8192);assert.ok(p.speed>.6&&p.speed<1.6,'speed '+p.speed);if(mode==='walk'){outfits[c.body]=(outfits[c.body]||0)+1;tones[c.tones[0]]=(tones[c.tones[0]]||0)+1}
+}
+console.log('outfits',JSON.stringify(outfits),'skins',Object.keys(tones).length)
+for(const kind of ['schoolboy','schoolgirl'])assert.equal(cast({key:77,mode:'wait',kind},undefined,made).body,kind)
+// Feet: nobody sinks or floats, and the standing foot stays put while the body passes over it.
+function place(vertex,row){ // where one packed point is in one frame
+ const o=vertex*8,P=[signed(data[o]&65535),signed(data[o]>>>16),signed(data[o+1]&65535)].map(v=>v/8192),out=[0,0,0]
+ for(let i=0;i<4;i++){const b=data[o+4]>>>i*8&255,w=(data[o+5]>>>i*8&255)/255;if(w)for(let c=0;c<3;c++){const q=(row*W+b*3+c)*4;out[c]+=w*(poses[q]*P[0]+poses[q+1]*P[1]+poses[q+2]*P[2]+poses[q+3])}}
+ return out
+}
+let low=9,high=-9,slide=0
+for(const level of [0,1,2])for(const b in FACES){
+ const who=made.who[b],[from,n]=made.parts[level]['body '+b],points=[];for(let i=0;i<n;i++)points.push(from*START+i)
+ for(const [name,t] of Object.entries(made.takes[who])){if(name==='sit')continue;if(t.far&&['saree','osariya','sarong','dress'].includes(b)!==['short','shade'].includes(name))continue
+  for(let f=0;f<=t.n;f+=t.far?1:7){let y=9;for(const v of points)y=min(y,place(v,t.row+f)[1]);low=min(low,y);high=max(high,y);assert.ok(y>-.013&&y<(level<2?.02:.03),`${b} ${name} level ${level} frame ${f}: lowest point at ${y.toFixed(3)} m`)}
+ }
+}
+for(const who in made.takes)for(const [name,t] of Object.entries(made.takes[who])){ // bones 17 and 21 are the toes
+ const toe=(b,f)=>{const r=made.info.rest[who][b];return [0,1,2].map(c=>{const q=((t.row+f)*W+b*3+c)*4;return poses[q]*r[0]+poses[q+1]*r[1]+poses[q+2]*r[2]+poses[q+3]})}
+ if(t.far)for(let f=0;f<t.n;f++){const m=[17,21].map(b=>{const a=toe(b,f),c=toe(b,f+1);return [max(a[1],c[1])-made.info.rest[who][b][1],Math.abs(c[2]-a[2]+t.far/t.n)]}).sort((a,b)=>a[0]-b[0])[0];if(m[0]<.004)slide=max(slide,m[1]);if(m[0]<.004)assert.ok(m[1]<.03,`${who} ${name} frame ${f}: the standing foot slides ${(m[1]*1e3).toFixed(0)} mm`)}
+}
+console.log('people file',sizes.map(v=>Math.round(v/1024)+' KB').join(' '),'lowest points',low.toFixed(3),'to',high.toFixed(3),'m, standing foot moves at most',(slide*1e3).toFixed(0),'mm a frame')
+// Children from school are never alone: each has a grown-up or another child within two metres.
+{const places=createPlaces({near:()=>({best:5}),starts:[['Nugegoda',0,0]]});let kids=0
+ for(let g=0;g<40;g++){places.plan({x:g*400,z:0,yaw:0,cells:null,roads:Array.from({length:60},(_,i)=>({id:g*100+i,i:0,w:12,d:40,x:g*400+i*40-1200,z:0,u:g*400+i*40-1160,v:0,a:PI/2}))});const l=places.list;for(const p of l)if(p.kind){kids++;assert.ok(l.some(o=>o!==p&&hypot(o.x-p.x,o.z-p.z)<2),'a child alone')}}
+ assert.ok(kids>5,'no school children');console.log('school children',kids)}
