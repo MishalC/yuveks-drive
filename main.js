@@ -1029,7 +1029,7 @@ while(pending.length){
 if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),...parkedModels];await look.warm()}
 let nextCull=0,lastCullYaw=99,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
-let fixed=gpu
+let fixed=gpu&&!photo // the photo look starts on Auto, which lowers sharpness a little when needed to hold 60 FPS
 if(fixed)quality.textContent="Graphics · Full"
 quality.hidden=!gpu
 function restoreQuality(){
