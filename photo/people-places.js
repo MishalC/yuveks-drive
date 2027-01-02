@@ -1,6 +1,6 @@
 // Where people are and what they do. No drawing here, so it can be tested without a browser.
 // Everybody belongs to a spot on the side of a road piece, chosen by a number made from the piece's id, so the same people are met every time.
-import {inMarket} from './market-rules.js'
+import {inMarket,busStop} from './market-rules.js'
 const {sin,cos,abs,min,max,hypot,atan2,PI,floor,exp}=Math
 // Town centres and how busy they are. The rest of the map is quiet.
 const BUSY={Pettah:[1,750],Fort:[.8,650],'Galle Face':[.6,500],Borella:[.75,600],Nugegoda:[.85,600],Wellawatte:[.65,700],'Marine Drive':[.5,700],Dehiwala:[.65,600],'Mount Lavinia':[.5,600],Maharagama:[.75,600],Kottawa:[.55,500],Homagama:[.5,500],Kaduwela:[.5,450],Rajagiriya:[.5,500],Battaramulla:[.45,500],Kelaniya:[.45,500],Wattala:[.5,500],'Ja-Ela':[.55,600],Moratuwa:[.6,700],Panadura:[.6,700],'Lotus Tower':[.45,500]}
@@ -71,6 +71,13 @@ export function createPlaces({near,starts=[]}){
      else all.push({key:own,mode:'stand',x,z,a:face+(part(own,8)-.5)*1.6,group:own})
     }
    }
+  }
+  // School children wait at bus stops, with a grown-up or in a small group, never alone.
+  if(t.w>=6)for(const n of [-1,1]){
+   const s=busStop(t,n),h=hash(id+'/'+n+'/school');if(s===null||part(h,1)>.3+.5*b)continue
+   const {p}=rail(t,n),grown=part(h,2)<.6,many=grown?2+(part(h,3)<.45?1:0):3,group=[];for(let i=0;i<many;i++){const d=s+(i-(many-1)/2)*.62,f=p[min(p.length-1,max(0,floor(d/t.d*p.length)))],X=t.x+d*sin(t.a)+(f[0]-t.x-((f[0]-t.x)*sin(t.a)+(f[1]-t.z)*cos(t.a))*sin(t.a)),Z=t.z+d*cos(t.a)+(f[1]-t.z-((f[0]-t.x)*sin(t.a)+(f[1]-t.z)*cos(t.a))*cos(t.a))
+    if(f[2]===1&&near(X,Z).best>=CLEAR-.15&&!housed(X,Z))group.push({key:hash(h+'s'+i),mode:'wait',kind:grown&&!i?undefined:part(h,30+i)<.5?'schoolboy':'schoolgirl',x:X,z:Z,a:t.a-n*PI/2+(part(h,20+i)-.5)*1.3,group:h})}
+   if(group.length>1&&(!grown||group[0].kind===undefined))all.push(...group)
   }
   if(spots.size>3000)spots.clear();spots.set(id,all);return all
  }
