@@ -67,7 +67,7 @@ export function roadSurfaces(surf){
    if(vJunc.w>.5)yellow=max(LINE(abs(dl-.62),.065,w)*step(.5,vEdge.y),LINE(abs(dr-.62),.065,w)*step(.5,vEdge.w));
    if(vJunc.z>.5){
     float side=vJunc.y,here=side>8.?0.:side==0.?1.:step(.12,x*side);
-    float stop=LINE(abs(j-(vJunc.z>1.5?${(3.3).toFixed(2)}:.2)),.17,wj)*here*step(.3,clear_);
+    float stop=LINE(abs(j-(vJunc.z>1.5?3.3:.2)),.17,wj)*here*step(.3,clear_);if(vJunc.z>1.1&&vJunc.z<1.5)stop*=LINE(abs(mod(x+.12,.9)-.45),.3,w);
     float zebra=vJunc.z>1.5?LINE(abs(j-1.4),1.15,wj)*LINE(abs(mod(x+.12,.9)-.45),.24,w)*step(.75,clear_):0.;
     white=max(white,max(stop,zebra));yellow*=1.-step(abs(j-1.4),1.15)*step(1.5,vJunc.z);
    }
