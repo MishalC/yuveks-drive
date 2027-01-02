@@ -155,8 +155,8 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  // those go first, garden trees give way, and only a lamp or another pavement tree keeps one out (the last number of a spot).
  const free=(x,z,road,wall,own=0)=>x>coast(z)+5&&!street?.covers(x,z)&&near(x,z).best>=road&&!walled(x,z,wall)&&!plot.spots.some(q=>hypot(q[0]-x,q[1]-z)<(own<0?q[3]===7?7:q[3]?-own:1.6:q[2]+own))&&!railed(x,z)
 
- function put(name,x,y,z,size,{yaw=0,tall=1,lean=[0,0],color=[1,1,1],road=1,wall=0,wide=size,on=null}={}){
-  const c=cos(yaw),n=sin(yaw),o={k:kinds[name],x,y,z,size:max(size,wide),m:[wide*c,0,-wide*n,0,lean[0],size*tall,lean[1],0,wide*n,0,wide*c,0,x,y,z,1],color,road,wall,on,sure:false}
+ function put(name,x,y,z,size,{yaw=0,tall=1,lean=[0,0],color=[1,1,1],road=1,wall=0,wide=size,on=null,broad=0}={}){
+  const c=cos(yaw),n=sin(yaw),o={k:kinds[name],x,y,z,size:max(size,wide),m:[wide*c,0,-wide*n,0,lean[0],size*tall,lean[1],0,wide*n,0,wide*c,0,x,y,z,1],color,road,wall,on,broad,sure:false}
   ;(plot?plot.plants:loose).push(o);return o
  }
  const TALL=new Set(['shade','rain','fig','ironwood'])
@@ -165,12 +165,12 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  const grow={
   coconut(x,z,r,k=1,rule){
    const h=(6.6+r()*4.6)*k,a=r()*6.3,w=.92+r()*.35,slope=[(r()-.35)*1.5,(r()-.5)*1.1],top=[x+w*.5*cos(a)+slope[0],z-w*.5*sin(a)+slope[1]]
-   const on=put('coconutTrunk',x,-.12,z,w,{yaw:a,tall:h/w,lean:slope,color:shadeOf(r),...rule});on.size=h*.5
+   const on=put('coconutTrunk',x,-.12,z,w,{yaw:a,tall:h/w,lean:slope,color:shadeOf(r),broad:3.4,...rule});on.size=h*.5
    put('coconut',top[0],h-.2,top[1],(.86+r()*.3),{yaw:r()*6.3,lean:[slope[0]/h*.6,slope[1]/h*.6],color:shadeOf(r),on})
   },
   areca(x,z,r,k=1,rule){const h=(4.6+r()*4.2)*k,a=r()*6.3,slope=[(r()-.5)*.6,(r()-.5)*.6];const on=put('arecaTrunk',x,-.1,z,1,{yaw:a,tall:h,lean:slope,color:shadeOf(r),...rule});on.size=h*.5;put('areca',x+.12*cos(a)+slope[0],h+.72,z-.12*sin(a)+slope[1],.85+r()*.35,{yaw:r()*6.3,color:shadeOf(r),on})},
   // Trees differ in height as well as in spread, and lean a little, towards the road where a rule says so.
-  simple:(name,low,more)=>(x,z,r,k=1,{to=[0,0],cut=1,...rule}={})=>{const size=(low+r()*more)*k;put(name,x,-.05,z,size,{yaw:r()*6.3,wide:size*(.86+r()*.34),tall:(.86+r()*.3)*cut,lean:[((r()-.5)*.16+to[0])*size,((r()-.5)*.16+to[1])*size],color:shadeOf(r),...rule})},
+  simple:(name,low,more)=>(x,z,r,k=1,{to=[0,0],cut=1,...rule}={})=>{const size=(low+r()*more)*k;put(name,x,-.05,z,size,{yaw:r()*6.3,wide:size*(.86+r()*.34),tall:(.86+r()*.3)*cut,lean:[((r()-.5)*.16+to[0])*size,((r()-.5)*.16+to[1])*size],color:shadeOf(r),broad:5.6*size,...rule})},
   climber(x,z,r,k=1,rule){const size=.38+r()*.16;put('climber',x,-.05,z,size,{yaw:r()*6.3,wide:size*(1.2+r()*.6),color:BLOOM[floor(r()*BLOOM.length)],...rule})}
  }
  Object.assign(grow,{mango:grow.simple('mango',.72,.62),almond:grow.simple('almond',.72,.55),fig:grow.simple('fig',.78,.4),shade:grow.simple('shade',.86,.42),ironwood:grow.simple('ironwood',.72,.4),neem:grow.simple('neem',.8,.4),rain:grow.simple('rain',.78,.34),
@@ -290,7 +290,8 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  }
 
  // A palm's crown goes with its trunk.
- const check=o=>{if(!o.sure){o.sure=true;o.gone=o.on?check(o.on):o.road>-9&&(near(o.x,o.z).best<o.road||o.wall>-9&&walled(o.x,o.z,o.wall))}return o.gone}
+ // A crown keeps clear of a raised road, where it would hang at the height of the cars.
+ const check=o=>{if(!o.sure){o.sure=true;if(o.on)o.gone=check(o.on);else if(o.road>-9||o.broad){const {best,R}=near(o.x,o.z);o.gone=o.road>-9&&(best<o.road||o.wall>-9&&walled(o.x,o.z,o.wall))||o.broad>best&&max(R?.h0||0,R?.h1||0)>1.5}else o.gone=false}return o.gone}
  // The stalls and bus shelters are set out after the trees. A tree that stands in one goes.
  const STALLS=new Set(['coconut','fruit','tea','lottery','shelter']),looked=new WeakSet()
  function clear(laid){for(const h of laid.values())if(!looked.has(h)){looked.add(h);for(const t of h.things)if(STALLS.has(t.kind.name))for(const g of plots)if(abs(g.x-t.x)<95&&abs(g.z-t.z)<95)for(const o of g.plants)if(o.k.crown&&hypot(o.x-t.x,o.z-t.z)<2.7)o.sure=o.gone=true}}

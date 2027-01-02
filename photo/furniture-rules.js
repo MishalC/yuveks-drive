@@ -18,7 +18,7 @@ export function createRules({near,street,towns,market}){
   for(const [k,cell] of cells)if(!held.has(k)){
    const h={cell,roads:[],rails:[],solid:[],done:false};held.set(k,h);fresh=true
    for(const q of cell.items){
-    if(q.k==='r'){h.roads.push(q);seg.set(q.id+'.'+q.i,q);for(const [x,z] of ends(q)){const n=spotKey(x,z),l=nodes.get(n);l?l.push(q):nodes.set(n,[q])}}
+    if(q.k==='r'){if(q.h0!==undefined)continue;h.roads.push(q);seg.set(q.id+'.'+q.i,q);for(const [x,z] of ends(q)){const n=spotKey(x,z),l=nodes.get(n);l?l.push(q):nodes.set(n,[q])}}
     else if(q.k==='t')h.rails.push(q)
     else if(q.k==='b'||q.k==='w'){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const [x,z] of q.p){if(x<a)a=x;if(x>c)c=x;if(z<b)b=z;if(z>d)d=z}h.solid.push([a,b,c,d,q])}
    }

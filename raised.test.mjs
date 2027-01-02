@@ -1,0 +1,84 @@
+// The raised roads: heights agree where roads meet, slopes stay drivable, nothing hits a deck, ground roads are as they were, and drives over and under stay on their own road.
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import {gunzipSync} from 'node:zlib'
+import RBush from 'rbush'
+import {cut,nearAt,heightOn,margin,CLEAR,STEP} from './photo/levels.js'
+const {hypot,abs,min,max,floor,sin,cos}=Math,read=f=>fs.readFileSync(new URL(f,import.meta.url)),json=f=>JSON.parse(read(f))
+const ranges=json('docs/map/ranges.json'),raised=json('docs/map/raised.json'),roads=[],rails=[],rows=new Map(),houses=new Map(),files={}
+for(const [n,start,len] of Object.values(ranges))for(const r of JSON.parse(gunzipSync((files[n]??=read('docs/map/area'+n+'.dat')).subarray(start,start+len))))if(r[1]==='r'||r[1]==='t')rows.set(r[0],r);else if(r[1]==='b'&&r[2].length>2)houses.set(r[0],r[2])
+const wide=(n,type)=>n==='Marine Drive'?15:n==='Galle Road'?14:['primary','trunk','motorway'].includes(type)?12:type==='secondary'?10:type==='tertiary'?9:type==='service'?5.2:6.7
+
+// Ground roads: the same pieces as the earlier look gets, number for number.
+let same=0,slim=0
+for(const [id,k,p,n='',type,one] of rows.values()){
+ const w=wide(n,type),list=cut({k,w,n,one,id,type},p,k==='r'?raised[id]:undefined);(k==='r'?roads:rails).push(...list)
+ if(k!=='r'||raised[id]?.[0])continue
+ const plain=[];for(let i=1;i<p.length;i++){const [x,z]=p[i-1],[u,v]=p[i],d=hypot(u-x,v-z);if(d>.05)plain.push([x,z,u,v,Math.atan2(u-x,v-z),d,i,w])}
+ assert.deepEqual(list.map(t=>[t.x,t.z,t.u,t.v,t.a,t.d,t.i,t.W||t.w]),plain);for(const t of list)assert.equal(t.h0,undefined);raised[id]?slim++:same++
+}
+const up=roads.filter(t=>t.h0!==undefined);assert.ok(up.length>15000,'raised pieces')
+console.log('roads on the ground',same,'of them narrower beside a raised road',slim,'| raised pieces',up.length,'highest',up.reduce((m,t)=>max(m,t.h0,t.h1),0).toFixed(1)+' m')
+
+// One height at every shared point.
+const nodes=new Map();let apart=0
+for(const t of roads)for(const [x,z,h] of [[t.x,t.z,t.h0||0],[t.u,t.v,t.h1||0]]){const k=x+','+z;if(!nodes.has(k))nodes.set(k,[h,h]);const q=nodes.get(k);q[0]=min(q[0],h);q[1]=max(q[1],h)}
+for(const [a,b] of nodes.values())if(b-a>.011)apart++
+assert.equal(apart,0,'points where two roads disagree')
+
+// Slopes. Short links that have to climb fast are counted, and none is steeper than a vehicle park ramp.
+const fast=t=>/^motorway/.test(t.type||''),grade=t=>abs(t.h1-t.h0)/t.d,over=up.filter(t=>t.d>1&&grade(t)>(fast(t)?.041:.061)),worst=up.reduce((m,t)=>t.d>1?max(m,grade(t)):m,0)
+console.log('steeper than 4% on expressways',over.filter(fast).length,'| than 6% elsewhere',over.filter(t=>!fast(t)).length,'| steepest',(worst*100).toFixed(1)+'%');assert.ok(worst<.105);assert.ok(over.length<up.length*.06)
+
+// No raised road runs through a building. The walls keep off the lanes, and what stands below a deck is low.
+{const near=new RBush().load(up.map(t=>({minX:min(t.x,t.u)-t.w/2,maxX:max(t.x,t.u)+t.w/2,minY:min(t.z,t.v)-t.w/2,maxY:max(t.z,t.v)+t.w/2,t})));let hit=0,low=0
+for(const [id,P0] of houses){const fit=raised.b[id];if(fit===0)continue;if(fit?.length===1){low++;continue}const P=fit?Array.from({length:fit.length/2},(_,i)=>[fit[i*2],fit[i*2+1]]):P0;let deep=0
+ P.forEach(([x,z],i)=>{const [u,v]=P[(i+1)%P.length],n=Math.ceil(hypot(u-x,v-z)/2)||1;for(let j=0;j<n;j++){const X=x+(u-x)*j/n,Z=z+(v-z)*j/n;for(const {t} of near.search({minX:X,maxX:X,minY:Z,maxY:Z})){const f=((X-t.x)*(t.u-t.x)+(Z-t.z)*(t.v-t.z))/t.d**2;if(f>0&&f<1)deep=max(deep,t.w/2-abs((X-t.x)*(t.v-t.z)-(Z-t.z)*(t.u-t.x))/t.d)}}});if(deep>.5)hit++}
+console.log('buildings that still stand in a raised road',hit,'| lowered to fit below a deck',low);assert.ok(hit<4)}
+
+// Where two roads cross without meeting, one is well above the other, or they are level.
+const box=t=>({minX:min(t.x,t.u),maxX:max(t.x,t.u),minY:min(t.z,t.v),maxY:max(t.z,t.v),t}),tree=new RBush().load([...roads,...rails].map(box));let crossings=0,level=0,tight=[]
+for(const t of up)for(const {t:o} of tree.search(box(t))){
+ if(o===t||o.h0!==undefined&&(o.id<t.id||o.id===t.id&&o.i<=t.i)||o.id===t.id&&abs(o.i-t.i)<2)continue
+ const ax=t.u-t.x,az=t.v-t.z,bx=o.u-o.x,bz=o.v-o.z,c=ax*bz-az*bx;if(!c)continue;const f=((o.x-t.x)*bz-(o.z-t.z)*bx)/c,g=((o.x-t.x)*az-(o.z-t.z)*ax)/c;if(f<.001||f>.999||g<.001||g>.999)continue
+ const gap=abs(t.h0+(t.h1-t.h0)*f-(o.h0===undefined?0:o.h0+(o.h1-o.h0)*g)),need=o.k==='t'?CLEAR-.5:CLEAR;if(gap>need-.55){crossings++;continue}if(gap<STEP){level++;continue}tight.push([t.n||t.type,o.n||o.k,floor(t.x+ax*f),floor(t.z+az*f),+gap.toFixed(2)])
+}
+console.log('crossings with room below',crossings,'| level',level,'| too low',tight.length,JSON.stringify(tight.slice(0,12)));assert.ok(crossings>400);assert.ok(tight.length<=9)
+
+// Drives. The car keeps to a place across the road and finds its height only from where it is and how high it was.
+const index=new RBush().load(roads.map(t=>({minX:min(t.x,t.u)-12,maxX:max(t.x,t.u)+12,minY:min(t.z,t.v)-12,maxY:max(t.z,t.v)+12,t}))),look=(x,z,y)=>nearAt(index.search({minX:x-4,minY:z-4,maxX:x+4,maxY:z+4}),x,z,y)
+const told=[]
+function drive(title,path,offs,{top=0,bottom=99,metres=0}){
+ for(const off of offs){
+  let y,jump=0,where='',far=0,high=0,low=99,stray=0,walls=0,wallAt=''
+  for(const t of path){const ux=(t.u-t.x)/t.d,uz=(t.v-t.z)/t.d
+   for(let s=.2;s<t.d;s+=.4){const o=off*(t.w/2-.8),x=t.x+ux*s+uz*o,z=t.z+uz*s-ux*o,own=heightOn(t,x,z);y??=own;const q=look(x,z,y);assert.ok(q.R,title+': no road');if(abs(q.y-y)>jump){jump=abs(q.y-y);where=floor(x)+','+floor(z)}y=q.y;stray=max(stray,abs(y-own));high=max(high,y);low=min(low,y);if(q.wall&&q.wall.dist<.5){walls++;wallAt=floor(x)+','+floor(z)+' '+(q.wall.t.n||q.wall.t.type)};if(q.best>margin(q.R,x,z)+.01)stray=max(stray,9);far+=.4}}
+  told.push([title,off,far,low,high,jump,where,stray,walls,wallAt])
+  if(process.argv[2]!=='-v')assert.ok(jump<=.05,title+' jumps');assert.ok(stray<STEP,title+' leaves its road');assert.ok(high>=top&&low<=bottom,title+' height');assert.ok(far>=metres,title+' length');assert.equal(walls,0,title+' meets a wall')
+ }
+}
+// Follows one road from a piece near a place, both ways, straight on at every fork.
+function along(x,z,test,most=1e9){
+ let first,best=1e9;for(const t of roads){if(!test(t))continue;const f=max(0,min(1,((x-t.x)*(t.u-t.x)+(z-t.z)*(t.v-t.z))/t.d**2)),d=hypot(x-t.x-f*(t.u-t.x),z-t.z-f*(t.v-t.z));if(d<best){best=d;first=t}}
+ assert.ok(best<60,'a road near '+x+','+z);const path=[first],turned=t=>({...t,x:t.u,z:t.v,u:t.x,v:t.z,a:t.a+Math.PI,h0:t.h1,h1:t.h0,m0:t.m1,m1:t.m0,left:t.right,right:t.left}),seen=new Set([first.id+'.'+first.i]);let long=first.d
+ const next=(x,z,a)=>{let pick,turn=.7;for(const {t} of index.search({minX:x,minY:z,maxX:x,maxY:z})){if(!test(t)||seen.has(t.id+'.'+t.i))continue;const q=t.x===x&&t.z===z?t:t.u===x&&t.v===z?turned(t):null;if(!q)continue;const g=abs(Math.atan2(sin(q.a-a),cos(q.a-a)));if(g<turn){turn=g;pick=q}}if(pick)seen.add(pick.id+'.'+pick.i);return pick}
+ for(let q;long<most&&(q=next(path.at(-1).u,path.at(-1).v,path.at(-1).a));long+=q.d)path.push(q)
+ for(let q;long<most&&(q=next(path[0].x,path[0].z,path[0].a+Math.PI));long+=q.d)path.unshift(turned(q))
+ return path
+}
+const named=r=>t=>r.test(t.n||''),SIDES=[-1,-.5,0,.5,1]
+// Over the flyover, and on the ground road below it.
+drive('Over the Rajagiriya flyover',along(4684,-2143,named(/Rajagiriya Flyover/)),SIDES,{top:6,metres:400})
+drive('Over the Orugodawatta flyover',along(3553,-5855,named(/Orugodawatta Flyover/)),SIDES,{top:5,metres:150})
+for(const [name,r] of [['Rajagiriya',/Rajagiriya Flyover/],['Orugodawatta',/Orugodawatta Flyover/]]){
+ // Every road on the ground that passes below the flyover, 40 m before to 40 m after.
+ const top=up.filter(t=>r.test(t.n||'')&&t.deck),low=new Map();for(const t of top)for(const {t:o} of tree.search(box(t)))if(o.h0===undefined&&o.k==='r'&&hypot((o.x+o.u-t.x-t.u)/2,(o.z+o.v-t.z-t.v)/2)<o.d/2+t.w)low.set(o.id,o)
+ assert.ok(low.size,name+': a road below');for(const o of low.values())drive('Under the '+name+' flyover, '+(o.n||o.type),along((o.x+o.u)/2,(o.z+o.v)/2,t=>t.h0===undefined&&t.id===o.id),[-.8,0,.8],{bottom:0})
+ for(const o of low.values())assert.ok([...Array(20).keys()].every(i=>{const f=(i+.5)/20,x=o.x+(o.u-o.x)*f,z=o.z+(o.v-o.z)*f;return look(x,z,0).y<.3}),'nobody below is lifted onto the flyover')
+}
+// Up a ramp of the Port Access highway from the road it starts on, and 3 km of the Southern Expressway.
+const ramps=up.filter(t=>t.type==='motorway_link'&&min(t.h0,t.h1)===0&&hypot(t.x-2770,t.z+6712)<1500);assert.ok(ramps.length)
+let climbs=0;for(const r of ramps){const path=along((r.x+r.u)/2,(r.z+r.v)/2,t=>t.type==='motorway_link'||/Port Access|Golden Gate/.test(t.n||''),900),high=path.reduce((m,t)=>max(m,t.h1||0),0);if(high<6||climbs>=3)continue;climbs++;drive('Up a ramp to the elevated highway',path,[-.8,0,.8],{top:6,bottom:.2})}assert.ok(climbs)
+drive('The elevated highway itself',along(-901,-5275,named(/Port Access Elevated/),3000),SIDES,{top:6,metres:2000})
+drive('3 km of the Southern Expressway',along(13963,11753,named(/Southern Expressway/),3000),SIDES,{top:4,metres:3000})
+for(const t of new Set(told.map(q=>q[0]))){const q=told.filter(q=>q[0]===t),top=i=>q.reduce((m,a)=>max(m,a[i]),0),at=q.find(a=>a[5]===top(5));console.log(t+':',Math.round(top(2))+' m, up to',top(4).toFixed(1)+' m high, largest step',(top(5)*100).toFixed(1)+' cm at '+at[6]+' ('+at[1]+'), off its road',(top(7)*100).toFixed(0)+' cm, walls',top(8),at[9])}

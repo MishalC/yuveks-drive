@@ -9,7 +9,7 @@ vec3 bend(vec3 N,vec3 P,vec2 m,vec2 n){
 }`
 
 // inputs: name and size of each vertex value. code sets diffuseColor and rough, and tilt where the surface is not flat.
-function surface(name,inputs,uniforms,code){
+export function surface(name,inputs,uniforms,code){
  const m=new T.MeshStandardMaterial({roughness:1,metalness:0}),all=Object.entries(inputs),type=n=>['','float','vec2','vec3','vec4'][n],title=k=>'v'+k[0].toUpperCase()+k.slice(1),uneven=code.includes('tilt=')
  m.onBeforeCompile=sh=>{
   for(const [k,value] of Object.entries(uniforms))sh.uniforms[k]=k==='clock'?value:{value}

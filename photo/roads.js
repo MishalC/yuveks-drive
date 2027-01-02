@@ -4,6 +4,9 @@
 // Widths and connections follow OpenStreetMap. Surfaces, markings, lights and pavement styles come from rules with fixed seeds.
 import * as T from 'three'
 import {roadSurfaces} from './road-surfaces.js'
+import {createRaised} from './raised.js'
+import {heightOn,STEP} from './levels.js'
+import {expressway} from './kerb.js'
 const {hypot,abs,min,max,ceil,round,sqrt,atan2,sin,cos,tan,asin,PI}=Math
 
 const KERB=.165,SIZE=160,EPS=.001
@@ -14,6 +17,8 @@ const left=u=>[u[1],-u[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],turn=(a,b)=>atan2(dot(
 
 // How an edge is finished. wide: paving or verge beside the road. rise: height of the kerb.
 const PAVED={name:'paved',raised:3,wide:1.9,rise:KERB},NARROW={name:'paved',raised:3,wide:1.55,rise:KERB},STONE={name:'stone',raised:2,wide:.17,rise:.13},SLAB={name:'slab',raised:1,wide:.62,rise:.035},VERGE={name:'verge',raised:0,wide:1.5,rise:0},SHOULDER={name:'shoulder',raised:0,wide:2.6,rise:0},ISLE={name:'isle',raised:2,wide:.17,rise:KERB}
+// A raised road has no kerb of its own here. What stands at its edge comes from raised.js.
+const DECK={name:'deck',raised:0,wide:0,rise:0}
 // Main roads in the middle of the city have kerbs and block paving nearly everywhere. Further out the asphalt often just breaks off into dirt.
 const inTown=(x,z)=>x<4200&&z>-6100&&z<5300
 // Undivided main roads that are known to have two lanes each way.
@@ -50,7 +55,7 @@ class Batch{
  start(ox,oz){this.ox=ox;this.oz=oz;this.n=this.i.length=0;return this}
  add(x,y,z,nx,ny,nz,a,b,c,d,e,f,g,h,i,j,k,l,m,n){
   let q=this.n*this.size,v=this.a;if(q+this.size>v.length){this.a=new Float32Array(v.length*2);this.a.set(v);v=this.a}
-  v[q]=x-this.ox;v[q+1]=y;v[q+2]=z-this.oz;v[q+3]=nx;v[q+4]=ny;v[q+5]=nz;v[q+6]=a;v[q+7]=b
+  v[q]=x-this.ox;v[q+1]=this.up?y+this.up(x,z):y;v[q+2]=z-this.oz;v[q+3]=nx;v[q+4]=ny;v[q+5]=nz;v[q+6]=a;v[q+7]=b
   if(this.size>8){v[q+8]=c;if(this.size>9){v[q+9]=d;v[q+10]=e;v[q+11]=f;v[q+12]=g;v[q+13]=h;v[q+14]=i;v[q+15]=j;v[q+16]=k;v[q+17]=l;v[q+18]=m;v[q+19]=n}}
   return this.n++}
  quad(a,b,c,d){this.i.push(a,b,c,a,c,d)}
@@ -71,27 +76,32 @@ class Batch{
 
 export function createRoads({surf,street}){
  if(!surf)return null
- const looks=roadSurfaces(surf),wrapped=new WeakMap(),B={road:new Batch({uv:2,edge:4,lane:4,junc:4}),kerb:new Batch({stone:3}),paver:new Batch({uv:2,part:3}),verge:new Batch({uv:2}),rail:new Batch({uv:2})}
+ const looks=roadSurfaces(surf),wrapped=new WeakMap(),B={road:new Batch({uv:2,edge:4,lane:4,junc:4}),kerb:new Batch({stone:3}),paver:new Batch({uv:2,part:3}),verge:new Batch({uv:2}),rail:new Batch({uv:2})},high=createRaised({surf,Batch})
  let index,cells,nodes=new Map(),hoods=new Map(),sides=new Map(),rims=new Map(),rings=new Map(),loaded=null,waiting=false
  // What is worked out about a road holds until the next part of the map arrives.
  const fresh=()=>{if(index.data===loaded)return;loaded=index.data;for(const m of [nodes,hoods,sides,rims,rings])m.clear()}
 
  // ---- The road network
  const wrap=t=>{let g=wrapped.get(t);if(g)return g
-  const h=t.w/2,e=[(t.u-t.x)/t.d,(t.v-t.z)/t.d],rank=t.w<6?0:t.w<8?1:t.w<9.5?2:t.w<11?3:t.w<13?4:5,main=rank>1,name=t.n||t.id,roll=hash(name),way=t.id
+  const h=t.w/2,e=[(t.u-t.x)/t.d,(t.v-t.z)/t.d],full=t.W||t.w,rank=full<6?0:full<8?1:full<9.5?2:full<11?3:full<13?4:5,lift=t.h0!==undefined,quick=expressway(t),main=rank>1,name=t.n||t.id,roll=hash(name),way=t.id
   // Named streets are kept up better than the small lanes behind them.
   const town=inTown((t.x+t.u)/2,(t.z+t.v)/2),seed=k=>hash(name+k)
-  const edge=rank>2?(town||roll<.72?PAVED:SHOULDER):main?(roll<(town?.62:.35)?NARROW:town||roll<.5?STONE:SHOULDER):t.n?(roll<(town?.34:.2)?SLAB:roll<(town?.5:.26)?STONE:VERGE):roll<(town?.2:.08)?SLAB:VERGE
-  const tone=seed('~'),age=seed('@338640'),one=t.one==='yes',style=main?(one?ONEWAY:rank>4||rank>3&&(WIDE.test(t.n)||town&&tone>.6)?DOUBLE:DASHED):t.n||one?PLAIN:t.w<6&&roll>.66?CONCRETE:roll>.4?DUSTY:PLAIN
+  const edge=lift?DECK:quick?SHOULDER:rank>2?(town||roll<.72?PAVED:SHOULDER):main?(roll<(town?.62:.35)?NARROW:town||roll<.5?STONE:SHOULDER):t.n?(roll<(town?.34:.2)?SLAB:roll<(town?.5:.26)?STONE:VERGE):roll<(town?.2:.08)?SLAB:VERGE
+  const tone=seed('~'),age=seed('@338640'),one=t.one==='yes',style=main||quick&&t.w>6?(one?ONEWAY:rank>4||rank>3&&(WIDE.test(t.n)||town&&tone>.6)?DOUBLE:DASHED):t.n||one?PLAIN:t.w<6&&roll>.66?CONCRETE:roll>.4?DUSTY:PLAIN
   // open: no kerb, the asphalt ends in dirt. line: 1 yellow by the kerb, 2 white along an open verge. solid: an unbroken centre line.
-  const open=!main||edge.raised<2,line=rank>3?(open?2:1):rank>2?(open?(tone<.5?2:0):1):rank===2&&roll<.3?1:0
-  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone:age,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55,block:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t)}
+  const open=!lift&&(!main||edge.raised<2),line=quick||lift&&main&&one?2:rank>3?(open?2:1):rank>2?(open?(tone<.5?2:0):1):rank===2&&roll<.3?1:0
+  g={t,x:t.x,z:t.z,X:t.u,Z:t.v,d:t.d,h,w:t.w,e,n:left(e),rank,main,one,way,i:t.i,edge,style,tone:quick?age*.3:lift?age*.6:age,lift,quick,open:open?4:0,line:line+(open?4:0),solid:style===DASHED&&tone>.55,block:seed('#1344'),rail:one&&rank>3&&seed('=5')<.25,striped:t.n==='Marine Drive',painted:seed('+49')<.55,own:!!street?.ownsRoad(t),up:lift?(x,z)=>heightOn(t,x,z):null}
   // Wider roads lie over narrower ones, and no two crossing ways share a level, so nothing flickers where they overlap.
   g.y=.004+rank*.0024+(Math.abs(way)%5)*.0004
   wrapped.set(t,g);return g}
+ // Do two pieces lie on one level where they are closest? A flyover and the road under it have nothing to do with each other.
+ const level=(g,o)=>{if(!g.lift&&!o.lift)return true
+  const on=(x,z,k)=>{const a=clamp((x-k.x)*k.e[0]+(z-k.z)*k.e[1],0,k.d);return [x,z,hypot(x-k.x-k.e[0]*a,z-k.z-k.e[1]*a),k.x+k.e[0]*a,k.z+k.e[1]*a]},y=(k,x,z)=>k.up?k.up(x,z):0,c=g.e[0]*o.e[1]-g.e[1]*o.e[0]
+  if(abs(c)>1e-6){const u=o.x-g.x,v=o.z-g.z,a=(u*o.e[1]-v*o.e[0])/c,b=(u*g.e[1]-v*g.e[0])/c;if(a>=0&&a<=g.d&&b>=0&&b<=o.d){const x=g.x+g.e[0]*a,z=g.z+g.e[1]*a;return abs(y(g,x,z)-y(o,x,z))<STEP}}
+  const list=[...[[g,o],[o,g]].flatMap(([p,q])=>[[p.x,p.z],[(p.x+p.X)/2,(p.z+p.Z)/2],[p.X,p.Z]].map(([x,z])=>{const r=on(x,z,q);return [r[2],abs(y(p,x,z)-y(q,r[3],r[4]))]}))],close=min(...list.map(r=>r[0]));let sum=0,n=0;for(const [d,k] of list)if(d<close+1){sum+=k;n++}return sum/n<STEP}
  const order=(a,b)=>a.way-b.way||a.i-b.i,ahead=(a,b)=>order(a,b)<0
  const around=(x,z,X,Z)=>index.search({minX:min(x,X),minY:min(z,Z),maxX:max(x,X),maxY:max(z,Z)}).map(q=>wrap(q.t))
- const hood=g=>{let l=hoods.get(g);if(!l){l=around(min(g.x,g.X)-10,min(g.z,g.Z)-10,max(g.x,g.X)+10,max(g.z,g.Z)+10).filter(o=>o!==g).sort(order);l.touching=l.filter(o=>apart(g,o)<g.h+o.h+.3);hoods.set(g,l)}return l}
+ const hood=g=>{let l=hoods.get(g);if(!l){l=around(min(g.x,g.X)-10,min(g.z,g.Z)-10,max(g.x,g.X)+10,max(g.z,g.Z)+10).filter(o=>o!==g&&level(g,o)).sort(order);l.touching=l.filter(o=>apart(g,o)<g.h+o.h+.3);hoods.set(g,l)}return l}
  const at=(g,end)=>end?[g.X,g.Z]:[g.x,g.z]
 
  // Does this piece belong to a roundabout? Traffic keeps left, so it circles by always bearing right.
@@ -116,7 +126,7 @@ export function createRoads({surf,street}){
   const first=pairs.find(p=>p.a.mate===p.b&&p.a.g.rank===top&&p.c>.5);N.through=first?[first.a,first.b]:[]
   // Side roads leave at a real angle. Where a road only splits or joins, traffic flows on.
   const side=A.filter(a=>!N.through.includes(a)&&(N.through.length?N.through.every(b=>angle(a,b)>.6):A.some(b=>b!==a&&angle(a,b)>.6)))
-  N.round=A.some(a=>ring(a.g));N.cross=A.length>2&&side.some(a=>a.g.main)&&top>1;N.light=!N.round&&A.length>2&&top>2&&(A.some(a=>a.g.own)||N.cross||side.some(a=>!a.g.one||a.g.t.n)&&hash(key)<.2)
+  N.up=A.reduce((m,a)=>a.g.up?max(m,a.g.up(x,z)):m,0);N.round=A.some(a=>ring(a.g));N.cross=N.up<.3&&A.length>2&&side.some(a=>a.g.main)&&top>1;N.light=!N.round&&N.up<.3&&A.length>2&&!A.some(a=>a.g.quick)&&top>2&&(A.some(a=>a.g.own)||N.cross||side.some(a=>!a.g.one||a.g.t.n)&&hash(key)<.2)
   nodes.set(key,N)
   // No lights where a side road meets only one half of a wide road: the other half runs on without a break.
   if(N.light&&N.through.length&&!A.some(a=>a.g.own)){const {g,end}=N.through[0],twins=g.one?beside(g).filter(o=>o.one&&!A.some(a=>a.g===o)):[],s=end?g.d:0;if((shared(g,twins,s,1)||shared(g,twins,s,-1))&&!twins.some(o=>[0,1].some(end=>{const [u,v]=at(o,end);return hypot(u-x,v-z)<g.w*1.7&&node(u,v).arms.length>2})))N.light=false}
@@ -124,7 +134,7 @@ export function createRoads({surf,street}){
  }
  // How far out along one arm the junction reaches.
  const mouth=(N,a)=>{let e=1.5;for(const b of N.arms){if(a===b)continue;const t=abs(turn(a.o,b.o));if(t>.44&&t<2.7)e=max(e,(b.g.h+a.g.h*cos(t))/sin(t))}return min(e,18)}
- const mark=(N,a)=>!a.g.main||ring(a.g)?0:N.round?1.25:N.light?2:N.cross&&!N.through.includes(a)?1:0
+ const mark=(N,a)=>!a.g.main||N.up>.3||ring(a.g)?0:N.round?1.25:N.light?2:N.cross&&!N.through.includes(a)?1:0
  // Follow the road from one end of a piece to the next junction that has painted lines.
  function ahead_(g,end){
   let far=0,p=g,e=end
@@ -167,15 +177,16 @@ export function createRoads({surf,street}){
   return order(g,p.o)<0?1:2
  }
  function strip(g,list,run,ends,{kerb,paver,rail}){
-  const {half,rise}=STRIP,cap=.14,paint=g.painted?1:0,last=run.s.length-1;let was=null
+  const {half,rise}=STRIP,cap=.14,paint=g.painted&&!g.quick?1:0,last=run.s.length-1;let was=null
   const at_=run.s.map(s=>{let n=g.n,k=1;const end=s<.01?0:s>g.d-.01?1:-1,mate=end>=0&&ends[end].b
    if(mate){const o=mate.o,e=end?o:[-o[0],-o[1]],l=left(e);n=unit([g.n[0]+l[0],g.n[1]+l[1]]);k=1/max(dot(n,g.n),.6)}
    const lim=(shared(g,list,clamp(s,.01,g.d-.01),-1)?.lim??g.h)*k;return {x:g.x+g.e[0]*s-n[0]*lim,z:g.z+g.e[1]*s-n[1]*lim,n,s}})
   const stone=(x,z,a,b,L)=>[kerb.add(x,-.02,z,a,0,b,L,0,paint),kerb.add(x,rise-.03,z,a,0,b,L,rise-.02,paint),kerb.add(x,rise-.03,z,a*.7,.7,b*.7,L,rise-.02,paint),kerb.add(x-a*.035,rise,z-b*.035,a*.7,.7,b*.7,L,rise+.03,paint),kerb.add(x-a*.035,rise,z-b*.035,0,1,0,L,.25,paint),kerb.add(x-a*cap,rise,z-b*cap,0,1,0,L,.36,paint)]
   const join=(p,q)=>{for(let k=0;k<6;k+=2)kerb.quad(p[k],q[k],q[k+1],p[k+1])}
+  if(g.quick&&g.lift)g.middle.push(at_)
   at_.forEach((p,i)=>{
    const [a,b]=p.n,w=half-cap,l=stone(p.x+a*half,p.z+b*half,a,b,p.s),r=stone(p.x-a*half,p.z-b*half,-a,-b,p.s),u=paver.add(p.x+a*w,rise,p.z+b*w,0,1,0,p.s,w,g.block,0,w*2),v=paver.add(p.x-a*w,rise,p.z-b*w,0,1,0,p.s,-w,g.block,w*2,0)
-   const f=g.rail?[rail.add(p.x,rise,p.z,a,0,b,p.s,0),rail.add(p.x,rise+1,p.z,a,0,b,p.s,1)]:null
+   const f=g.rail&&!g.quick?[rail.add(p.x,rise,p.z,a,0,b,p.s,0),rail.add(p.x,rise+1,p.z,a,0,b,p.s,1)]:null
    if(was){join(was.l,l);join(was.r,r);paver.quad(was.u,u,v,was.v);if(f)rail.quad(was.f[0],f[0],f[1],was.f[1])}was={l,r,u,v,f}
    // Ends: round where the strip stops, flat where the next piece carries it on.
    const first=!i;if(!first&&i<last)return
@@ -188,7 +199,7 @@ export function createRoads({surf,street}){
 
  // ---- Road surface
  function ribbon(g,all){
-  const B=all.road
+  const B=all.road;g.middle=[]
   const c=covers(g),list=beside(g),ends=[0,1].map(end=>{const [x,z]=at(g,end),N=node(x,z),a=N.arms.find(q=>q.g===g&&q.end===end);return {N,a,b:a?.mate}}),lo=[0,0],hi=[g.d,g.d],pies=[]
   let y=g.y;if(hood(g).touching.some(o=>o.y===g.y&&o.way!==g.way&&ahead(o,g)))y+=.0002
   const mates=[];for(const end of [0,1]){let p=g,e=end,far=0;while(far<g.w*1.3){const [x,z]=at(p,e),a=node(x,z).arms.find(q=>q.g===p&&q.end===e);if(!a?.mate||a.mate.g===g)break;p=a.mate.g;e=1-a.mate.end;mates.push(p);far+=p.d}}
@@ -363,17 +374,27 @@ export function createRoads({surf,street}){
    for(const b of Object.values(B))b.start(ox,oz)
    const rails=[];for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const c=cells.get((cell.i+i)+':'+(cell.j+j));if(c)for(const r of railsOf(c))if(abs(r.x-ox-SIZE/2)<140&&abs(r.z-oz-SIZE/2)<140)rails.push(r)}
    // Top layers first, so hidden layers below cost nothing.
-   for(const g of [...mine].sort((a,b)=>b.y-a.y||order(a,b)))ribbon(g,B)
-   const rim=mine.flatMap(edges);borders(rim,B,rails);fittings(cell,rim,B)
+   for(const g of [...mine].sort((a,b)=>b.y-a.y||order(a,b))){for(const b of [B.road,B.kerb,B.paver,B.rail])b.up=g.up;ribbon(g,B)}
+   for(const b of Object.values(B))b.up=null
+   const rim=mine.filter(g=>!g.lift).flatMap(edges);borders(rim,B,rails);fittings(cell,rim,B)
    for(const k in B){const o=B[k].mesh(looks[k]||surf[k]);if(o)cell.root.add(o)}
+   const up=mine.filter(g=>g.lift);if(up.length)high.build(cell,up,{ox,oz,bare,beyond,twin,roof})
   }
   cell.partRoads=!whole(cell);waiting||=cell.partRoads
   return true
  }
+ // For raised roads: where a side is open, what the road carries on into at an end, and how far the other half of a divided road is.
+ const carry=(g,end)=>{const N=node(...at(g,end)),a=N.arms.find(q=>q.g===g&&q.end===end);return a?.mate?.g||(N.arms.length===2?N.arms.find(q=>q!==a)?.g:null)||null}
+ // Is there another deck over this spot? Nothing tall stands there.
+ const roof=(x,z,y)=>around(x-1,z-1,x+1,z+1).some(o=>{if(!o.lift||heightOn(o.t,x,z)<y+1.5)return false;const s=clamp((x-o.x)*o.e[0]+(z-o.z)*o.e[1],0,o.d);return hypot(x-o.x-o.e[0]*s,z-o.z-o.e[1]*s)<o.h+2.2})
+ const beyond=(g,end)=>({next:carry(g,end),arms:node(...at(g,end)).arms.length})
+ function bare(g,k){const mates=[];for(const end of [0,1]){let p=g,e=end,far=0;while(far<g.w*1.6){const [x,z]=at(p,e),a=node(x,z).arms.find(q=>q.g===p&&q.end===e);if(!a?.mate||a.mate.g===g)break;p=a.mate.g;e=1-a.mate.end;mates.push(p);far+=p.d}}
+  let free=[[0,g.d]];for(const {a,b,o} of covers(g)[k])if(!mates.includes(o))free=cut(free,a,b);return free.filter(([a,b])=>b-a>.05)}
+ const twin=(g,k,s)=>{const n=k?[-g.n[0],-g.n[1]]:g.n,x=g.x+g.e[0]*s+n[0]*g.h,z=g.z+g.e[1]*s+n[1]*g.h;let best=99;for(const o of hood(g)){if(!o.lift||o.way===g.way)continue;const c=inside(x,z,...n,15,o,o.h);if(c&&c[0]<best)best=c[0]}return best}
  const whole=c=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(!cells.has((c.i+i)+':'+(c.j+j)))return false;return true}
 
  // Distance from a point to the nearest road edge, below zero on the road.
- const room=(x,z)=>{let b=99;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d);b=min(b,hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h)}return b}
+ const room=(x,z)=>{let b=99;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d);if(g.up?.(x,z)>STEP)continue;b=min(b,hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h)}return b}
 
  return {
   // roads: the index of loaded road pieces. loaded: the map of loaded cells. Without them the earlier drawing stays.
@@ -393,7 +414,7 @@ export function createRoads({surf,street}){
   // How far back from the junction (x,z) the painted crossing on road t lies. None where there are no stripes.
   crossing(t,x,z){fresh();const g=wrap(t),N=node(x,z),a=N.arms.find(q=>q.g===g);return a&&mark(N,a)===2?mouth(N,a)+(ZEBRA[0]+ZEBRA[1])/2:null},
   // Height of the ground a person stands on: the pavement where there is one.
-  height(x,z){let h=0;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d),d=hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h;if(d<=0)return 0;if(!g.own&&g.edge.raised>2&&d<g.edge.wide)h=g.edge.rise}return h},
+  height(x,z){let h=0;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d),d=hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h,up=g.up?g.up(x,z):0;if(up>STEP)continue;if(d<=0)return up;if(!g.own&&g.edge.raised>2&&d<g.edge.wide)h=g.edge.rise}return h},
   materials:looks
  }
 }
