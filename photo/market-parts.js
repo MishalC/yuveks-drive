@@ -211,7 +211,7 @@ export function railing(F,w,fine){
 // A faded advert painted high on a bare side wall.
 export function mural(F,L,H,r){const K=min(L*.8,3.5+r()*4),tall=r()<.35,h=min(H*.5,K*(tall?1.1:.3+r()*.12));F.box((L-K)*(r()-.5)*.6,max(3.4,(H-h)*(.45+r()*.4)),.03,K,h,.03,tall?PIC.poster(floor(r()*3)):PIC.board(floor(r()*COUNT.board)),ink('#e8e0d0',.5),PIC.plain,STEEL)}
 // ---- Signs and cloth on the front of a shop building. L: length of the wall, G: height of the first slab, H: height of the building.
-// o: {shops, floors, step: height of a floor, main: on a main road, lower: a narrow lane, roof: flat roof}
+// o: {shops, floors, step: height of a floor, main: on a main road, lower: a narrow lane, roof: flat roof, rails: balconies upstairs, which would hide a board on the wall}
 export function shopfront(F,L,o,r,shown){
  const {G,H,shops:k,floors,step}=o,w=L/k,B=boards(r,shown)
  for(let i=0;i<k;i++){
@@ -219,8 +219,8 @@ export function shopfront(F,L,o,r,shown){
   // Cloth or tin over the door.
   const q=r();if(q<.5){const t=q<.26?TARP[floor(r()*10)]:TIN[floor(r()*6)],far=.9+r()*.7,pic=q<.26?r()<.4?PIC.stripe:PIC.cloth:r()<.4?PIC.rust:PIC.tin,d=.3+r()*.35;F.slope(c,w-.1,2.84,out,2.84-d,out+far,pic,t[0],t[1]);F.face([c-w/2+.05,2.7-d,out+far],[c+w/2-.05,2.7-d,out+far],[c+w/2-.05,2.84-d,out+far],[c-w/2+.05,2.84-d,out+far],pic,t[0])}
   // The business upstairs has a board of its own, and so has the one above it.
-  if(floors>1&&r()<.72){const h=.75+r()*.95,K=w*(.5+r()*.48);F.box(c+(w-K)*(r()-.5),G+.14+r()*.14,.05+r()*.12,K,h,.1,B(),FULL,PIC.plain,STEEL)}
-  if(floors>2&&r()<.34){const K=min(w*.94,1.8+r()*2.4);F.box(c+(w-K)*(r()-.5),G+step*(1+floor(r()*(floors-2)))-.35,.06,K,K*.27+r()*.5,.1,B(),FULL,PIC.plain,STEEL)}
+  if(!o.rails&&floors>1&&r()<.72){const h=.75+r()*.95,K=w*(.5+r()*.48);F.box(c+(w-K)*(r()-.5),G+.14+r()*.14,.05+r()*.12,K,h,.1,B(),FULL,PIC.plain,STEEL)}
+  if(!o.rails&&floors>2&&r()<.34){const K=min(w*.94,1.8+r()*2.4);F.box(c+(w-K)*(r()-.5),G+step*(1+floor(r()*(floors-2)))-.35,.06,K,K*.27+r()*.5,.1,B(),FULL,PIC.plain,STEEL)}
  }
  // Tall signs on brackets, standing out over the pavement.
  const edge=()=>(r()<.5?-1:1)*(L/2-.25-r()*min(.9,L*.15))
