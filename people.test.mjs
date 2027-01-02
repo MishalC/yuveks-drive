@@ -34,3 +34,7 @@ for(const [name,X,Z,A] of atlas.starts){
  console.log(name.padEnd(16),String(people).padStart(2),'people out to',String(Math.round(reach)).padStart(3)+' m','busy',places.busy(X,Z).toFixed(2),JSON.stringify(modes),'crossing',(on/seen*100).toFixed(1)+'%','stuck',stuck+'/'+walked,began.toFixed(0)+' ms')
 }
 console.log('slowest later plan',worst.toFixed(1),'ms, slowest first plan',first.toFixed(0),'ms')
+// Everybody is fully dressed, and the same number always gives the same person.
+const {dress}=await import('./photo/people.js'),TOPS=['shirtMan','shirtTucked','topWoman','kameez'],LEGS=['trousers','shorts','sarong','saree','skirt'],HEADS=['hairShort','hairTied','hijab'],one=(p,list)=>p.wear.filter(w=>list.includes(w)).length===1
+for(let k=1;k<3000;k++){const key=Math.imul(k,2654435761)>>>0,p=dress(key);assert.ok(one(p,TOPS)&&one(p,LEGS)&&one(p,HEADS)&&one(p,['shoe','sandal']),p.kind+' '+p.wear);assert.deepEqual(dress(key),p);assert.ok(p.tall>.6&&p.tall<1.06&&p.tones.every(Number.isInteger))}
+console.log('everybody is dressed')

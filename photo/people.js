@@ -6,7 +6,7 @@ const {sin,cos,abs,min,max,PI,floor,round,hypot,sqrt}=Math,LIMIT=32,NEAR=10,MIDD
 const clamp=(v,a=0,b=1)=>min(b,max(a,v)),mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)}
 
 // ---- Who people are. Everything follows from one number, so the same person always looks the same.
-const SKIN=['#a87a59','#96694b','#b28664','#8a5d43','#bd9272','#75503c','#a07155','#86604a'],HAIR=['#0d0b0a','#100d0b','#14100d']
+const SKIN=['#9c7052','#8c6146','#a67b5b','#7f553d','#b08566','#6b4836','#94674d','#7b5743'],HAIR=['#0d0b0a','#100d0b','#14100d']
 const SHIRT=['#e4e2dc','#dfe3e6','#a9bfd2','#8fa9c4','#c9d5dd','#d8cdb6','#b7c6b4','#c7a9a4','#5d7f9f','#39506b','#7c3a3c','#4c6a54','#9b8d79','#e2dcc8'],TEE=['#2c3e55','#7d2c2c','#1f2226','#d8d5cc','#3f6b57','#b58a35','#8d9499','#33627c','#9c4a2c','#5a5f45'],TROUSER=['#22252b','#2f3540','#4a4438','#191a1d','#55554f','#27364a','#6b6252','#3a3532'],JEAN=['#2c3c55','#3b4f6c','#22304a','#596b82']
 const WRAP=['#5d1f2a','#1e4a4c','#7a4a20','#35305a','#2b5234','#666c70','#6d3c26'],SAREE=['#8c2438','#1d6460','#a8641f','#4b3a78','#2d6a45','#9c3f63','#28497c','#b58b2e','#7d8c96','#6a2c5c'],KURTA=['#a33c56','#2f7f86','#c28a37','#5a4a8c','#4f8a5b','#c46a4e','#34608f','#8d5a7e','#d2c6ae','#6f2b3b'],SCARF=['#1b1c20','#3c4450','#6a4a52','#d0c7b6','#2e4a52','#7c6a78'],BROLLY=['#23262c','#2c3f66','#7a2c3a','#3d6a5c','#a8506e','#6d5a8c','#b0793a']
 const WEARS={shirtMan:1,shirtTucked:2,topWoman:3,kameez:4,sleeveShort:5,sleeveLong:6,sleeveWoman:7,trousers:8,shorts:9,bareLegs:10,sarong:11,saree:12,pallu:13,skirt:14,hairShort:15,hairTied:16,bun:17,plait:18,twoPlaits:19,hijab:20,cap:21,umbrella:22,bag:23,backpack:24,seat:25,collar:26,tie:27,belt:28,hairLong:29,phone:30,shoe:31,sandal:32}
@@ -19,7 +19,7 @@ export function dress(key,kind){
  const wear=(...a)=>p.wear.push(...a),man=['office','shirt','tee','sarong','schoolboy'].includes(kind),child=kind.startsWith('school');p.kind=kind;p.man=man
  if(man){
   p.tall=.945+.1*r();p.face=old>.82?3:old<.25?2:old<.62?1:0;p.grey=old>.82?.5+.5*r():old>.7?.25*r():0;wear('hairShort')
-  if(kind==='office'){wear('shirtTucked','collar','trousers','belt',r()<.6?'sleeveLong':'sleeveShort');p.upper=pick(SHIRT);p.lower=pick(TROUSER);p.cloth=r()<.3?1:0;if(r()<.35)wear('tie');p.extra=pick(['#1a1a1c','#2a211b','#31485f','#5a1f26']);if(r()<.3)wear('backpack');else if(r()<.4)wear('bag')}
+  if(kind==='office'){p.seed*=.69;wear('shirtTucked','collar','trousers','belt',r()<.6?'sleeveLong':'sleeveShort');p.upper=pick(SHIRT);p.lower=pick(TROUSER);p.cloth=r()<.3?1:0;if(r()<.35)wear('tie');p.extra=pick(['#1a1a1c','#2a211b','#31485f','#5a1f26']);if(r()<.3)wear('backpack');else if(r()<.4)wear('bag')}
   if(kind==='shirt'){wear('shirtMan','collar','trousers',r()<.25?'sleeveLong':'sleeveShort');p.upper=pick(SHIRT);p.cloth=pick([0,0,1,2,2,3]);p.lower=pick(r()<.5?JEAN:TROUSER);p.feet=r()<.55?1:0;if(r()<.18)wear('bag')}
   if(kind==='tee'){wear('shirtMan','sleeveShort',r()<.22?'shorts':'trousers');if(p.wear.includes('shorts'))wear('bareLegs');p.upper=pick(TEE);p.neck=1;p.cloth=pick([0,0,0,6]);p.lower=pick(r()<.6?JEAN:TROUSER);p.feet=r()<.6?1:0;if(r()<.35)wear('cap');if(r()<.25)wear('backpack');p.extra=pick(['#23262c','#7a2622','#27425f','#3d4a3a'])}
   if(kind==='sarong'){wear('shirtMan',r()<.5?'collar':'sleeveShort','sarong','bareLegs');if(!p.wear.includes('sleeveShort'))wear('sleeveShort');else p.neck=1;p.upper=pick(r()<.6?['#dedad0','#e2e0da','#c9cdd0']:SHIRT);p.lower=pick(WRAP);p.cloth2=4;p.feet=1;p.stride=.85;if(old>.5){p.face=3;p.grey=.6+.4*r()}if(r()<.2)wear('bag')}
@@ -29,12 +29,12 @@ export function dress(key,kind){
   if(kind==='saree'){wear('topWoman','saree','pallu');locks();p.lower=pick(SAREE);p.upper=pick(r()<.5?SAREE:KURTA);p.cloth2=5;p.neck=3;p.feet=1;p.stride=.84;if(r()<.45)wear('bag')}
   if(kind==='kameez'){wear('kameez','trousers');locks();p.upper=pick(KURTA);p.cloth=pick([3,3,0]);p.lower=pick(r()<.5?['#e0dacb','#1f2126','#d4cdbf']:KURTA);p.neck=2;p.feet=1;if(r()<.4)wear('bag')}
   if(kind==='top'){wear('topWoman','trousers');locks();p.upper=pick(r()<.5?KURTA:SHIRT);p.cloth=pick([0,0,3,6]);p.lower=pick(r()<.6?JEAN:TROUSER);p.neck=r()<.5?1:2;p.feet=r()<.7?1:0;if(r()<.35)wear('backpack');else if(r()<.5)wear('bag')}
-  if(kind==='skirt'){wear('topWoman','skirt','bareLegs');locks();p.upper=pick(r()<.6?SHIRT:KURTA);p.cloth=pick([0,3,0]);p.lower=pick(TROUSER);p.cloth2=pick([0,3]);p.neck=2;p.feet=0;if(r()<.5)wear('bag')}
-  if(kind==='hijab'){wear('kameez','hijab','sleeveLong',r()<.5?'sarong':'trousers');p.wear=p.wear.filter(w=>w!=='sleeveWoman');p.upper=pick(r()<.5?['#1a1b1f','#22242a']:KURTA);p.lower=p.wear.includes('sarong')?p.upper:'#1f2126';p.extra=pick(SCARF);p.feet=0;if(r()<.4)wear('bag')}
+  if(kind==='skirt'){p.seed*=.69;wear('topWoman','skirt','bareLegs');locks();p.upper=pick(r()<.6?SHIRT:KURTA);p.cloth=pick([0,3,0]);p.lower=pick(TROUSER);p.cloth2=pick([0,3]);p.neck=2;p.feet=0;if(r()<.5)wear('bag')}
+  if(kind==='hijab'){p.seed*=.69;if(p.face===5)p.face=4;wear('kameez','hijab','sleeveLong',r()<.5?'sarong':'trousers');p.wear=p.wear.filter(w=>w!=='sleeveWoman');p.upper=pick(r()<.5?['#1a1b1f','#22242a']:KURTA);p.lower=p.wear.includes('sarong')?p.upper:'#1f2126';p.extra=pick(SCARF);p.feet=0;if(r()<.4)wear('bag')}
   if(!child&&kind!=='hijab'&&!p.wear.includes('backpack')&&r()<.2){wear('umbrella');p.extra=pick(BROLLY)}
  }
  if(child){
-  p.face=7;p.grey=0;const age=r();p.tall=.66+.22*age;p.head=.3-.2*age;p.build=-.3+.25*r();p.pace=1.05+.15*r();p.upper='#e9e9e6';p.extra=pick(['#1d2a44','#7a2622','#24262b','#2b4f3c']);p.feet=0
+  p.face=7;p.grey=0;p.seed=.4+.6*p.seed;const age=r();p.tall=.66+.22*age;p.head=.3-.2*age;p.build=-.3+.25*r();p.pace=1.05+.15*r();p.upper='#e9e9e6';p.extra=pick(['#1d2a44','#7a2622','#24262b','#2b4f3c']);p.feet=0
   if(man){wear('shirtTucked','collar','sleeveShort','belt','backpack');if(age>.55){wear('trousers');p.lower='#e6e6e2'}else{wear('shorts','bareLegs');p.lower=r()<.7?'#1f3358':'#e6e6e2'}}
   else{wear('topWoman','skirt','bareLegs','sleeveWoman','hairTied','twoPlaits','backpack','collar');p.narrow=.7;p.lower='#e9e9e6';if(r()<.8)wear('tie')}
  }
@@ -89,7 +89,7 @@ float bell(float v,float w){v/=w;return exp(-v*v);}
 bool wears(int g){return ((int(g<24?bonesC.w:look.w)>>(g<24?g:g-24))&1)==1;}
 bool pose(inout vec3 P,inout vec3 N){
  int code=int(joint.x+.5),limb=code&7,gear=code>>4&63;float s=(code&8)!=0?-1.:1.;vec3 w=joint.yzw*.001;
- if(gear>0&&!wears(gear)){P=vec3(0.);N=vec3(0.,1.,0.);return false;}
+ if(gear>0&&!wears(gear)||code>>10==7&&wears(14)&&look.z<.05){P=vec3(0.);N=vec3(0.,1.,0.);return false;}
  vec2 size=un(bonesC.z);float b=size.x,narrow=size.y;
  if(limb==1){
   // Leg: ankle, knee, hip.
@@ -160,7 +160,7 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
     if((gear==3||gear==4||trunk)&&neck>.5&&q.z>-.01){float deep=neck<1.5?.022:neck<2.5?.052:.062,wide=neck<1.5?.068:.07;float e=length(vec2(q.x/wide,min(0.,q.y-1.472)/deep))-1.;if(e<0.)discard;c*=1.-.35*line(e-.14,.012);}
     if(gear==5&&neck>.5||gear==7)c*=1.-.3*line(q.y-(gear==7?1.258:1.17),.0008);
     if(gear==1||gear==3)c*=1.-.3*line(q.y-.84-.05*step(2.5,float(gear)),.0008);
-    if(gear==26)c*=1.06;
+    if(gear==26)c*=1.07*mix(.6,1.,smoothstep(1.436,1.45,q.y+.018*smoothstep(.03,-.02,q.z)));else if(trunk&&neck<.5)c*=mix(.66,1.,smoothstep(1.462,1.432,q.y+.02*smoothstep(.0,.05,abs(q.x)-.03)));
    }
    else if(tint==2){
     float turn=atan(q.x,q.z+.01);vec2 on=vec2(turn*.19,q.y);if(gear==13)on=vec2(q.x,q.y);if(gear>10)c=print(c,wrap,on,seed);
@@ -170,7 +170,7 @@ vec3 print(vec3 c,float kind,vec2 q,float seed){ // stripes, checks and small pr
    else if(tint==4){if(q.y<.016)c=vTint.r>.3?vec3(.6):seed<.45?vec3(.02):vec3(.05);else{float d=q.z-.055;c*=1.-.55*line(fract(d*55.)-.5,.12)*step(abs(d),.036)*step(.045,q.y)*step(abs(abs(q.x)-.101),.014);rough=.42;}}
    else if(tint==6){if(gear==28){rough=.45;if(q.z>.1&&abs(q.x)<.022)c=mix(vec3(.5,.48,.42),c,step(abs(q.x),.014)*step(abs(q.y-1.032),.011));}else if(gear==30)rough=.25;}
    else if(tint==8){float n=texture2D(pWear,q.zx*.7+q.y*.6).g;c*=.7+.6*n;rough=.95;}
-   if(tint>0&&tint<3||tint==5){float weave=texture2D(pWear,(limb==2?q.zy:q.xy)*2.3).g;c*=.88+.24*weave;}
+   if(tint>0&&tint<3||tint==5){float weave=texture2D(pWear,(limb==2?q.zy:q.xy)*2.3).g;c=mix(vec3(dot(c,vec3(.25,.65,.1))),c,.8)*(.86+.26*weave);}
    if(tint==5&&gear==22&&!gl_FrontFacing)c*=.5;
    c*=mix(1.,lie.b,.78);
    // Little light reaches the inside of the legs, the armpits and the neck under the chin.
