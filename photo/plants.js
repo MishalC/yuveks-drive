@@ -54,7 +54,7 @@ void main(){
   if(textureGrad(outline,vAt,gx*.6,gy*.6).r<.5)discard;vec3 t=textureGrad(leaves,vAt,gx*.6,gy*.6).rgb;
   vec2 k=t.gb*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.85);
   // Inside a crown leaves are darker and bluer. Bright leaves are the yellow ones.
-  c*=crown>.5?mix(vec3(.88,1.,.94),vec3(1.12,1.03,.82),clamp(t.r*1.1+ao*.35-.15,0.,1.))*(t.r*t.r*4.+.08):mix(vec3(.9,.97,1.),vec3(1.12,1.04,.86),t.r)*(t.r*t.r*2.6+.35);
+  c*=crown>.5?mix(vec3(.88,1.,.94),vec3(1.14,1.03,1.15),clamp(t.r*1.1+ao*.35-.15,0.,1.))*(t.r*t.r*4.+.08):mix(vec3(.9,.97,1.),vec3(1.12,1.04,.86),t.r)*(t.r*t.r*2.6+.35);
  }else{
   vec2 k=textureGrad(barkN,vAt,gx,gy).xy*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.9);c*=textureGrad(barkC,vAt,gx,gy).rgb/vec3(.354,.299,.24);
  }
@@ -63,7 +63,9 @@ void main(){
  float lit=smoothstep(.3,.95,ao);vec2 rim=abs(vS.xy-.5)*2.;float edge=smoothstep(.82,1.,max(rim.x,rim.y));
  if(edge<1.){float a=n*6.2831853;vec2 o=vec2(cos(a),sin(a))*shadowTexel*1.2;float s=.5*(step(vS.z,unpackRGBAToDepth(texture2DLodEXT(directionalShadowMap[0],vS.xy+o,0.)))+step(vS.z,unpackRGBAToDepth(texture2DLodEXT(directionalShadowMap[0],vS.xy-o,0.))));lit=mix(s,lit,edge);}
  float nl=dot(N,S),front=-dot(V,N),seen=mix(1.,smoothstep(-.3,.25,front),leaf*(1.-crown)),same=max(nl,0.)*seen+max(-nl,0.)*(1.-seen),through=max(nl,0.)*(1.-seen)+max(-nl,0.)*seen;
- vec3 M=N*(seen*2.-1.),sky=skyGlow(mix(M,N,.3))*ao,glowing=c*vec3(1.25,1.3,.45);
+ vec3 M=N*(seen*2.-1.),sky=skyGlow(mix(M,N,.3))*ao,glowing=c*vec3(1.25,1.3,mix(.45,.65,crown));
+ // Much of the light in a shaded crown comes up from the warm road and ground, not from the blue sky.
+ sky*=mix(vec3(1.),vec3(1.6,1.35,.85),crown*leaf);
  // Light through the leaf is strongest when you look towards the sun.
  // In a crown only the thin outer leaves let it through.
  float back=pow(max(dot(V,S),0.),3.),thin=crown>.5?smoothstep(.55,1.,ao):1.;
@@ -201,7 +203,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
     const along=(r()-.5)*11,pick=choose(STREET[here],r()),[X,Z]=at(along,2.1+(pick==='rain'?.9+r()*1.3:r()*1.1)),big=w>=8&&here!=='market'&&(pick==='mango'||pick==='almond'&&r()<.6),how={cut:.95,first:4}
     if((big&&sow('shade',X,Z,r,1,-.7,how)||sow(pick,X,Z,r,pick==='mango'||pick==='almond'?1.25:1,-.7,how))&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3)
    }else if(here==='leafy'&&w>=6){const [X,Z]=at((r()-.5)*5+11,3.1+r()*1.6,g);sow(choose(STREET.leafy,r()),X,Z,r,1,-.4)}
-   if(r()<(here==='leafy'?.62:.66)){
+   if(r()<(here==='leafy'?.52:.66)){
     const name=choose(BEHIND[here],r()),[X,Z]=at((r()-.5)*20,V+1.2+r()*r()*5+(name==='fig'||name==='rain'?1.4:0),g),how={to:[-g*ox*.1*r(),-g*oz*.1*r()]}
     sow(name,X,Z,r,1,-.4,how)||(name==='mango'||name==='almond'||name==='fig'||name==='shade')&&sow(name==='fig'||name==='shade'?'mango':name,X,Z,r,.72,-.4,how)
    }
@@ -221,9 +223,11 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   const edge=[cell.i*160,cell.j*160,cell.i*160+160,cell.j*160+160];for(const g of greens)if(g.x0<edge[2]&&g.x1>edge[0]&&g.z0<edge[3]&&g.z1>edge[1])row(g.p,edge,here,40)
   // A main road without a big tree on some stretch gets one wherever there is room, on the paving or in front of a house.
   for(const q of roads){
-   if(q.w<8||q.n==='Marine Drive'||q.n?.includes('Galle Face'))continue;const odds={leafy:.8,suburb:.8,city:.8,coast:.35,market:0}[zone(q.x,q.z)],r=dice(q.x,q.z,21)
+   if(q.w<8||q.n==='Marine Drive'||q.n?.includes('Galle Face'))continue;const odds={leafy:0,suburb:.75,city:.75,coast:.35,market:0}[zone(q.x,q.z)],r=dice(q.x,q.z,21)
    for(const g of [1,-1])for(let t=min(q.d/2,6);t<q.d;t+=17){
-    const at=(t,o)=>[q.x+sin(q.a)*t+g*cos(q.a)*(q.w/2+o),q.z+cos(q.a)*t-g*sin(q.a)*(q.w/2+o)],[X,Z]=at(t,3.5);if(r()>odds||plot.spots.some(s=>s[4]&&hypot(s[0]-X,s[1]-Z)<12))continue
+    const at=(t,o)=>[q.x+sin(q.a)*t+g*cos(q.a)*(q.w/2+o),q.z+cos(q.a)*t-g*sin(q.a)*(q.w/2+o)],[X,Z]=at(t,3.5)
+    // The real roads have a big tree here and there with long gaps, not a row.
+    if(r()>odds||plot.spots.some(s=>s[4]&&hypot(s[0]-X,s[1]-Z)<24&&g*((s[0]-q.x)*cos(q.a)-(s[1]-q.z)*sin(q.a))>0))continue
     for(let i=0;i<9;i++){const [X,Z]=at(t+(r()-.5)*15,2.3+r()*r()*6);if(sow('shade',X,Z,r,i<5?1:.86,-.7,{cut:.95,first:9}))break}
    }
   }
@@ -240,7 +244,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
    const area=zone(q.x,q.z),side=r()<.5?-1:1,off=side*(q.w/2+(area==='leafy'?9:7)+r()*22),t=r()*q.d,X=q.x+sin(q.a)*t+cos(q.a)*off,Z=q.z+cos(q.a)*t-sin(q.a)*off,name=choose(OPEN[area],r())
    for(let i=0,n=name==='coconut'?1+floor(r()*3.5):1;i<n;i++)sow(name,X+(i?(r()-.5)*11:0),Z+(i?(r()-.5)*11:0),r,name==='rain'?.9:1.05,1.5)
   }
-  for(let i=0,n={leafy:9,suburb:15,city:7,coast:3,market:0}[here];i<n;i++)sow(choose(OPEN[here],r()),cell.i*160+r()*160,cell.j*160+r()*160,r,1.1,3)
+  for(let i=0,n={leafy:6,suburb:15,city:7,coast:3,market:0}[here];i<n;i++)sow(choose(OPEN[here],r()),cell.i*160+r()*160,cell.j*160+r()*160,r,1.1,3)
   plot.plants.push(...loose);loose=[];for(const o of plot.plants)plot.far=max(plot.far||0,hypot(o.x-plot.x,o.z-plot.z))
   plot.spots=[];plot=null
  }
@@ -288,9 +292,13 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  // A palm's crown goes with its trunk.
  // A crown keeps clear of a raised road, where it would hang at the height of the cars.
  const check=o=>{if(!o.sure){o.sure=true;if(o.on)o.gone=check(o.on);else if(o.road>-9||o.broad){const {best,R}=near(o.x,o.z);o.gone=o.road>-9&&(best<o.road||o.wall>-9&&walled(o.x,o.z,o.wall))||o.broad>best&&max(R?.h0||0,R?.h1||0)>1.5}else o.gone=false}return o.gone}
- // Chooses what to draw and how finely. Called about ten times a second.
+ // The stalls and bus shelters are set out after the trees. A tree that stands in one goes.
+ const STALLS=new Set(['coconut','fruit','tea','lottery','shelter']),looked=new WeakSet()
+ function clear(laid){for(const h of laid.values())if(!looked.has(h)){looked.add(h);for(const t of h.things)if(STALLS.has(t.kind.name))for(const g of plots)if(abs(g.x-t.x)<95&&abs(g.z-t.z)<95)for(const o of g.plants)if(o.k.crown&&hypot(o.x-t.x,o.z-t.z)<2.7)o.sure=o.gone=true}}
+ // Chooses what to draw and how finely. Called about ten times a second. laid: the street furniture of each cell.
  const ball=new T.Sphere()
- function update(view){
+ function update(view,laid){
+  if(laid)clear(laid)
   const X=cam.position.x,Z=cam.position.z
   for(const k of Object.values(kinds)){for(const b of k.beds)b.now.length=0;if(k.shade)k.shade.now.length=0}
   for(const g of plots){

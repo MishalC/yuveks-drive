@@ -288,7 +288,7 @@ function updateVisibility(){
    if(dirty)obj.instanceMatrix.needsUpdate=obj.instanceColor.needsUpdate=true
   }
  }
- city.plants?.update(visibleCamera)
+ city.plants?.update(visibleCamera,city.furniture?.laid)
 }
 function box(x,y,z,w,h,d,color,angle=0,m=solid,tilt=0,roll=0,g=cube){
  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(tilt,angle,roll,'YXZ');o.updateMatrix()
@@ -759,14 +759,20 @@ function between(m,bus,far,room,facing=follow){
 }
 // Who is close ahead in the same lane? Traffic waits for them, so it does not drive through itself. Where each waits for the next
 // all the way round, as at a full roundabout, they all go.
-function queue(){
+function queue(dt){
  for(let c of traffic){
-  let {m}=c,a=m.rotation.y,near=1/0;c.lead=null
+  let {m}=c,a=m.rotation.y,near=1/0;const mine=fleet.bulk(m),t=c.t,left=t?c.dir>0?t.d-c.f:c.f:0,corner=left>mine.z*.5&&left<mine.z+1.6&&(c.dir>0?[t.u,t.v]:[t.x,t.z]);let across=null;c.lead=null
   if(c.t&&m.visible)for(let o of traffic){
    if(o===c||!o.t||!o.m.visible||abs(o.m.position.y-m.position.y)>1.5)continue
    let u=o.m.position.x-m.position.x,w=o.m.position.z-m.position.z,on=u*sin(a)+w*cos(a)
-   if(on>=0&&on<near&&on<fleet.bulk(m).z+fleet.bulk(o.m).z+1.8&&abs(u*cos(a)-w*sin(a))<1.7&&cos(o.m.rotation.y-a)>.5){near=on;c.lead=o}
+   if(on<0||on>12||abs(o.m.position.y-m.position.y)>2)continue // behind, far ahead, or on the bridge above
+   const his=fleet.bulk(o.m),side=abs(u*cos(a)-w*sin(a)),same=cos(o.m.rotation.y-a)
+   if(on<near&&on<mine.z+his.z+1.8&&side<1.7&&same>.5){near=on;c.lead=o}
+   else if(abs(same)<=.5&&o.across!==c){ // someone crosses in front: wait, but not for ever, and not once already among them
+    const k=abs(same),s=Math.sqrt(1-k*k),room=on-mine.z-his.z*k-his.x*s;if(room>-1.2&&room<1&&side<mine.x+his.x*k+his.z*s+.2||corner&&hypot(o.m.position.x-corner[0],o.m.position.z-corner[1])<his.z+.6)across=o // or stands on the corner ahead
+   }
   }
+  c.across=across;c.held=across?(c.held||0)+dt:0;if(across&&!c.lead&&c.held<45)c.lead=across
  }
  for(let c of traffic.filter(c=>{let q=c.lead;for(let i=0;q&&q!==c&&i<traffic.length;i++)q=q.lead;return q===c}))c.lead=null
 }
@@ -785,7 +791,7 @@ function join(car){
  if(best){car.t=best[0];car.f=best[1];car.dir=car.t.one=='yes'?1:pick([1,-1]);car.lane=rand()<.45?-1:1;const k=fleet.kind(car.slot);car.sway=k===BIKE?(rand()<.5?.95:-.9):(rand()-.5)*(k===TUK?.8:isBus(car.slot)?.1:.4);car.pace=k===BIKE?1.15:.85+rand()*.25;car.gap=null}
 }
 function updateCars(dt){
- if(photo)queue()
+ if(photo)queue(dt)
  for(let car of traffic){
  let {m,slot}=car
  if(!car.t||hypot(m.position.x-x,m.position.z-z)>220){
@@ -813,7 +819,7 @@ function updateCars(dt){
  }
  if(!next){car.t=null;m.visible=false;continue}
  if(photo){ // it waits at the corner while someone stands where it is going
- const way=car.dir,long=fleet.bulk(m).z;if((car.hold=(car.hold||0)+dt)<9&&traffic.some(o=>o!==car&&o.t===next&&o.dir===way&&(way>0?o.f:next.d-o.f)<long+fleet.bulk(o.m).z+.8)){car.dir=dir;car.f=dir>0?t.d:0;continue}
+ const way=car.dir,long=fleet.bulk(m).z;if((car.hold=(car.hold||0)+dt)<20&&traffic.some(o=>o!==car&&o.t===next&&o.dir===way&&(way>0?o.f:next.d-o.f)<long+fleet.bulk(o.m).z+.8)){car.dir=dir;car.f=dir>0?t.d:0;continue}
  car.hold=0}
  // Along a raised road, cut into short pieces, it rolls on: what it has driven past the end counts, and only a step to the side is smoothed.
  const on=photo&&(t.h0!==undefined||next.h0!==undefined),extra=on?min(next.d*.5,dir>0?car.f-t.d:-car.f):0

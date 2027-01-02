@@ -57,6 +57,50 @@ header h1,dialog h1,#load h1{font:38px/1 Race;letter-spacing:-.03em;transform:no
 #place #openmap:hover{background:#344251}
 @media(max-height:650px) and (min-aspect-ratio:1/1){#place{gap:6px}#place .field{display:flex;align-items:center;gap:8px}#place label{width:96px;margin:0;font-size:10px;letter-spacing:.12em}#place span{width:188px}#place select{height:38px;font-size:15px}#place span svg{top:8px}#place span:after{top:13px}#place #openmap{height:38px;width:86px;font-size:14px}}
 @media(max-aspect-ratio:1/1){#place{display:flex;right:var(--pad);flex-wrap:wrap}#place .field{flex:1 1 200px}#place span{width:100%}#place #openmap{flex:none}}
+/* ==== Choosing a place (picker.js), start: the garage fields, the trip map fields and the search panel. ==== */
+#area.pk-hidden{display:none}
+/* A long name is cut short inside its field instead of stretching it. On a narrow phone the title and the area name no longer touch. */
+#place .field,#place span,#place .pk-field{min-width:0}
+@media(max-width:420px){#garage .meta{font-size:12px;letter-spacing:.08em;gap:7px}}
+.pk-field strong,.pk-field small{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:400}
+.pk-field small{font-size:12.5px;color:#b9cddb;margin-top:2px}
+.pk-field small:empty{display:none}
+#place .pk-field,#tripmap .pk-field{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;width:100%;margin:0;text-align:left;line-height:1.2;border-radius:9px;color:#fff;border:1px solid #ffffff55}
+#place .pk-field{height:54px;padding:0 40px 0 48px;background:#0e151dd9;font:18px Body}
+#place .pk-field:hover,#tripmap .pk-field:hover{background:#344251;color:#fff}
+@media(max-height:650px) and (min-aspect-ratio:1/1){#place .pk-field{height:44px;padding:0 26px 0 36px;font-size:15px}#place .pk-field small{font-size:11.5px;margin-top:1px}#place span svg{left:10px;top:11px}#place span:after{top:16px;right:11px}#place #openmap{height:44px}}
+#tripmap .tm-field{margin-top:10px}
+.tm-field>span{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#b9cddb;margin-bottom:4px}
+#tripmap .pk-field{height:48px;padding:0 12px;background:#1c2c3f;font:15px Arial}
+@media(max-height:500px){#tripmap .tm-field{display:flex;align-items:center;gap:8px;margin-top:6px}.tm-field>span{width:40px;margin:0}#tripmap .pk-field{flex:1;min-width:0;height:44px}}
+#picker{position:fixed;left:0;right:0;top:0;height:100%;z-index:6;display:flex;justify-content:center;align-items:flex-start;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 12px;background:#050a10b3;color:#fff;font:15px Body}
+#picker,#picker *{touch-action:pan-y}
+#picker .pk-box{display:flex;flex-direction:column;width:min(560px,100%);max-height:100%;background:#0d1c2d;border:1px solid #ffffff3d;border-radius:16px;box-shadow:0 12px 40px #000a;overflow:hidden;outline:none}
+#picker .pk-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 10px 6px 18px}
+#picker h2{margin:0;font:26px/1 Race}
+#picker button{width:auto;height:auto;margin:0;border:0;border-radius:10px;color:#fff;background:none}
+#picker button:hover{background:#2b3c50;color:#fff}
+#picker .pk-close{width:44px;height:44px;flex:none;font:28px/1 Arial}
+#picker input{flex:none;height:48px;margin:0 10px 8px;padding:0 14px;font:18px Body;color:#fff;background:#16273a;border:1px solid #ffffff55;border-radius:10px;outline:none;-webkit-user-select:text;user-select:text;touch-action:manipulation}
+#picker input:focus{border-color:var(--gold)}
+#picker input::placeholder{color:#9fb3c4}
+#picker .pk-actions{display:flex;flex:none;gap:8px;padding:0 10px}
+#picker .pk-actions:empty{display:none}
+#picker .pk-actions button{flex:1;min-height:46px;margin-bottom:8px;padding:0 10px;border:1px solid var(--gold);color:var(--gold);font:16px Body}
+#picker .pk-say{flex:none;margin:0;padding:2px 18px 8px;color:var(--gold);font-size:14px;line-height:1.35}
+#picker .pk-say:empty{display:none}
+#picker .pk-list{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:0 6px;border-top:1px solid #ffffff1f}
+#picker .pk-row{display:block;width:100%;min-height:52px;padding:7px 12px;text-align:left;line-height:1.3;overflow-wrap:anywhere}
+#picker .pk-row strong{display:block;font:400 17px Body}
+#picker .pk-row small{display:block;font:13px/1.35 Body;color:#a9bccb}
+#picker button[aria-selected=true]{background:#33465c;box-shadow:inset 3px 0 0 var(--gold)}
+#picker .pk-actions button[aria-selected=true]{background:var(--gold);color:#0d141c;box-shadow:none}
+#picker button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+#picker .pk-box>a{flex:none;padding:6px 18px;text-align:right;font-size:11px;color:#a9bccb}
+@media(max-width:600px){#picker{padding-left:8px;padding-right:8px;padding-bottom:8px}}
+@media(max-height:500px){#picker{padding:6px}#picker .pk-head{padding:2px 4px 0 14px}#picker h2{font-size:20px}#picker input{height:44px;margin-bottom:6px}#picker .pk-actions button{min-height:44px;margin-bottom:6px}}
+#picker[hidden]{display:none}
+/* ==== Choosing a place, end. ==== */
 /* Directions while driving. */
 #turn{position:fixed;z-index:2;top:28px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:13px;width:max-content;max-width:min(520px,44vw);padding:11px 18px 11px 14px;border-radius:13px;background:#0d1c2dee;border:1px solid #ffffff3d;pointer-events:none;line-height:1.3}
 #turn svg{width:34px;height:34px;flex:none;color:var(--gold);stroke-width:2.4}
@@ -78,8 +122,6 @@ header h1,dialog h1,#load h1{font:38px/1 Race;letter-spacing:-.03em;transform:no
 #tripmap button:hover:enabled{background:#34475c}
 #tripmap button:disabled{opacity:.45;cursor:default}
 #tripmap #tm-close{width:40px;padding:0;font-size:26px;line-height:1}
-#tripmap label{display:block;margin-top:10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#b9cddb}
-#tripmap select{display:block;width:100%;height:40px;margin-top:4px;padding:0 10px;font:15px Arial;letter-spacing:0;text-transform:none;appearance:auto;background:#1c2c3f}
 .tm-tap{display:flex;align-items:center;gap:8px;margin-top:12px}.tm-tap span{flex:1;font-size:13px;color:#b9cddb}
 #tripmap .tm-tap button[aria-pressed=true]{background:var(--gold);color:#0d141c}
 #tm-info{margin:12px 0;min-height:2.4em;font-weight:700;color:var(--gold)}
@@ -87,7 +129,7 @@ header h1,dialog h1,#load h1{font:38px/1 Race;letter-spacing:-.03em;transform:no
 #tripmap #tm-go{flex:1;height:48px;background:var(--gold);color:#0d141c;font:24px Race;text-transform:uppercase}
 #tripmap #tm-go:hover:enabled{background:#ffe081}
 #tripmap>a{position:absolute;right:8px;bottom:6px;color:#fff;font:12px Arial;background:#0d1c2dcc;padding:3px 7px;border-radius:5px}
-@media(max-height:500px){#tripmap section{top:8px;left:8px;width:264px;max-height:calc(100% - 16px);padding:10px 12px}#tripmap h2{font-size:20px}#tripmap button{height:34px}#tripmap #tm-close{width:34px}#tripmap label{display:flex;align-items:center;gap:8px;margin-top:6px}#tripmap label select{flex:1;min-width:0;height:34px;margin:0}#tripmap label{justify-content:space-between}.tm-tap{margin-top:7px}#tm-info{margin:7px 0;min-height:1.2em;font-size:13px}#tripmap #tm-go{height:40px;font-size:20px}}
+@media(max-height:500px){#tripmap section{top:8px;left:8px;width:264px;max-height:calc(100% - 16px);padding:10px 12px}#tripmap h2{font-size:20px}#tripmap button{height:34px}#tripmap #tm-close{width:34px}.tm-tap{margin-top:7px}#tm-info{margin:7px 0;min-height:1.2em;font-size:13px}#tripmap #tm-go{height:40px;font-size:20px}}
 @media(max-width:600px){#tripmap section{top:auto;bottom:26px;left:8px;right:8px;width:auto;max-height:55%}}
 @media(max-width:600px){header h1{font-size:25px;margin-bottom:21px}#map{width:168px;height:110px;border-radius:13px}#turn{top:242px;left:26px;right:auto;transform:none;max-width:calc(100vw - 52px)}}
 #tripmap[hidden],#turn[hidden]{display:none}

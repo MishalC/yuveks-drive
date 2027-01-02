@@ -1,6 +1,6 @@
 // Holds the road network and runs every search away from the drawing thread.
 import {gunzipSync} from 'fflate'
-import {decode,graph,snap,route,along} from './route.js'
+import {decode,graph,snap,roadName,route,along} from './route.js'
 let ready
 async function load(){
  const res=await fetch('map/net.dat')
@@ -19,7 +19,7 @@ self.onmessage=async({data:{id,type,from,to,x,z}})=>{
   ready??=load()
   const g=await ready
   if(type==='load')self.postMessage({id,ok:true})
-  if(type==='snap'){const spot=snap(g,x,z);self.postMessage({id,spot:spot&&{x:spot.x,z:spot.z,name:spot.name,yaw:along(spot)}})}
+  if(type==='snap'){const spot=snap(g,x,z);self.postMessage({id,spot:spot&&{x:spot.x,z:spot.z,name:roadName(g,spot),yaw:along(spot)}})}
   if(type==='route'){
    const R=route(g,from,to)
    self.postMessage({id,route:R&&{pts:new Float64Array(R.pts),dist:new Float64Array(R.dist),length:R.length,turns:R.turns,yaw:R.yaw,from:{x:R.from.x,z:R.from.z,name:R.from.name},to:{x:R.to.x,z:R.to.z,name:R.to.name}}})

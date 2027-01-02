@@ -2,7 +2,7 @@
 // A stall stands on open ground behind the pavement of a main road, whatever buildings the map holds. Every choice comes from the map and
 // fixed numbers, and a stall belongs to the map cell its middle stands in, so a row never depends on the order in which cells were loaded.
 import {chance} from './furniture-rules.js'
-const {hypot,sin,cos,abs,min,max,floor,round,atan2,PI}=Math
+const {sqrt,sin,cos,abs,min,max,floor,round,atan2,PI}=Math,hypot=(a,b)=>sqrt(a*a+b*b) // much faster than Math.hypot
 
 export const MARKET={x0:-560,z0:-6100,x1:1100,z1:-4560}
 export const inMarket=(x,z)=>z<MARKET.z1&&z>MARKET.z0&&x>=MARKET.x0&&x<MARKET.x1
@@ -41,9 +41,9 @@ export function* layStalls(i,j,around){
   const R=list.filter(r=>r!==t&&beside(min(r.x,r.u),min(r.z,r.v),max(r.x,r.u),max(r.z,r.v),r.w+20)),parallel=R.filter(r=>r.w>=9&&min(turned(r.a-t.a),turned(r.a-t.a+PI))<.5),beside_=solid.filter(q=>beside(q[0],q[1],q[2],q[3],20))
   for(const side of [1,-1]){
    // What reaches into the strip behind this pavement. u runs along the road, v out from the fronts.
-   const U=(x,z)=>(x-t.x)*S+(z-t.z)*C,V=(x,z)=>side*((x-t.x)*C-(z-t.z)*S)-t.w/2-FRONT,near=[],ways=[]
+   const U=(x,z)=>(x-t.x)*S+(z-t.z)*C,V=(x,z)=>side*((x-t.x)*C-(z-t.z)*S)-t.w/2-FRONT,near=[],ways=[],span=[]
    for(const q of beside_){let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const [x,z] of q[4]){const u=U(x,z),v=V(x,z);a=min(a,u);b=max(b,u);c=min(c,v);d=max(d,v)}const k=q[5];if(d>-k&&c<3.4+k&&b>-k&&a<t.d+k)near.push([...q,a-k,b+k,c])}
-   for(const r of R){const v=V(r.x,r.z),w=V(r.u,r.v),k=r.w/2+3;if(max(v,w)>-k-1&&min(v,w)<3.4+k)ways.push(r)}
+   for(const r of R){const v=V(r.x,r.z),w=V(r.u,r.v),k=r.w/2+3;if(max(v,w)>-k-1&&min(v,w)<3.4+k){ways.push(r);const a=U(r.x,r.z),b=U(r.u,r.v);span.push([r,min(a,b)-k-4,max(a,b)+k+4])}}
    const at=(s,o)=>[t.x+S*s+side*C*(t.w/2+o),t.z+C*s-side*S*(t.w/2+o)]
    // Stretches kept free: junction mouths with their crossings, and the bus stop.
    const shut=[],stop=busStop(t,side);if(stop!==null)shut.push([stop-6.2,stop+6.2])
@@ -56,8 +56,8 @@ export function* layStalls(i,j,around){
     }
     if(keep)shut.push(s0?[t.d-keep,1e9]:[-1e9,keep])
    }
-   let now=[];const free=(x,z,own)=>{
-    for(const r of ways){const d=away(x,z,r.x,r.z,r.u,r.v)-r.w/2;if(d<(r.w>=9?FRONT-.25:r.w>=5?1.4:.7)||r.w>=9&&!fast(r)&&d<own-.01)return false} // ground belongs to the nearest main road, so two rows never meet
+   let now=[],by=[];const free=(x,z,own)=>{
+    for(const [r] of by){const d=away(x,z,r.x,r.z,r.u,r.v)-r.w/2;if(d<(r.w>=9?FRONT-.25:r.w>=5?1.4:.7)||r.w>=9&&!fast(r)&&d<own-.01)return false} // ground belongs to the nearest main road, so two rows never meet
     for(const r of rails)if(away(x,z,r.x,r.z,r.u,r.v)<4.2)return false
     for(const [a,b,c,d,p,k] of now){if(x<a-k||x>c+k||z<b-k||z>d+k)continue;if(within(p,x,z))return false;for(let n=0,m=p.length-1;n<p.length;m=n++)if(away(x,z,p[m][0],p[m][1],p[n][0],p[n][1])<k)return false}
     return true
@@ -65,9 +65,9 @@ export function* layStalls(i,j,around){
    // Ground between two carriageways is a middle strip, not a market.
    const middle=s=>{for(const o of t.d<11?[3,7,11,15,19]:[3,6,9,12]){const [x,z]=at(s,o);for(const r of parallel)if(away(x,z,r.x,r.z,r.u,r.v)<r.w/2)return true}return false}
    const fits=(s,w,deep)=>{
-    now=near.filter(q=>q[6]<s+w&&q[7]>s)
+    now=near.filter(q=>q[6]<s+w&&q[7]>s);by=span.filter(q=>q[1]<s+w&&q[2]>s)
     for(const o of [0,deep/2,deep])for(let k=0;k<=4;k++){const [x,z]=at(s+w*k/4,FRONT+o);if(!free(x,z,FRONT+o))return false}
-    for(const k of [.1,.5,.9]){const [x,z]=at(s+w*k,FRONT-APRON);for(const r of ways)if(away(x,z,r.x,r.z,r.u,r.v)-r.w/2<(r.w>=9?WALK:.9))return false}
+    for(const k of [.1,.5,.9]){const [x,z]=at(s+w*k,FRONT-APRON);for(const [r] of by)if(away(x,z,r.x,r.z,r.u,r.v)-r.w/2<(r.w>=9?WALK:.9))return false}
     // A corner of a building may reach in between the points above.
     for(const [,,,,p] of now)for(const [x,z] of p){const u=U(x,z)-s,v=V(x,z);if(u>-.2&&u<w+.2&&v>-.2&&v<deep+.2)return false}
     return true
@@ -82,7 +82,7 @@ export function* layStalls(i,j,around){
     let deep=0;for(const q of [2.7+.6*r(4),2.2,1.7,1.2,.8])if(fits(s,w,q)){deep=q;break}
     if(!deep){s+=.9;continue}
     // With a building close behind, its shops should be seen: there people sell from sheets and boxes on the ground, with gaps between them.
-    const open=deep>1.6&&!near.some(q=>q[5]===.35&&q[6]<s+w&&q[7]>s&&q[8]<7.5),kind=open?'stall':'mat';if(!open&&r(7)<.24){s+=w+.4;continue}
+    const open=deep>1.6&&!near.some(q=>q[5]===.35&&q[6]<s+w&&q[7]>s&&q[8]<7.5),kind=open?'stall':'mat';if(!open&&r(7)<.13){s+=w+.4;continue}
     const [x,z]=at(s+w/2,FRONT)
     if(floor(x/160)===i&&floor(z/160)===j&&inMarket(x,z))out.push({kind,x,z,turn:side>0?t.a-PI/2:t.a+PI/2,w,deep,key:Math.imul(t.id|0,73856093)^Math.imul(t.i*64+n,19349663)^side,under:R.some(q=>fast(q)&&away(x,z,q.x,q.z,q.u,q.v)<q.w/2+8),road:t,side,s:s+w/2})
     s+=w+(r(5)<.07?1.1+r(6):.05+.14*r(6)) // now and then an alley

@@ -1,5 +1,7 @@
 // The mini map, the full trip map and the directions while driving. main.js calls in through a few hooks.
 import {turnWords,distanceWords} from './route.js'
+import {createPicker,field} from './picker.js'
+import {decodePlaces,search,detail,placeAt,suburbOf,addressLine} from './places.js'
 const $=s=>document.querySelector(s),{sin,cos,abs,min,max,hypot,atan2,PI,floor,round}=Math
 export const MINI={w:480,h:315,car:.68}
 const GOLD='#ffd047',LAND='#26343f',SEA='#14607f',PARK='#2c5440',RAIL='#b9a88f'
@@ -143,24 +145,60 @@ export function createNav({ready,atlas}){
  // ---- the full map
  const box=document.createElement('div');box.id='tripmap';box.hidden=true;box.setAttribute('role','dialog');box.setAttribute('aria-label','Trip map')
  box.innerHTML='<canvas></canvas><section><div class="tm-head"><h2>Trip map</h2><button id="tm-close" aria-label="Close map">×</button></div>'+
-  '<label>From<select id="tm-from"></select></label><label>To<select id="tm-to"></select></label>'+
+  '<div class="tm-field"><span>From</span></div><div class="tm-field"><span>To</span></div>'+
   '<div class="tm-tap"><span>Tap the map to set</span><button id="tm-set0">Start</button><button id="tm-set1">End</button></div>'+
   '<p id="tm-info" role="status"></p><div class="tm-row"><button id="tm-go">Start drive</button><button id="tm-clear">Clear</button></div></section>'+
   '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>'
  document.body.append(box)
- const canvas=box.querySelector('canvas'),c=canvas.getContext('2d'),selFrom=box.querySelector('#tm-from'),selTo=box.querySelector('#tm-to'),info=box.querySelector('#tm-info'),go=box.querySelector('#tm-go')
+ const canvas=box.querySelector('canvas'),c=canvas.getContext('2d'),fromField=field('tm-from','From'),toField=field('tm-to','To'),info=box.querySelector('#tm-info'),go=box.querySelector('#tm-go')
+ box.querySelectorAll('.tm-field').forEach((n,i)=>n.append(i?toField:fromField))
  const view={x:1500,z:0,k:.05};let tiles=null,frame=0
- const placeSpot=i=>{const [name,x,z]=atlas().starts[i];return {type:'place',i,x,z,name}}
+ const placeSpot=i=>{const [name,x,z]=atlas().starts[i];return {type:'place',i,x,z,name,addr:mainLine(i)}}
  const here=()=>{const [x,z,yaw]=game.state();return {type:'here',x,z,yaw,name:'where I am'}}
  function options(){
-  for(const [sel,value,first] of [[selFrom,from,game?['here','Where I am']:null],[selTo,to,['','Tap the map, or pick']]]){
-   sel.length=0
-   if(first)sel.add(new Option(first[1],first[0]))
-   if(value?.type==='point')sel.add(new Option(value.name,'point'))
-   atlas().starts.forEach(([name],i)=>sel.add(new Option(name,i)))
-   sel.value=!value?'':value.type==='place'?value.i:value.type
-  }
+  if(from)fromField.set(from.type==='here'?'Where I am':from.name,from.addr)
+  else fromField.set('Choose where to start')
+  if(to)toField.set(to.name,to.addr)
+  else toField.set('Tap the map, or search')
  }
+
+ // ---- choosing a place. The address lines of the main places are read at once, the whole map only when first wanted.
+ const picker=createPicker()
+ let lines={},places=null,loading=null
+ const linesReady=fetch('places-start.json').then(r=>r.json()).then(j=>{lines=j}).catch(()=>{})
+ const mainLine=i=>{const [name,,,,road]=atlas().starts[i];return lines[name]||road}
+ function loadPlaces(){
+  return loading||=fetch('places.dat').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
+   .then(b=>{places=decodePlaces(new Uint8Array(b));picker.refresh()})
+   .catch(()=>{loading=null;picker.refresh()})
+ }
+ // Before typing: the main places. After: anything on the map that matches, nearest first among equals.
+ function rows(query,near,pick){
+  if(!query)return {rows:atlas().starts.map(([name],i)=>({name,line:mainLine(i),run:()=>pick(placeSpot(i))}))}
+  if(!places)return {rows:[],note:loading?'Loading the places…':'Search is not available right now. The main places still work.'}
+  const found=search(places.list,query,near)
+  return {rows:found.map(p=>({name:p.name,line:detail(p),run:still=>reach(p,pick,still)})),note:found.length?'':'Nothing found. Try another spelling, a street or an area.'}
+ }
+ // A place that was searched for becomes the nearest point on a road.
+ async function reach(p,pick,still){
+  const i=p.rank?-1:atlas().starts.findIndex(q=>q[0]===p.name)
+  if(i>=0)return pick(placeSpot(i))
+  const {spot}=await ask('snap',{x:p.x,z:p.z})
+  if(!still())return
+  if(!spot)return p.name+' cannot be reached by road.'
+  pick({type:'point',x:spot.x,z:spot.z,face:spot.yaw,name:p.name,addr:detail(p)})
+ }
+ // The trip map's two fields.
+ function askEnd(end){
+  loadPlaces()
+  const pick=spot=>{if(!end)picking=1;choose(end,spot)}
+  const onMap={name:'Choose on map',run:()=>{picking=end;panel();info.textContent='Tap the map where you want to '+(end?'go.':'start.')}}
+  const first=end?{name:'No destination',run:()=>clearTo()}:game&&{name:'Where I am',run:()=>pick(here())}
+  const near=game?here():from
+  picker.show({title:end?'To':'From',typing:true,back:end?toField:fromField,actions:[first,onMap].filter(Boolean),rows:query=>rows(query,near,pick)})
+ }
+ fromField.onclick=()=>askEnd(0)
+ toField.onclick=()=>askEnd(1)
  function panel(){
   for(const i of [0,1])box.querySelector('#tm-set'+i).setAttribute('aria-pressed',picking===i)
   go.disabled=!from||!plan&&(!!to||from.type==='here')
@@ -184,17 +222,15 @@ export function createNav({ready,atlas}){
   if(end)to=value;else from=value
   options();solve(true)
  }
- const fromValue=v=>v==='here'?here():v===''?null:v==='point'?undefined:placeSpot(+v)
- selFrom.onchange=()=>{const v=fromValue(selFrom.value);if(v!==undefined){picking=1;choose(0,v)}}
- selTo.onchange=()=>{const v=fromValue(selTo.value);if(v!==undefined)choose(1,v)}
  box.querySelector('#tm-set0').onclick=()=>{picking=0;panel()}
  box.querySelector('#tm-set1').onclick=()=>{picking=1;panel()}
  box.querySelector('#tm-close').onclick=()=>close()
- box.querySelector('#tm-clear').onclick=()=>{to=null;trip=null;dirty=true;quiet();picking=1;options();solve(false)}
+ function clearTo(){to=null;trip=null;dirty=true;quiet();picking=1;options();solve(false)}
+ box.querySelector('#tm-clear').onclick=clearTo
  go.onclick=()=>{
   if(!from||go.disabled)return
-  if(from.type==='here'){setTrip(plan,{x:plan.to.x,z:plan.to.z,name:to.name});close();return}
-  const dest=to&&plan?{x:plan.to.x,z:plan.to.z,name:to.name}:null
+  if(from.type==='here'){setTrip(plan,{x:plan.to.x,z:plan.to.z,name:to.name,addr:to.addr});close();return}
+  const dest=to&&plan?{x:plan.to.x,z:plan.to.z,name:to.name,addr:to.addr}:null
   // A listed place keeps its own parking spot unless a route says which way to face.
   const start=dest?[from.name,plan.from.x,plan.from.z,plan.yaw,plan.from.name]:from.type==='place'?atlas().starts[from.i]:[from.name,from.x,from.z,from.face,from.name]
   if(game){sessionStorage.trip=JSON.stringify({start,to:dest});location.reload();return}
@@ -204,10 +240,12 @@ export function createNav({ready,atlas}){
   const end=picking
   info.textContent=shapes?'Finding the road…':'Loading the road map…'
   try{
-   const {spot}=await ask('snap',{x,z})
+   const [{spot}]=await Promise.all([ask('snap',{x,z}),loadPlaces()])
    if(!spot){info.textContent='No road near there.';return}
    if(!end)picking=1
-   const value={type:'point',x:spot.x,z:spot.z,face:spot.yaw,name:spot.name||'Point on map'}
+   // The tapped place if there is one there, otherwise the road, with its suburb.
+   const near=places&&placeAt(places.list,x,z),suburb=places?suburbOf(places.hubs,spot.x,spot.z):''
+   const value={type:'point',x:spot.x,z:spot.z,face:spot.yaw,name:near?.name||spot.name||'Point on map',addr:near?detail(near):addressLine({street:spot.name,area:suburb})||suburb}
    if(end)to=value;else from=value
    options();solve(false)
   }catch(err){info.textContent=err.message}
@@ -294,35 +332,44 @@ export function createNav({ready,atlas}){
  box.addEventListener('wheel',e=>{if(e.target!==canvas)return;e.preventDefault();scaleAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0016))},{passive:false})
  addEventListener('resize',draw)
 
- // ---- the optional destination on the garage screen, remembered like the starting location
- const destBox=$('#dest')
+ // ---- the starting location and the optional destination on the garage screen. Both are remembered.
+ // The starting list stays a real list under its field, because the game reads the choice from it.
+ const areaList=$('#area'),startField=field('pick-area','Starting location'),destField=field('dest','Destination')
+ areaList.classList.add('pk-hidden');areaList.after(startField);$('label[for=area]').htmlFor=startField.id
+ $('#dest').replaceWith(destField)
+ const showStart=()=>{const i=+areaList.value||0;startField.set(atlas().starts[i][0],mainLine(i))}
+ startField.onclick=()=>{
+  if(!atlas())return
+  picker.show({title:'Starting location',back:startField,current:+areaList.value,
+   rows:()=>({rows:atlas().starts.map(([name],i)=>({name,line:mainLine(i),run:()=>{areaList.value=i;from=null;showStart()}}))})})
+ }
+ destField.onclick=()=>{
+  if(!atlas())return
+  loadPlaces()
+  const [,x,z]=atlas().starts[+areaList.value||0]
+  picker.show({title:'Destination',typing:true,back:destField,
+   actions:[{name:'No destination',run:()=>keepDest(null)},{name:'Choose on map',run:()=>{picker.close();show()}}],
+   rows:query=>rows(query,{x,z},keepDest)})
+ }
  const readDest=()=>{try{return JSON.parse(sessionStorage.dest||'null')}catch{return null}}
  // Stored as a place number or a point from the map. Returns the spot, or null for a free drive.
  function destSpot(){const d=readDest();return typeof d==='number'?placeSpot(d):d}
  function showDest(){
-  const d=readDest()
-  destBox.length=0;destBox.add(new Option('No destination',''))
-  if(d&&typeof d==='object')destBox.add(new Option(d.name,'point'))
-  atlas().starts.forEach(([name],i)=>destBox.add(new Option(name,i)))
-  destBox.add(new Option('Choose on map','map'))
-  destBox.value=d===null?'':typeof d==='number'?d:'point'
+  const spot=destSpot()
+  if(spot)destField.set(spot.name,spot.addr)
+  else destField.set('No destination','Search any place')
  }
  function keepDest(spot){
   if(!spot)delete sessionStorage.dest
-  else sessionStorage.dest=JSON.stringify(spot.type==='place'?spot.i:{type:'point',x:spot.x,z:spot.z,name:spot.name})
+  else sessionStorage.dest=JSON.stringify(spot.type==='place'?spot.i:{type:'point',x:spot.x,z:spot.z,name:spot.name,addr:spot.addr})
   showDest()
  }
- destBox.onchange=()=>{
-  const v=destBox.value
-  if(v==='map'){showDest();show()}
-  else if(v!=='point')keepDest(v===''?null:placeSpot(+v))
- }
- ready.then(showDest)
+ Promise.all([ready,linesReady]).then(()=>{showStart();showDest()})
 
  // ---- opening and closing
  async function show(){
   if(open)return
-  await ready
+  await ready;await linesReady
   if(open||!$('#load').hidden)return
   open=true;game?.pause();box.hidden=false;fingers.clear();loadWide()
   if(game){from=here();to=trip?{type:'point',...trip.to}:null;picking=1}
@@ -333,12 +380,13 @@ export function createNav({ready,atlas}){
  }
  function close(){
   if(!open)return
-  open=false;box.hidden=true;document.activeElement?.blur();game?.resume();dirty=true
+  picker.close();open=false;box.hidden=true;document.activeElement?.blur();game?.resume();dirty=true
   // In the garage the map and the two lists show the same choice.
-  if(!game){keepDest(to);if(from?.type==='place')$('#area').value=from.i}
+  if(!game){keepDest(to);if(from?.type==='place'){areaList.value=from.i;showStart()}}
  }
  // While the map is open no key reaches the game. N and Tab open it from the driving hook in main.js.
  addEventListener('keydown',e=>{
+  if(picker.key(e))return
   const form=/^(SELECT|BUTTON|A)$/.test(e.target.tagName)
   if(e.code==='KeyN'&&e.target.tagName==='SELECT')return
   if(!open){if(e.code==='KeyN'&&!game&&!e.repeat&&!$('#garage').hidden){e.preventDefault();show()}return}
@@ -362,7 +410,7 @@ export function createNav({ready,atlas}){
    const chosen=pending?pending.to:destSpot(),[x,z,yaw]=hooks.state()
    game=hooks;pending=null;from=to=null
    // A destination on top of the start counts as none.
-   const dest=chosen&&hypot(chosen.x-x,chosen.z-z)>60?{x:chosen.x,z:chosen.z,name:chosen.name}:null
+   const dest=chosen&&hypot(chosen.x-x,chosen.z-z)>60?{x:chosen.x,z:chosen.z,name:chosen.name,addr:chosen.addr}:null
    if(dest){ask('route',{from:{x,z,yaw},to:dest}).then(({route})=>route&&setTrip(route,dest)).catch(err=>say('on',err.message))}
   }
  }
