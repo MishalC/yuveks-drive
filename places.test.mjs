@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {plain,addressLine,suburbOf,decodePlaces,search,detail,placeAt} from './places.js'
-import {decode,graph,snap} from './route.js'
+import {decode,graph,snap,roadName} from './route.js'
 
 // Address lines are made only from what is known.
 assert.equal(addressLine({number:'12',street:'Galle Road',area:'Dehiwala',postcode:'10350'}),'12 Galle Road, Dehiwala 10350')
@@ -55,6 +55,11 @@ assert.equal(placeAt(list,-20000,0),null)
 const net=gunzipSync(fs.readFileSync('docs/map/net.dat')),g=graph(decode(net))
 for(const p of [hospital,station,street,...temples.slice(0,3)])assert.ok(snap(g,p.x,p.z),p.name+' has no road')
 // Some corners of the map have buildings but no roads. Picking a place there says it cannot be reached.
+// A tapped lane with no name is described by the nearest named road.
+const lanes=g.edges.filter(e=>e.ok&&!g.net.names[e.road.name]&&Math.hypot(e.road.p[e.from*2],e.road.p[e.from*2+1])<3000).slice(0,200)
+const lent=lanes.map(e=>{const spot=snap(g,e.road.p[e.from*2],e.road.p[e.from*2+1]);return roadName(g,spot)})
+assert.ok(lanes.length>100&&lent.filter(Boolean).length>lanes.length*.95,'unnamed lanes borrow a road name')
+assert.equal(roadName(g,{name:'Galle Road',x:0,z:0}),'Galle Road')
 const stranded=list.filter(p=>!snap(g,p.x,p.z)),blank=list.filter(p=>!p.line&&p.rank!==4)
 assert.ok(stranded.length<list.length/25,'too many places with no road near: '+stranded.length)
 assert.ok(blank.length<list.length/200,'too many places with no address: '+blank.length)
