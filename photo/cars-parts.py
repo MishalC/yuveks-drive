@@ -23,6 +23,11 @@ def bucket(M,S,names,mat,deep,wall):
  for a,b in B:i=np.cross(unit(N_[a]+N_[b]),unit(P[b]-P[a]));k=len(Q);Q+=[P[a],P[b],P[b]-N_[b]*deep,P[a]-N_[a]*deep];H+=[i]*4;t+=[(k,k+2,k+1),(k,k+3,k+2)]
  M.add(Q,H,t,wall)
 
+def face(rows,mat,want,group='body',closeU=False):
+ # A grid that is turned so that it looks the way asked for: a direction, or away from a point.
+ G=np.asarray(rows,float);n,m=G.shape[:2];A=G[:-1,:-1];B=G[:-1,1:];C=G[1:,1:];k=np.cross(B-A,C-A).reshape(-1,3);mid=((A+C)/2).reshape(-1,3);w=np.asarray(want[1],float);d=np.tile(w,(len(mid),1)) if want[0]=='to' else mid-w
+ M.grid(G,mat,group,closeU=closeU,flip=bool((k*d).sum()<0))
+
 # ------------------------------------------------------------ people
 # A hand closed round a bar: `c` the middle of the grip, `a` the way the bar runs towards the thumb, `w` the wrist.
 def hand(M,c,a,w,bar,mat,seg=6):

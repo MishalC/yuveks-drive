@@ -12,7 +12,7 @@ import {carArrays} from './ny/car-models.js'
 import {createLook} from './photo/look.js'
 import {createTraffic} from './photo/traffic.js'
 import {ownVehicle} from './photo/own-cars.js'
-import {createCabin} from './photo/cabin.js'
+import {ownCabin} from './photo/own-cabin.js'
 import {createPeople} from './photo/people.js'
 import {createPlaces} from './photo/people-places.js'
 import {createKerb,expressway} from './photo/kerb.js'
@@ -597,7 +597,7 @@ const body={object:chassis};let cab
 function shadow(obj,w,d){let a=mesh(new T.PlaneGeometry(w,d),shadowMat,obj);a.rotation.x=-PI/2;a.position.y=.05}
 shadow(player,sel==2?1.35:3.4,sel<2?6:3.4)
 const fleet=photo&&createTraffic(surf),people=photo&&await createPeople(surf),places=photo&&createPlaces({near,starts:atlas.starts}),blob=m=>shadow(m,3.4,6),isBus=slot=>fleet?fleet.isBus(slot):slot%5===4
-if(photo){s.add(...people.crowds,...fleet.meshes);await ownVehicle(fleet,surf,sel,choices[sel][4],chassis,axles);const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06);body.min=b.min;body.max=b.max;cab=createCabin(fleet,sel,choices[sel][4],top);cab.object.visible=false;s.add(cab.object)}
+if(photo){s.add(...people.crowds,...fleet.meshes);await ownVehicle(fleet,surf,sel,choices[sel][4],chassis,axles);const b=new T.Box3().setFromObject(chassis).union(new T.Box3().setFromObject(axles)).expandByScalar(.06);body.min=b.min;body.max=b.max;cab=await ownCabin(fleet,sel,choices[sel][4],top);cab.object.visible=false;s.add(cab.object)}
 const traffic=[],models=[]
 for(let i=0;i<5&&!photo;i++){
  let m=new T.Group()
