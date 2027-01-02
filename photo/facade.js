@@ -140,7 +140,7 @@ const wallBody=`
      // Shop window: posters stuck on the glass, goods close behind it, a dark room past them.
      float C=max(1.,floor(size.x/1.5+.5)),W=size.x/C,i2=floor(g.x/W),bx=abs(fract(g.x/W+.5)-.5)*W;vec4 t2=dice(i2,3.,seed+i);vec2 k=vec2(W-.26,.45+.6*t2.z),o=(vec2(g.x-i2*W-.13,g.y-.65-t2.y*.7))/k;
      vec4 f=shop(g,size,dd,vec4((sells+.5)/4.,h.yzw),.4,gx,gy,away);glow+=f.rgb*.11;col_=vec3(.015);rough=.05;mirror=3.2;tilt=(t2.xy-.5)*.035+(vec2(fine,blot)-.5)*.015;
-     if(t2.x<.42&&o.x>0.&&o.x<1.&&o.y>0.&&o.y<1.){col_=signAt(floor(t2.w*47.9),o,gx/k,gy/k)*.75;glow=vec3(0.);rough=.25;mirror=1.4;}
+     if(t2.x<.42&&o.x>0.&&o.x<1.&&o.y>0.&&o.y<1.){float n=floor(t2.w*31.9),edge=step(.05,min(o.x,1.-o.x))*step(.2,o.y)*step(o.y,.95);vec2 c8=vec2(.125,.25);col_=mix(t2.z<.5?vec3(.6,.58,.52):patchwork(t2.z*1.9-.9),goods(7.,(vec2(mod(n,8.),3.-floor(n/8.))+clamp(vec2(o.x,(o.y-.2)/.75),.04,.96))*c8,gx/k*c8,gy/k*c8).rgb*1.2,edge)*.8;glow=vec3(0.);rough=.25;mirror=1.4;} // a product poster
      float bar=max(stroke(bx,.03,px.x),max(stroke(abs(g.y-size.y*.8),.03,px.y),stroke(min(g.y,size.y-g.y),.05,px.y)));col_=mix(col_,frameHue(h.z<.5?2.:3.)*.8,bar);glow*=1.-bar;rough=mix(rough,.5,bar);mirror=mix(mirror,1.,bar);
     }else if(type==11.){
      col_=skin*.8;float door=step(abs(fract(q.x/2.2)-.5),.22)*step(q.y,2.1);col_=mix(col_,vec3(.05,.055,.06),door);
