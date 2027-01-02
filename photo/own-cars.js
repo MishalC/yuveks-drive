@@ -83,8 +83,9 @@ function materials(own,sheet,wear,meta){
    if(code==7.||code==8.){vec4 q=code==7.?rearPlate:frontPlate;vec2 u=vec2((vP.x-q.x)/q.z*(code==7.?1.:-1.)+.5,(vP.y-q.y)/q.w+.5);u=clamp(u,.01,.99);u.x=1.-u.x;base=texture2D(sheet,vec2(u.x*.5+(code==7.?.5:0.),u.y)).rgb;}
    float mottle=texture2D(pWear,vP.zy*.31+.37).g,streak=texture2D(pWear,vP.zx*.23+.6).g,fine=texture2D(pWear,(vP.xy+vP.zz)*2.3).g;
    if(code==10.){rough+=.14*(fine-.5);base*=.75+.5*fine;}
+   else if(code==12.){rough+=.08*(fine-.5);base*=.85+.3*fine;facet=(vec2(fine,texture2D(pWear,(vP.zy+vP.xx)*3.1+.4).g)-.45)*.06;}
    else if(code==11.){vec2 h=fract(vec2(vP.x+step(.5,fract(vP.y*23.))*.0217,vP.y)*vec2(23.,46.))-.5;base*=.3+2.6*smoothstep(.24,.42,max(abs(h.x),abs(h.y)));}
-   else if(code==14.){vec2 g=vec2(vP.x+vP.z,vP.y)*150.;float see=smoothstep(1.2,.3,max(fwidth(g.x),fwidth(g.y)));facet=(vec2(dice(floor(g.x)+floor(g.y)*17.),dice(floor(g.y)+floor(g.x)*31.))-.5)*.9*see;base*=mix(1.05,.6+.9*dice(floor(g.x)*3.+floor(g.y)*7.),see);}
+   else if(code>13.5){vec2 g=vec2(vP.x+vP.z,vP.y)*150.;float see=smoothstep(1.2,.3,max(fwidth(g.x),fwidth(g.y)));facet=(vec2(dice(floor(g.x)+floor(g.y)*17.),dice(floor(g.y)+floor(g.x)*31.))-.5)*.9*see;base*=mix(1.05,.6+.9*dice(floor(g.x)*3.+floor(g.y)*7.),see);}
    ${rolling?`else if(code==9.){float r=length(vL.yz),a=atan(vL.z,vL.y),o=vL.x;
     if(r>tyre.x-.014){float b=fract(a*11.+abs(o)*26.*sign(o)),z=step(.42*tyre.z,abs(o)),g=min(abs(abs(o)-.42*tyre.z),abs(o));base*=(1.-.75*smoothstep(.17,.08,b)*(.3+.7*z))*(1.-.85*smoothstep(.0062,.0035,g));}
     else{float k=(r-tyre.y)/(tyre.x-tyre.y),l=fract(a*9.55);base*=1.+.5*smoothstep(.035,.0,abs(k-.16))-.5*smoothstep(.02,.0,abs(k-.24))+.35*smoothstep(.02,.0,abs(k-.86));base*=1.+.7*step(.4,k)*step(k,.6)*step(.4,l)*step(.3,fract(l*7.+k*3.))*step(fract(a*.6366),.34);}
@@ -95,7 +96,7 @@ function materials(own,sheet,wear,meta){
    diffuseColor.rgb=base;`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.05,1.);')
    .replace('#include <metalnessmap_fragment>','float metalnessFactor=metal*(1.-dust*.6);')
-   .replace('#include <normal_fragment_maps>','if(code==14.)normal=normalize(normal+facet.x*vec3(.8,0.,.2)+facet.y*vec3(0.,1.,0.));')
+   .replace('#include <normal_fragment_maps>','if(code>11.5)normal=normalize(normal+facet.x*vec3(.8,0.,.2)+facet.y*vec3(0.,1.,0.));')
    .replace('#include <emissivemap_fragment>','if(code==5.)totalEmissiveRadiance+=vec3(3.4,.07,.04)*brake;else if(code==4.)totalEmissiveRadiance+=vec3(1.1,.02,.015)*brake;else if(code==14.)totalEmissiveRadiance+=vec3(.55,.008,.006)*brake*step(base.g*8.,base.r)*step(vP.z,0.);else if(code==6.)totalEmissiveRadiance+=vec3(1.5)*back;else if(code==2.)totalEmissiveRadiance+=vec3(.9);')
    // Paint: a dark base with fine metal in it, and lacquer over it. Nothing else has lacquer.
    .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.clearcoat=painted*(1.-min(1.,dust*1.15));if(painted>.5){material.specularColor=vec3(.012)+paint*.85;material.specularF90=.35;}')

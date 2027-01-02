@@ -10,7 +10,7 @@ def unit(v):
 def srgb(h):
  c=np.array([int(h[i:i+2],16)/255 for i in (0,2,4)]);return np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
 # What things are made of: colour, roughness, metal, code, and whether the vehicle's own colour goes on it.
-CODE=dict(plain=0,head=1,run=2,turn=3,tail=4,brake=5,reverse=6,plateR=7,plateF=8,tyre=9,grain=10,mesh=11,cloth=12,lens=13,prism=14,heat=15)
+CODE=dict(plain=0,head=1,run=2,turn=3,tail=4,brake=5,reverse=6,plateR=7,plateF=8,tyre=9,grain=10,mesh=11,cloth=12,lens=13,prism=14,glint=15)
 MAT={}
 def stuff(name,h,rough=.5,metal=0,code='plain',paint=0,alpha=0):MAT[name]=dict(tint=srgb(h),rough=rough,metal=metal,code=CODE[code],paint=paint,alpha=alpha);return name
 

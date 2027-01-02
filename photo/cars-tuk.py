@@ -1,8 +1,7 @@
 # The three-wheeler: 2.6 m long, 1.3 m wide, a painted steel tub and nose with a black canvas hood. Run through cars-blender.py.
 WR=.205;WZ=.98;WX=.56
 stuff('canvas','17181a',.68,code='cloth');stuff('hem','0b0b0c',.5);stuff('amberlens','7a3204',.05,code='lens',alpha=.5);stuff('steelrim','8f9396',.34,.85);stuff('mat','1a1a1b',.8,code='grain');stuff('grey','3c3e41',.5,.6);stuff('vinyl','3b1412',.45,code='cloth')
-M=Model();U4=lambda p,e:np.asarray(p,float)*np.array([e,1,1])
-def pair(f):f(1);f(-1)
+M=Model()
 def quads(rows,mirror=True,cap=None,crease={}):
  # A cage from rows of points, the first column on the middle line, mirrored to the other side.
  V=[];F=[];key={};cr={}
@@ -28,14 +27,6 @@ def build(rows,ref,level,fine,cap=None,crease={}):
  V,F,cr=quads(rows,cap=cap,crease=crease);S=Skin(V,F,cr,level,fine)
  if not turned(S,ref):S=Skin(V,[f[::-1] for f in F],cr,level,fine)
  return S
-def probe(S):
- def hit(o,d):
-  p,n,i,_=S.tree.ray_cast(Vector(o),Vector(d),9)
-  if p is None:raise ValueError((o,d))
-  P,N_=S.near(np.array([p]));return P[0],N_[0]
- return hit
-X=lambda P:np.abs(P[:,0])
-away=lambda f,where:(lambda P:np.where(where(P),f(P),1.))
 def inside(S,names,mat,d=.014,bend=None):
  T=np.concatenate([S.part(n) for n in names]);V,inv=np.unique(T,return_inverse=True);P,N_=S.near(S.P[V])
  if bend:P,N_=bend(P,N_)
@@ -66,13 +57,8 @@ panel(M,TUB,'door','paint',gap=.0025,roll=.003,deep=.016,floor=True)
 panel(M,TUB,'vent','paint',gap=0,roll=.002,deep=.004,lift=-.012)
 panel(M,TUB,'bezel','black',gap=.0006,roll=.003,deep=.016,lift=.006,wall='black')
 for n,m in (('lensR','redlens'),('lensA','amberlens'),('lensW','whitelens')):panel(M,TUB,n,m,gap=.0006,roll=0,lift=.006,group='glass')
-def bucket(S,names,mat,deep,wall):
- T=np.concatenate([S.part(n) for n in names]);V,inv=np.unique(T,return_inverse=True);T=inv.reshape(-1,3);P,N_=S.near(S.P[V]);M.add(P-N_*deep,N_,T,mat)
- E=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]);have={(int(a),int(b)) for a,b in E};B=[(a,b) for a,b in have if (b,a) not in have];Q=[];H=[];t=[]
- for a,b in B:i=np.cross(unit(N_[a]+N_[b]),unit(P[b]-P[a]));k=len(Q);Q+=[P[a],P[b],P[b]-N_[b]*deep,P[a]-N_[a]*deep];H+=[i]*4;t+=[(k,k+2,k+1),(k,k+3,k+2)]
- M.add(Q,H,t,wall)
-bucket(TUB,['lensR'],'redback',.03,'redback');bucket(TUB,['lensA'],'bowl',.03,'bowl');bucket(TUB,['lensW'],'bowl',.03,'bowl')
-def frame(q):a=unit(np.cross([0,1,0],q));return np.stack([a,np.cross(q,a),q],1)
+bucket(M,TUB,['lensR'],'redback',.03,'redback');bucket(M,TUB,['lensA'],'bowl',.03,'bowl');bucket(M,TUB,['lensW'],'bowl',.03,'bowl')
+frame=facing
 def rear(e):
  for y,m,r in ((.722,'brake',.026),(.622,'amber',.019),(.548,'reverse',.019)):
   P,q=back(.513,y);P=U4(P,e);M.lathe([(0,.014),(r*.6,.011),(r*.95,.0),(r,-.01)],P-np.array([0,0,-.022]),'z',m,12,flip=False)
@@ -161,7 +147,7 @@ NOSE.cut(away(lambda P:np.hypot(X(P)-LX,P[:,1]-LY)-LR,FR),'hole',size=.05);NOSE.
 SL=outline([(-.5,.475),(.175,.475),(.205,.565),(-.5,.565)],.02);NOSE.cut(away(lambda P:SL(X(P),P[:,1]),FR),'slot',['paint'],size=.06)
 LID=outline([(-.5,.60),(.145,.60),(.165,.90),(-.5,.90)],.03);NOSE.cut(away(lambda P:LID(X(P),P[:,1]),FR),'lid',['paint'],size=.07)
 thin(NOSE,tol=.0015,turn=7,line=.0008);say('nose',len(NOSE.T))
-panel(M,NOSE,'paint','paint',gap=.0008,roll=.0025,deep=.012);panel(M,NOSE,'lid','paint',gap=.0022,roll=.003,deep=.014,floor=True);bucket(NOSE,['slot'],'mesh',.02,'black');inside(NOSE,['paint','lid'],'cabin',.014)
+panel(M,NOSE,'paint','paint',gap=.0008,roll=.0025,deep=.012);panel(M,NOSE,'lid','paint',gap=.0022,roll=.003,deep=.014,floor=True);bucket(M,NOSE,['slot'],'mesh',.02,'black');inside(NOSE,['paint','lid'],'cabin',.014)
 for y in (.498,.520,.542):M.tube([ahead(x,y)[0]-np.array([0,0,.006]) for x in np.linspace(-.18,.18,7)],(.010,.0035),'black',6)
 def face(e):
  P,q=ahead(LX,LY);c=np.array([e*LX,LY,P[2]-.012])
@@ -201,15 +187,7 @@ M.tube(smooth([(-.56,.33,-.34),(-.56,.90,-.34),(-.50,1.0,-.34),(0,1.0,-.34),(.50
 M.tube(smooth([(-.33,.985,.40),(-.28,1.0,.45),(-.10,.985,.50),(.10,.985,.50),(.28,1.0,.45),(.33,.985,.40)],3),.012,'steel',8)
 for e in (1,-1):M.tube([(e*.335,.984,.395),(e*.25,1.0,.47)],.018,'rubber',8);M.tube([(e*.25,1.0,.49),(e*.33,.99,.44)],.006,'steel',5)
 M.box((0,.985,.50),(.09,.035,.04),'black',.02,2)
-def person(x,hy,hz):
- tr=[(0,.15,.11,0),(.12,.165,.12,0),(.30,.17,.12,-.01),(.44,.20,.115,-.01),(.51,.19,.09,-.01),(.555,.11,.07,-.005),(.58,.06,.055,0)]
- M.grid([[np.array([x+math.cos(a)*w,hy+y,hz+o+math.sin(a)*d]) for a in np.arange(14)/14*2*pi] for y,w,d,o in tr],'shirt',closeU=True,flip=True)
- n_=np.array([x,hy+.58,hz]);M.tube([n_,n_+[0,.09,.02]],.052,'skin',10);c=n_+np.array([0,.185,.035]);B=lambda s,a,b:[[c+np.array([math.sin(v)*math.cos(u)*s[0],math.cos(v)*s[1],math.sin(v)*math.sin(u)*s[2]])+np.array([0,a,b]) for u in np.arange(14)/14*2*pi] for v in np.linspace(.01,pi-.01,9)]
- M.grid(B((.074,.118,.095),0,0),'skin',closeU=True,flip=False);M.grid(B((.082,.112,.103),.018,-.014)[:6],'hair',closeU=True,flip=False)
- for s in (1,-1):
-  sh=np.array([x+s*.185,hy+.50,hz]);hand=np.array([x+s*.30,.995,.43]);el=np.array([x+s*.27,hy+.26,hz+.20]);M.tube(smooth([sh,el,hand],4),[.055,.053,.05,.047,.043,.040,.036,.032,.030],'skin',8);M.tube(smooth([sh,(sh+el)/2,sh*.3+el*.7],2),[.062,.061,.06,.058,.056],'shirt',9)
-  M.tube(smooth([(x+s*.09,hy+.05,hz+.02),(x+s*.13,hy+.07,hz+.36),(x+s*.13,hy-.15,hz+.44),(x+s*.13,.36,hz+.46)],3),[.085]*2+[.08,.075,.068,.06,.055,.05,.048,.046],'dash',9);M.box((x+s*.13,.345,hz+.50),(.042,.03,.11),'black',.02,2)
-person(0,.64,-.10)
+person(M,(0,.66,-.10),(0,1.165,-.115),[((.300,.992,.425),(-.8,.10,.62),.018),((-.300,.992,.425),(.8,.10,.62),.018)],[(.14,.415,.33),(-.14,.415,.33)],knee=(.15,.74,.30),elbow=(.09,-.26))
 # ------------------------------------------------------------ wheels: small pressed steel rims
 def wheel(R_,rim,half,seg=32):
  prof=[(rim+.002,-half*.72),(rim+.012,-half*.92),(rim+.038,-half*1.04),(R_-.028,-half*1.02),(R_-.010,-half*.90),(R_-.002,-half*.66),(R_,-half*.3)];prof+=[(a,-b) for a,b in prof[::-1]]
@@ -225,13 +203,4 @@ for S_ in (TUB,HOOD,NOSE):
  P,q=S_.near(S_.P);M.add(P-q*.006,q,S_.T,'black','shade')
 M.box((0,.31,.05),(.57,.02,.55),'black',0,0,'shade');M.box((0,.62,-.80),(.5,.3,.3),'black',0,0,'shade');M.tube([(0,.6,-.1),(0,1.2,-.1)],.17,'black',8,'shade');M.tube([(0,1.25,-.07),(0,1.48,-.07)],.10,'black',8,'shade')
 for x,y,z,_ in PLACES:M.lathe([(0,-.05),(WR-.004,-.05),(WR-.004,.05),(0,.05)],(x,y,z),'x','black',16,'shade',flip=True)
-from collections import Counter
-c=Counter()
-for P,N_,T,m,_ in M.g['body']:c[m]+=len(T)
-say(dict(c))
-if not QUICK:bake(M,PLACES);say('baked')
-import base64
-if os.environ.get('CAR_DUMP'):import pickle;pickle.dump(M.g,open(os.environ['CAR_DUMP'],'wb'))
-W2,L2=1.1,1.9;U=under(M,PLACES,w=W2,l=L2,nx=40,nz=68) if not QUICK else np.zeros((68,40));nz,nx=U.shape
-j_,i_=np.mgrid[0:nz,0:nx];U=np.clip((U-.05)/.95,0,1)**1.5*np.clip(np.minimum(np.minimum(i_,nx-1-i_)/7,np.minimum(j_,nz-1-j_)/8),0,1)
-save(M,os.path.join(OUT,'own-tuk.bin'),dict(wheels=PLACES,radius=WR,axle=WZ,rim=.108,tread=.048,middle=WX,rear=REARPLATE,front=FRONTPLATE,under=[W2,L2,nx,nz,base64.b64encode(np.round(np.clip(U,0,1)*255).astype('u1').tobytes()).decode()]));say('done')
+finish(M,'tuk',PLACES,dict(radius=WR,axle=WZ,rim=.108,tread=.048,middle=WX,rear=REARPLATE,front=FRONTPLATE),w=1.1,l=1.9,nx=40,nz=68)
