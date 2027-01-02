@@ -8,7 +8,10 @@ import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 // Measured from the sky photo: the sun is 47.9 degrees up, as on a mid-afternoon in Colombo. It is turned to stand over the sea, a little north of west.
 const AZIMUTH=-160*Math.PI/180,HEIGHT=47.879*Math.PI/180,TURN=(34.265+160)/360
 export const sunDirection=new T.Vector3(Math.cos(HEIGHT)*Math.cos(AZIMUTH),Math.sin(HEIGHT),Math.cos(HEIGHT)*Math.sin(AZIMUTH))
-export const SUN=[6.1,5.85,5.1]
+export const SUN=[7.1,6.65,5.6]
+
+// Surfaces read their pictures a little sharper than usual. The jittered frames smooth what that leaves rough.
+export const CRISP='#undef texture2D\n#define texture2D(s,u) texture(s,u,-.5)\n'
 
 const skyCode=`
 uniform sampler2D skyBase,skyDetail;
@@ -39,7 +42,7 @@ void main(){
  float reach=1.5,wide=min(reach*.5/(lens.y*-P.z),.16),seed=noise(gl_FragCoord.xy+frame*5.588238),far=noise(gl_FragCoord.yx+frame*3.7+17.);
  float sum=0.;
  for(int i=0;i<2;i++){
-  float a=(float(i)+seed)*1.5707963;vec3 D=vec3(cos(a),sin(a),0.);
+  float a=(float(i)+seed)*1.5707963;vec3 D=vec3(cos(a),sin(a),0.);reach=i==0?1.2:4.5;wide=min(reach*.5/(lens.y*-P.z),i==0?.14:.2); // close creases, then the wide shade under awnings, stalls and vehicles
   vec3 axis=normalize(cross(D,V)),flat_=N-axis*dot(N,axis);
   float len=length(flat_),c=clamp(dot(flat_,V)/len,-1.,1.),n=sign(dot(D-V*dot(D,V),flat_))*acos(c);
   vec2 rise=vec2(-1.);
@@ -60,13 +63,15 @@ void main(){
 // Occlusion, haze and the sky behind everything.
 const compose=head+view+skyCode+`
 uniform sampler2D scene,depthMap,shade;uniform vec2 half_;uniform vec3 right,up,ahead,sun;uniform float eye,density;
+// The pale air of a humid afternoon: near white, a little brighter and warmer towards the sun.
+vec3 haze(vec3 d){vec3 h=horizon(d);float l=dot(h,vec3(.2126,.7152,.0722)),a=max(dot(normalize(vec3(d.x,0.,d.z)),normalize(vec3(sun.x,0.,sun.z))),0.);return mix(vec3(l),h,.55)*mix(vec3(.97,1.,1.03),vec3(1.16,1.1,1.),a*a*a);}
 void main(){
  float d=textureLod(depthMap,at,0.).r;
  vec2 s=at*2.-1.;vec3 ray=ahead+right*(s.x*lens.x)+up*(s.y*lens.y);float stretch=length(ray);ray/=stretch;
  if(d>=1.){
-  vec3 c=skyColor(ray)*mix(vec3(1.),vec3(.68,.93,1.14),smoothstep(.0,.42,ray.y));float a=dot(ray,sun);
+  vec3 c=skyColor(ray)*mix(vec3(1.),vec3(.8,.96,1.08),smoothstep(.0,.5,ray.y));c=mix(c,haze(ray),.55*exp(-max(ray.y,0.)*7.));float a=dot(ray,sun);
   c+=vec3(1.,.97,.9)*(smoothstep(.99992,.99997,a)*60.+pow(max(a,0.),900.)*3.);
-  color=vec4(mix(c,horizon(ray),smoothstep(.035,-.004,ray.y)),1.);return;
+  color=vec4(mix(c,haze(ray),smoothstep(.035,-.004,ray.y)),1.);return;
  }
  vec3 c=textureLod(scene,at,0.).rgb;float z=metres(d);
  vec2 p=at*half_-.5,f=fract(p);ivec2 i=ivec2(floor(p)),top=ivec2(half_)-1;float total=0.,ao=0.;
@@ -78,10 +83,12 @@ void main(){
  ao/=total;
  // Direct sun is hardly occluded, so bright surfaces keep most of their light.
  float lit=dot(c,vec3(.2126,.7152,.0722));
- c*=mix(1.,ao*ao*.35+ao*.65,mix(1.,.45,smoothstep(.12,.75,lit)));
+ float shady=mix(1.,.5,smoothstep(.15,.8,lit));float dim=ao*ao*.35+ao*.65;
+ // What is hidden from the sky still gets light from its neighbours, and that light is warm.
+ c*=mix(vec3(1.),dim*(1.+.22*(1.-ao)*vec3(1.1,1.,.84)),shady);
  float metre=z*stretch,climb=ray.y*metre,air=abs(climb)<.5?1.:(1.-exp(-climb/260.))/(climb/260.);
- float mist=1.-exp(-density*metre*air*exp(-eye/260.));
- color=vec4(mix(c,horizon(ray),mist),1.);
+ float mist=1.-exp(-density*max(metre-35.,0.)*air*exp(-eye/260.)); // the near street stays clear
+ color=vec4(mix(c,haze(ray),mist),1.);
 }`
 
 // Temporal smoothing. Blends jittered frames, rebuilds detail when drawing below full size, and clips stale colour.
@@ -134,11 +141,11 @@ void main(){
  vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));
  c=clamp(c+(c*4.-a-b-d-e)*sharp,lo*.9,hi*1.06);c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
  c*=vec3(1.,1.,.985); // white balance part way towards the warm sun
- vec2 v=at-.5;c*=1.-dot(v,v)*.28;
+ vec2 v=at-.5;c*=1.-dot(v,v)*.16;
  c=AgXToneMapping(c);
  float y=dot(c,vec3(.2126,.7152,.0722));
- c=max(mix(vec3(y),c,1.24),0.);
- c=mix(c,c*c*(3.-2.*c),.42);
+ c=max(mix(vec3(y),c,1.42),0.);
+ c=mix(c,c*c*(3.-2.*c),.5);
  c=mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(.41666))-.055,step(.0031308,c));
  float g=fract(52.9829189*fract(dot(gl_FragCoord.xy+mod(frame,64.)*5.588238,vec2(.06711056,.00583715))))-.5;
  color=vec4(c+g*.011,1.);
@@ -168,8 +175,9 @@ export async function createLook({r,s,cam,sun}){
 
  // Ambient light comes from the same photo. Sunlit ground and sea fill the lower half.
  const around=`vec3 around(vec3 e){
-   vec3 up=textureLod(skyBase,skyAt(vec3(e.x,max(e.y,.02),e.z)),0.).rgb;
-   vec3 down=mix(vec3(.34,.31,.255),vec3(.06,.115,.13),smoothstep(-.1,.5,-e.x));
+   vec3 up=textureLod(skyBase,skyAt(vec3(e.x,max(e.y,.02),e.z)),0.).rgb;up=mix(vec3(dot(up,vec3(.2126,.7152,.0722))),up,.68)*vec3(1.17,1.14,1.09); // humid air whitens the sky, so shade is less blue
+   // Sunlit roads, pavements and walls throw warm light back into the shade. Towards the sea it is water.
+   vec3 down=mix(vec3(.63,.545,.415),vec3(.105,.16,.17),smoothstep(.1,.7,-e.x));
    return mix(down,up,smoothstep(-.06,.02,e.y));}`
  // Rough surfaces cannot show sky detail, so nine numbers stand in for the blurred sky picture there.
  function glow(pass){
@@ -197,9 +205,9 @@ export async function createLook({r,s,cam,sun}){
  glow(pass)
  const lens={value:new T.Vector4()},frame={value:0},u=v=>({value:v}),vec2=()=>u(new T.Vector2()),vec3=()=>u(new T.Vector3()),mat=()=>u(new T.Matrix4())
  const ao=pass(occlusion,{lens,frame,depthMap:u(null),size:vec2()})
- const mixed=pass(compose,{...sky,lens,scene:u(null),depthMap:u(null),shade:u(null),half_:vec2(),right:vec3(),up:vec3(),ahead:vec3(),sun:u(sunDirection),eye:u(2),density:u(.00055)})
+ const mixed=pass(compose,{...sky,lens,scene:u(null),depthMap:u(null),shade:u(null),half_:vec2(),right:vec3(),up:vec3(),ahead:vec3(),sun:u(sunDirection),eye:u(2),density:u(.0009)})
  const taa=pass(resolve,{frame,now:u(null),past:u(null),depthMap:u(null),size:vec2(),outSize:vec2(),jitter:vec2(),back:mat(),ago:mat(),inside:mat(),outside:mat(),boxA:vec3(),boxB:vec3(),fresh:u(1),body:u(0)})
- const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(1.3)})
+ const film=pass(develop,{photo:u(null),step_:vec2(),frame,sharp:u(.16),toneMappingExposure:u(2.15)})
  const target=(w,h,o={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,...o})
  let light=true,scene,shade,whole,history=[],W=0,H=0,w=0,h=0,scale=1,count=0
  // Eleven bits a channel: half the memory traffic, which matters on a chip that shares memory with the processor.

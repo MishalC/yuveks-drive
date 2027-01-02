@@ -1,5 +1,6 @@
 // What the market of Pettah is made of: one sheet of pictures (shop boards, tall signs, tarpaulin, tin, goods) and the shapes cut from it.
 // Everything is written as flat pieces into one shared set of arrays and then cut to length, so a whole map cell is a single draw.
+import {CRISP} from './look.js'
 import * as T from 'three'
 const {sqrt,sin,cos,abs,min,max,floor,round,PI}=Math,hypot=(a,b,c)=>sqrt(a*a+b*b+c*c)
 
@@ -100,7 +101,7 @@ export function marketSurface(map,wear){
  m.onBeforeCompile=sh=>{
   sh.uniforms.pWear={value:wear}
   sh.vertexShader='varying vec3 vAt;\n'+sh.vertexShader.replace('#include <color_vertex>','vColor=color*color;').replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=(modelMatrix*vec4(position,1.)).xyz;')
-  sh.fragmentShader='varying vec3 vAt;uniform sampler2D pWear;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  sh.fragmentShader=CRISP+'varying vec3 vAt;uniform sampler2D pWear;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec3 wear=texture2D(pWear,vec2(vAt.x+vAt.z,vAt.y*.35)*.23).rgb;
    diffuseColor.rgb*=(.72+.5*wear.g)*(1.-.25*smoothstep(.5,.75,wear.b))*mix(1.,.55,exp(-max(vAt.y,0.)*2.6));`)
  }

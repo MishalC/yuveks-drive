@@ -1,6 +1,7 @@
 // Surfaces for the whole-map roads: asphalt with markings and wear, kerb stones, block paving, and verges of red dirt.
 // The finished Marine Drive block takes its asphalt and paving from the same lines of code, so the two meet without a change of look.
 import * as T from 'three'
+import {CRISP} from './look.js'
 
 const bend=`
 vec3 bend(vec3 N,vec3 P,vec2 m,vec2 n){
@@ -15,7 +16,7 @@ export function surface(name,inputs,uniforms,code){
   for(const [k,value] of Object.entries(uniforms))sh.uniforms[k]=k==='clock'?value:{value}
   sh.vertexShader=all.map(([k,n])=>`${k==='uv'?'':`attribute ${type(n)} ${k};`}varying ${type(n)} ${title(k)};`).join('')+'varying vec3 vW;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    vW=(modelMatrix*vec4(position,1.)).xyz;${all.map(([k])=>`${title(k)}=${k};`).join('')}`)
-  sh.fragmentShader=all.map(([k,n])=>`varying ${type(n)} ${title(k)};`).join('')+'varying vec3 vW;'+Object.keys(uniforms).map(k=>`uniform ${k==='clock'?'float':'sampler2D'} ${k};`).join('')+(uneven?bend:'')+'\n'+sh.fragmentShader
+  sh.fragmentShader=CRISP+all.map(([k,n])=>`varying ${type(n)} ${title(k)};`).join('')+'varying vec3 vW;'+Object.keys(uniforms).map(k=>`uniform ${k==='clock'?'float':'sampler2D'} ${k};`).join('')+(uneven?bend:'')+'\n'+sh.fragmentShader
    .replace('#include <map_fragment>',`float rough=.8;vec2 tilt=vec2(0.);{${code}}`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.03,1.);')
    .replace('#include <normal_fragment_maps>',uneven?'normal=bend(normal,-vViewPosition,vW.xz,tilt);':'')

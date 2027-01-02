@@ -1,7 +1,7 @@
 // Physically based surfaces. Each pairs a colour photo with a packed map: normal x and y in red and green, roughness in blue.
 // Distances on every surface are in metres, and one wear map adds cracks, blotches and rain streaks so tiles do not repeat visibly.
 import * as T from 'three'
-import {sunDirection} from './look.js'
+import {sunDirection,CRISP} from './look.js'
 import {asphalt,tarmac,line,paint,paving} from './road-surfaces.js'
 
 const bend=`
@@ -35,7 +35,7 @@ export async function createSurfaces(r){
    wq=instanceMatrix*wq;
    #endif
    vW=(modelMatrix*wq).xyz;${pass}`)
-   sh.fragmentShader=attributes.replace(/attribute[^;]*;/g,'')+'uniform float clock;'+bend+extra+'\n'+sh.fragmentShader
+   sh.fragmentShader=CRISP+attributes.replace(/attribute[^;]*;/g,'')+'uniform float clock;'+bend+extra+'\n'+sh.fragmentShader
     .replace('#include <map_fragment>',`float rough=.8;vec2 tilt=vec2(0.);{${code}}`)
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(rough,.03,1.);')
     .replace('#include <normal_fragment_maps>',normal)
