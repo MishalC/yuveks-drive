@@ -681,7 +681,7 @@ function cityLife(){
  }}
  if(photo)people.end()
  for(let {X,Z,list} of signals)for(let t of list){
- let a=t.a+(X===t.x&&Z===t.z?PI:0),[back,out]=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):city.roads?.signal(t,X,Z)??[6,t.w/2+.5],u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
+ let a=t.a+(X===t.x&&Z===t.z?PI:0),spot=street?.ownsRoad(t)?street.signal(t.n==='Marine Drive'):city.roads?city.roads.signal(t,X,Z):[6,t.w/2+.5];if(!spot)continue;let [back,out]=spot,u=X-back*sin(a)+out*cos(a),w=Z-back*cos(a)-out*sin(a)
  let light=phase(a)
  extras.push([u,w,6,light])
  if(city.furniture?.signal(u,w,a,light,t,part))continue

@@ -58,7 +58,8 @@ class Batch{
   g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(N,4,true));let at=6
   for(const [name,k] of this.names){const d=new Float32Array(n*k);for(let j=0,q=at;j<n;j++,q+=w)for(let u=0;u<k;u++)d[j*k+u]=v[q+u];g.setAttribute(name,new T.BufferAttribute(d,k));at+=k}
   g.setIndex(new T.BufferAttribute(list.slice(0,m),1))
-  const o=new T.Mesh(g,material);o.position.set(this.ox,0,this.oz);o.custom=true;o.receiveShadow=true;o.userData.road=true;o.updateMatrix();o.matrixAutoUpdate=false;return o
+  // Drawn after the cars and buildings and before the ground, so road that is hidden behind them costs nothing.
+  const o=new T.Mesh(g,material);o.position.set(this.ox,0,this.oz);o.custom=true;o.receiveShadow=true;o.renderOrder=2;o.userData.road=true;o.updateMatrix();o.matrixAutoUpdate=false;return o
  }
 }
 
@@ -316,6 +317,9 @@ export function createRoads({surf,street}){
  }
  const whole=c=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(!cells.has((c.i+i)+':'+(c.j+j)))return false;return true}
 
+ // Distance from a point to the nearest road edge, below zero on the road.
+ const room=(x,z)=>{let b=99;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d);b=min(b,hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h)}return b}
+
  return {
   // roads: the index of loaded road pieces. loaded: the map of loaded cells. Without them the earlier drawing stays.
   link(roads,map){index=roads;cells=map},
@@ -325,8 +329,12 @@ export function createRoads({surf,street}){
   // Should this junction have traffic lights?
   lights(x,z){fresh();return node(x,z).light},
   // Where a traffic light stands for road t at the junction (x,z): how far back, and how far out from the centre line.
-  // On a one-way road that leads away, the far side is the pavement. The near side would be the middle of a wide road.
-  signal(t,x,z){fresh();const g=wrap(t),N=node(x,z),a=N.arms.find(q=>q.g===g);return a?[mouth(N,a)+(g.main?STOP:.8),(g.h+.7)*(g.one&&!a.end?-1:1)]:[6,g.h+.5]},
+  // The left kerb comes first. Where another carriageway runs there, take the nearest pavement on either side.
+  // None at all for a short link that lies inside the junction, because its light would stand in the traffic.
+  signal(t,x,z){fresh();const g=wrap(t),N=node(x,z),a=N.arms.find(q=>q.g===g);if(!a)return [6,g.h+.5]
+   const back=mouth(N,a)+(g.main?STOP:.8),[ox,oz]=a.o,X=x+ox*back,Z=z+oz*back,first=g.one&&!a.end?-1:1
+   for(let k=0;k<8;k++)for(const side of [first,-first]){const out=side*(g.h+.7+k);if(k<1&&side!==first)continue;if(room(X+oz*-out,Z+ox*out)>.5)return [back,out]}
+   return null},
   // Height of the ground a person stands on: the pavement where there is one.
   height(x,z){let h=0;for(const q of index.search({minX:x,minY:z,maxX:x,maxY:z})){const g=wrap(q.t),s=clamp((x-g.x)*g.e[0]+(z-g.z)*g.e[1],0,g.d),d=hypot(x-g.x-g.e[0]*s,z-g.z-g.e[1]*s)-g.h;if(d<=0)return 0;if(!g.own&&g.edge.raised>2&&d<g.edge.wide)h=g.edge.rise}return h},
   materials:looks
