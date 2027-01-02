@@ -2,7 +2,7 @@
 // The three-wheeler is made here with the same tools.
 import {modelCar,BODY_SPECS} from '../ny/car-models.js'
 import {Builder,Surface,stuff,GLOW,lerp,clamp,blend,polygonDistance} from '../ny/modelling.js'
-import {sideGlass} from '../ny/car-body.js'
+import {sideGlass,DETAIL} from '../ny/car-body.js'
 import {buildWheel} from '../ny/car-parts.js'
 export const SHAPES=['sedan','suv','minivan','van','bus','','','hatch'],BUS=4,TUK=5,BIKE=6,HATCH=7,LORRY=8,STOOD=9 // STOOD: a motorbike on its stand, nobody on it
 export const wheelOf=i=>{if(i===TUK)return [.205,.98];if(i===BIKE||i===STOOD)return AXLES;if(i===BUS)return [.49,2.85];if(i===LORRY)return [.37,1.62];const s=BODY_SPECS[SHAPES[i]];return [s.wheelRadius,s.wheelZ]}
@@ -80,21 +80,21 @@ function threeWheeler(level){
 // along the crease keep what the doors reflect in one clean line.
 const {cut,split}=Surface.prototype
 function finer(kind,level,job){
- const s=BODY_SPECS[kind],doors=s?.cabin&&s.doors,size=level?.2:.11,half=level?.0035:.0024,skin=[0,'clad']
+ const s=BODY_SPECS[kind],doors=s?.cabin&&s.doors,size=level?.3:.2,half=level?.0035:.0024,skin=[0,'clad']
  function own(shell){
   const f=shell.f,glass=polygonDistance(sideGlass(s,f).outline),low=z=>f.sill(z)+.075,last=doors.length-2
   for(const t of [0,.06,.13])shell.cut((x,y,z)=>x<.4?1:y-lerp(f.shoulder(z),f.edge(z),t),undefined,skin)
   // Where the tail turns from upright to flat the rows follow the turn itself, so the light does not tear along it.
   const rise=(x,y,z)=>{const e=.003,a=f(x+e,y,z)-f(x-e,y,z),b=f(x,y+e,z)-f(x,y-e,z),c=f(x,y,z+e)-f(x,y,z-e);return b/(Math.hypot(a,b,c)||1)}
-  for(const h of level?[-.05,-.025]:[-.1,-.08,-.062,-.046,-.032,-.02])shell.cut((x,y,z)=>z>s.cabin.deck+.3?1:y-f.edge(z)-h,undefined,[...skin,'lid'])
-  for(const h of level?[.6]:[.35,.6,.85])shell.cut((x,y,z)=>z>s.cabin.deck+.2?1:Math.max(h-rise(x,y,z),y-f.edge(z)-.035,z-s.cabin.deck-.1),undefined,[...skin,'lid'])
+  for(const h of level?[-.05,-.025]:[-.085,-.06,-.04,-.022])shell.cut((x,y,z)=>z>s.cabin.deck+.3?1:y-f.edge(z)-h,undefined,[...skin,'lid'])
+  for(const h of level?[.6]:[.45,.8])shell.cut((x,y,z)=>z>s.cabin.deck+.2?1:Math.max(h-rise(x,y,z),y-f.edge(z)-.035,z-s.cabin.deck-.1),undefined,[...skin,'lid'])
   doors.slice(1).forEach((zr,i)=>{
    const zf=doors[i],wz=zr<0?-s.wheelZ:s.wheelZ;if(zf-zr<.3)return // a post
    const corners=[[zf,low(zf)],[zr,low(zr)],[zf,f.edge(zf)],[zr,f.edge(zr)],[zr,f.roofY(zr)-.06]]
    const g=(x,y,z)=>{if(x<.4)return 1
     const lower=Math.max(blend(blend(z-zf,zr-z,.06),low(z)-y,.06),y-f.edge(z)-.02),upper=Math.max(glass(z,y)-.03,zr-z,i?z-zf:-1)
     return Math.max(Math.min(lower,upper),i===last?f.archR+.035-Math.hypot(y-s.wheelRadius,z-wz):-1)}
-   shell.refine((x,y,z,d)=>{const k=corners.some(([a,b])=>Math.hypot(z-a,y-b)<.09)?.03:size;return d>k&&abs(g(x,y,z))<d*.6?k:9},5)
+   shell.refine((x,y,z,d)=>{const k=corners.some(([a,b])=>Math.hypot(z-a,y-b)<.09)?level?.05:.045:size;return d>k&&abs(g(x,y,z))<d*.6?k:9},5)
    shell.cut((x,y,z)=>g(x,y,z)-half,'gap',skin);shell.cut((x,y,z)=>g(x,y,z)+half,'door'+i,['gap'])
   })
  }
@@ -108,8 +108,10 @@ function finer(kind,level,job){
   if(u>0!==v>0)for(let i=0;i<7;i++){const w=at(t);if(abs(w)<1e-4)break;if(w>0===u>0){lo=t;u=w}else{hi=t;v=w}t=i%3===2?(lo+hi)/2:lo+(hi-lo)*u/(u-v)}
   return split.call(this,cache,a,b,t)
  }
+ // The player's car keeps the fine lamps of the closest level, with plain panels no denser than the traffic's.
+ const dense={...DETAIL[0]};if(!level)Object.assign(DETAIL[0],DETAIL[1])
  if(doors)s.doors=[doors[0]]
- try{return job()}finally{if(doors)s.doors=doors;Surface.prototype.cut=cut;Surface.prototype.split=split}
+ try{return job()}finally{Object.assign(DETAIL[0],dense);if(doors)s.doors=doors;Surface.prototype.cut=cut;Surface.prototype.split=split}
 }
 // What the shapes made here are of.
 const PAINTED=stuff(0xffffff,.1,{paint:1,metal:.004}),GLOSSY=stuff(0x070809,.07,{metal:.004}),PLAIN=stuff(0x141416,.5),RUBBERY=stuff(0x101011,.85),BRIGHT=stuff(0x8f9499,.32,{metal:1}),CHROMED=stuff(0xd4d8dc,.14,{metal:1}),CAST=stuff(0x6b6d71,.45,{metal:1}),SADDLE=stuff(0x17171a,.62),MIRROR=stuff(0x9aa4ae,.05,{metal:1})
@@ -243,7 +245,7 @@ const four=(wheel,{wheelX:x,wheelZ:z,wheelRadius:y})=>[1,-1].flatMap(s=>[1,-1].m
 // A car of the generator, with someone at the wheel who has shoulders and hands.
 function car(kind,level){
  const key=kind+level;if(cars[key])return cars[key]
- const make=()=>{const r=BODY_SPECS[kind].rear,{badge}=r;if(!level){r.badge=0;r.name=badge}try{return modelCar(kind,level,{driver:level>1})}finally{r.badge=badge}},{body,glass,wheel,spec:s,f}=level<2?finer(kind,level,make):make()
+ const make=()=>{const r=BODY_SPECS[kind].rear,{badge}=r;if(!level){r.badge=0;r.name=badge}try{return modelCar(kind,level,{driver:level>1})}finally{r.badge=badge}};let {body,glass,wheel,spec:s,f}=level<2?finer(kind,level,make):make()
  if(!level){ // The model's name on the player's car, along the curve of its tail.
   const [x,y]=BODY_SPECS[kind].rear.name,w=kind==='suv'?.15:.085,h=.03,at=(x,y)=>{let a=-.5,e=-3;for(let i=0;i<24;i++){const m=(a+e)/2;f(x,y,m)<0?a=m:e=m}return [x,y,a-.0025]},u=i=>.006+.988*i/5
   for(let i=0;i<5;i++){const p=(k,v)=>at(-x+w*(1-k/2.5),y+v*h);body.quad([p(i,-1),p(i+1,-1),p(i+1,1),p(i,1)],PAINTED,[[u(i),.5625],[u(i+1),.5625],[u(i+1),.625],[u(i),.625]])}
@@ -251,6 +253,7 @@ function car(kind,level){
  if(level<2){const c=s.cabin,z=s.interior.seats[0],y=s.seatY??f.edge(0)-.4,top=f.edge(c.cowl),front=Math.min(z+.86,c.cowl-.38)
   sitter(body,level,{...DRIVER,at:s.driverX??.38,hip:[y+.06,z+.1],neck:[y+.56,z+.02],hand:[.15,top+.02,front-.13],elbow:[.25,y+.24,z+.3],knee:[.12,y+.12,z+.56],foot:[.1,f.sill(0)+.14,z+.84],bare:true})}
  local(body)
+ if(!level)buildWheel(wheel=new Builder(),s.wheelRadius,s.wheel,1) // the player mostly sees the tyres
  return cars[key]={body,glass,wheels:four(wheel,s),f:level<3?f:null}
 }
 // The heavy traffic of Colombo, without badges: the high-floor bus with a flat split front and sliding windows, and a small lorry.
