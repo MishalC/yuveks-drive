@@ -1,7 +1,7 @@
 // The people of the photo look, made from Microsoft Rocketbox by people-real.py. Every body, head and thing carried lies in one list of
 // points, and each person says which of them to draw, so one draw shows everybody at the same distance whatever they wear. Bones and the
-// folds of long clothes come from one picture of movements. The file is loaded after the game has started; until then, and if it cannot
-// be loaded, people.js draws the earlier people.
+// folds of long clothes come from one picture of movements. The files are loaded while the loading screen waits for the graphics programs, and
+// the game never waits for them: until they are there, and if they cannot be loaded, people.js draws the earlier people.
 import * as T from 'three'
 import {send} from '../send.js'
 import {cast} from './crowd-cast.js'
@@ -124,7 +124,7 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
   g.setAttribute('instanceMatrix',new T.InterleavedBufferAttribute(list,16,0));['what','how','tones','more'].forEach((n,i)=>g.setAttribute(n,new T.InterleavedBufferAttribute(list,4,16+i*4)))
   const crowd=new T.InstancedMesh(g,material,LIMIT);crowd.customDepthMaterial=depth;crowd.frustumCulled=false;crowd.castShadow=!!shade;crowd.receiveShadow=!shade;crowd.name=(shade?'people shadow ':'people ')+['near','middle','far'][detail];if(shade)crowd.layers.set(1);crowd.count=0;return {crowd,list,fit}
  }
- const views=[0,1,2].map(d=>group(d)),shades=[1,2].map(d=>group(d,true)),all=[...views,...shades];let made=null,ready=false,warm=2, // in the first frames every group draws one person without a size, so that the programs are built behind the loading screen
+ const views=[0,1,2].map(d=>group(d)),shades=[1,2].map(d=>group(d,true)),all=[...views,...shades];let made=null,ready=false,running=false,warm=2, // in the first frames every group draws one person without a size, so that the programs are built behind the loading screen
   asked=false,tasks=[]
  // A large picture goes to the graphics chip in squares, one a frame, and is softened for the distance after the last one.
  // Room for both is set aside in the very first frame, behind the loading screen.
@@ -162,10 +162,12 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
   v[i+12]=c.code;v[i+13]=c.seed;v[i+14]=c.face;v[i+15]=c.belly;crowd.count=n+1
  }
  return {
-  prepare,crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),get ready(){return ready},get made(){return made},at,
-  // Called every frame: starts loading once the game runs, then hands over the pictures one at a time.
+  crowds:all.map(g=>g.crowd),shades:shades.map(g=>g.crowd),get ready(){return ready},get made(){return made},at,
+  // Called behind the loading screen, when everything else has been loaded.
+  early(renderer){if(asked)return;asked=true;prepare(renderer);load().then(async()=>{while(tasks.length&&!running){tasks.shift()(renderer);if(!tasks.length)ready=true;await new Promise(r=>setTimeout(r,2))}}).catch(e=>{console.warn('people',e);tasks=[]})},
+  // Called every frame: whatever is left is handed over one picture at a time.
   tend(renderer){
-   if(!asked){asked=true;setTimeout(()=>load().catch(e=>{console.warn('people',e);tasks=[]}),1200)}
+   running=true
    if(!ready&&tasks.length&&renderer){tasks.shift()(renderer);if(!tasks.length)ready=true}
   },
   begin(){for(const g of all)g.crowd.count=0},
@@ -174,6 +176,6 @@ vec3 hue(float v){vec3 c=vec3(floor(v/65536.),mod(floor(v/256.),256.),mod(v,256.
    const c=p.cast;if(seen){const level=far<NEAR?0:far<MIDDLE?1:2,edge=level<2?(far-([NEAR,MIDDLE][level]-BAND))/BAND:0;if(edge>0){put(views[level],p,c,level,1-edge||1e-3);put(views[level+1],p,c,level+1,-edge)}else put(views[level],p,c,level,0)}
    if(shaded)put(shades[far<11?0:1],p,c,far<11?1:2,0)
   },
-  end(){if(warm){warm--;for(const {crowd} of all){crowd.count=1;crowd.visible=true}return}for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)send(list,crowd.count)}
+  end(){if(warm){warm--;for(const {crowd,list} of all){crowd.visible=true;if(!crowd.count){list.array.fill(0,0,ROW);crowd.count=1}send(list,crowd.count)}return}for(const {crowd,list} of all)if(crowd.visible=crowd.count>0)send(list,crowd.count)}
  }
 }

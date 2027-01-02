@@ -1139,7 +1139,7 @@ while(pending.length){
  do{pump()}while(pending.length&&performance.now()<deadline)
  if(pending.length&&gpu)await new Promise(resolve=>requestAnimationFrame(resolve))
 }
-if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),fleet.moving];await look.warm()}
+if(photo){look.movers=[player,cab.object,scenery,...people.shades,...traffic.map(c=>c.m),fleet.moving];people.early(r);await look.warm()}
 y=oldY=lowest()
 let nextCull=0,lastCullYaw=99,lastCullPitch=0,lastView=-1;let spent=0,slow=0,fast=0,limited=false
 const quality=$('#quality')
