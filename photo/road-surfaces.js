@@ -34,7 +34,7 @@ export function roadSurfaces(surf){
 
  const road=surface('road',{uv:2,edge:4,lane:4,junc:4},{pCol:a.pCol,pNor:a.pNor,pWear},`
   // A slow sideways drift hides the repeat of the photo, which is cheaper than blending two copies.
-  vec2 m=vW.xz;vec4 broad=texture2D(pWear,m*vec2(.031,.023)),fine=texture2D(pWear,m/11.3);vec2 a=m/4.04+broad.gb*.55;
+  vec2 m=vW.xz;vec4 broad=texture2D(pWear,m*vec2(.031,.023)),fine=texture2D(pWear,m/11.3);vec2 a=m/4.04+.15*sin(m.yx*.23)+.3*sin(m.yx*.071+1.3);
   vec3 tc=texture2D(pCol,a).rgb;vec4 pk=texture2D(pNor,a);tilt=(pk.xy*2.-1.)*1.15;rough=pk.b*.98;
   float x=vUv.x,s=vUv.y,style=floor(vLane.x+.1),open=step(vLane.x-style,.25),half_=vLane.z,tone=vLane.w;
   float dl=vEdge.x,dr=vEdge.z,kl=clamp(vEdge.y,0.,1.),kr=clamp(vEdge.w,0.,1.);

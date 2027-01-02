@@ -107,7 +107,10 @@ export function createRoads({surf,street}){
   // Side roads leave at a real angle. Where a road only splits or joins, traffic flows on.
   const side=A.filter(a=>!N.through.includes(a)&&(N.through.length?N.through.every(b=>angle(a,b)>.6):A.some(b=>b!==a&&angle(a,b)>.6)))
   N.round=A.some(a=>ring(a.g));N.cross=A.length>2&&side.some(a=>a.g.main)&&top>1;N.light=!N.round&&A.length>2&&top>2&&(A.some(a=>a.g.own)||N.cross||side.some(a=>!a.g.one||a.g.t.n)&&hash(key)<.2)
-  nodes.set(key,N);return N
+  nodes.set(key,N)
+  // No lights where a side road meets only one half of a wide road: the other half runs on without a break.
+  if(N.light&&N.through.length&&!A.some(a=>a.g.own)){const g=N.through[0].g,twins=beside(g).filter(o=>!A.some(a=>a.g===o));if(twins.length&&!twins.some(o=>[0,1].some(end=>{const [u,v]=at(o,end);return hypot(u-x,v-z)<g.w*1.7&&node(u,v).arms.length>2})))N.light=false}
+  return N
  }
  // How far out along one arm the junction reaches.
  const mouth=(N,a)=>{let e=1.5;for(const b of N.arms){if(a===b)continue;const t=abs(turn(a.o,b.o));if(t>.44&&t<2.7)e=max(e,(b.g.h+a.g.h*cos(t))/sin(t))}return min(e,18)}
