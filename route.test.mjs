@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
-import {decode,graph,snap,route,turnWords,swing} from './route.js'
+import {decode,graph,snap,route,turnWords,swing,FAST} from './route.js'
 const ranges=JSON.parse(fs.readFileSync('docs/map/ranges.json')),atlas=JSON.parse(fs.readFileSync('docs/atlas.json'))
 const files={},rows=new Map()
 for(const [n,start,len] of Object.values(ranges)){
@@ -61,3 +61,7 @@ let seed=7;const rand=()=>(seed=seed*16807%2147483647)/2147483647,spot=()=>{for(
 let worst=0
 for(let i=0;i<150;i++){const a=spot(),b=spot();t=performance.now();const R=route(g,{x:a.x,z:a.z,yaw:rand()*6.28},b);worst=Math.max(worst,performance.now()-t);assert.ok(R,'random '+i+': no route');check('random '+i,R);spoken('random '+i,R)}
 console.log('150 random trips passed, slowest search',Math.round(worst),'ms')
+// Motorbikes and three-wheelers keep off the expressways, and still get everywhere.
+{const on=R=>R.spans.filter(s=>FAST.test(s.name||'')).reduce((n,s)=>n+s.to-s.from,0);let cars=0,slow=0,longer=0,n=0
+ for(const [a] of atlas.starts)for(const [b] of atlas.starts){if(a===b)continue;const p=place(a),q=place(b),C=route(g,p,q),S=route(g,p,q,true);assert.ok(S,a+' to '+b+': no way without an expressway');n++;if(on(C)>200)cars++;if(on(S)>60)slow++;longer=Math.max(longer,S.length/C.length)}
+ console.log('trips',n,'| by expressway: cars',cars,', motorbikes and three-wheelers',slow,'| longest detour',longer.toFixed(2)+' times');assert.ok(cars>3);assert.equal(slow,0)}

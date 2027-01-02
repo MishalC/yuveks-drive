@@ -599,6 +599,10 @@ four (in docs, for the vehicle selection screen): made by photo/garage.mjs from 
 photo/vehicle-data.js, lit by panels and by the game's own skyline, colombo.jpg. No outside source. The car
 shapes come from the car generator credited in this file. The Rear.webp pictures are earlier renders.
 
+The same names with Photo in them, such as kiaPhotoFront.webp and kiaPhotoSmall.webp (in docs, for the vehicle
+selection screen in the photo look): made by photo/garage.mjs from the models of photo/cars-blender.py, built
+finer by photo/garage-models.py and lit the same way. Modelled by this project's own code. No outside source.
+
 soil.jpg: built by photo/land.py. Grass blades in red are drawn by code. Earth in green is derived from grass_path_2 and
 worn cement in blue from Asphalt 04, both listed above, CC0.
 land.webp and land.json: derived by photo/land.py from the map in docs/map. OpenStreetMap contributors, ODbL.

@@ -153,6 +153,8 @@ def face(e):
  P,q=ahead(LX,LY);c=np.array([e*LX,LY,P[2]-.012])
  M.lathe([(LR+.012,-.035),(LR+.010,.004),(LR+.004,.014),(LR-.006,.014),(LR-.010,.004)],c,'z','chrome',28);M.lathe([(LR-.008,.004),(LR-.02,-.03),(.03,-.07),(.0,-.072)],c,'z','bowl',20);M.lathe([(.018,-.05),(.018,-.018),(.010,-.010),(0,-.008)],c,'z','head',12)
  M.lathe([(LR-.008,.006),(LR-.03,.018),(.03,.027),(.0005,.029)],c,'z','whitelens',24,'glass')
+ # The nose goes on inwards to the lamp, and a cover hides the lamp's back from the driver's side.
+ L=[U4(ahead(LX+math.cos(a)*(LR+.001),LY+math.sin(a)*(LR+.001))[0],e) for a in np.arange(24)/24*2*pi];M.grid([L,[np.array([p[0],p[1],min(p[2]-.01,c[2]-.036)]) for p in L]],'paint',closeU=True,flip=e<0);M.lathe([(LR+.004,-.030),(LR+.004,-.080),(LR-.02,-.092),(0,-.094)],c,'z','cabin',14,flip=True)
  P,q=ahead(.415,.70) if False else ahead(.43,.745);P=U4(P+q*.008,e);q=U4(q,e);M.box(P,(.026,.018,.012),'black',.008,1,turn=frame(q));M.box(P+q*.011,(.021,.013,.008),'amber',.006,2,turn=frame(q))
  M.tube([U4(p,e) for p in [nside(z,y)[0]+np.array([0,0,-.004]) for z,y in ((.565,.945),(.56,.84),(.56,.70),(.565,.56),(.585,.46))]],.009,'paint',6)
 pair(face)

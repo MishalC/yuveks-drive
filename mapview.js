@@ -9,7 +9,7 @@ const TOUCH=matchMedia('(pointer:coarse),(max-width:900px)')
 // Where the old drawing without WebGL puts the mini map on its one canvas.
 export const miniBox=(W,H)=>{const w=TOUCH.matches?H<500?168:180:300,h=w*MINI.h/MINI.w;return TOUCH.matches?[26,H<500?116:122,w,h]:[30,H-34-h,w,h]}
 
-export function createNav({ready,atlas}){
+export function createNav({ready,atlas,slow=()=>false}){
  let game=null,open=false,from=null,to=null,picking=0,plan=null,trip=null,pending=null,ticket=0,dirty=true
  // ---- the worker, started only when a map is opened or a route is wanted
  let worker,shapes=null,waiting=new Map(),serial=0
@@ -112,7 +112,7 @@ export function createNav({ready,atlas}){
  }
  async function reroute(x,z,yaw){
   const t=trip;t.busy=true;say('on','Finding a new route')
-  try{const {route}=await ask('route',{from:{x,z,yaw},to:t.to});if(trip===t){if(route)setTrip(route,t.to);else{t.busy=false;t.wait=performance.now()+5000}}}
+  try{const {route}=await ask('route',{slow:slow(),from:{x,z,yaw},to:t.to});if(trip===t){if(route)setTrip(route,t.to);else{t.busy=false;t.wait=performance.now()+5000}}}
   catch{t.busy=false;t.wait=performance.now()+5000}
  }
  // Nearest segment of the route: close to where the car was last time, or anywhere if that is far off.
@@ -212,7 +212,7 @@ export function createNav({ready,atlas}){
   if(!from||!to){info.textContent=to?'Choose where to start.':'Choose where to go.';if(fit)fitTo([from,to]);return}
   info.textContent=shapes?'Finding a route…':'Loading the road map…'
   try{
-   const {route}=await ask('route',{from:{x:from.x,z:from.z,yaw:from.yaw},to:{x:to.x,z:to.z}})
+   const {route}=await ask('route',{slow:slow(),from:{x:from.x,z:from.z,yaw:from.yaw},to:{x:to.x,z:to.z}})
    if(mine!==ticket)return
    plan=route
    info.textContent=route?distanceWords(route.length)+' by road to '+to.name:'No route found between these points.'
@@ -413,7 +413,7 @@ export function createNav({ready,atlas}){
    game=hooks;pending=null;from=to=null
    // A destination on top of the start counts as none.
    const dest=chosen&&hypot(chosen.x-x,chosen.z-z)>60?{x:chosen.x,z:chosen.z,name:chosen.name,addr:chosen.addr}:null
-   if(dest){ask('route',{from:{x,z,yaw},to:dest}).then(({route})=>route&&setTrip(route,dest)).catch(err=>say('on',err.message))}
+   if(dest){ask('route',{slow:slow(),from:{x,z,yaw},to:dest}).then(({route})=>route&&setTrip(route,dest)).catch(err=>say('on',err.message))}
   }
  }
 }

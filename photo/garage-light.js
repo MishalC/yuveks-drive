@@ -128,7 +128,7 @@ void main(){
   float away=dot(N,-d);if(away<.02)N=normalize(N+(-d)*(.02-away)*1.02);
   int kind=int(m0.w);
   if(kind==2){ // A thin sheet of glass: reflects at both faces, lets the rest through.
-   float f=fresnel(abs(dot(N,d)),.043),R=2.*f/(1.+f),q=clamp(R,.3,.7);
+   float f=fresnel(abs(dot(N,d)),.043),R=2.*f/(1.+f)*(1.-m1.y),q=clamp(R,.3,.7);
    if(rnd()<q){power*=R/q;if(straight)alpha=share*R/q;d=reflect(d,N);if(dot(d,G)<=0.)d=reflect(d,G);o=p+G*2e-4;straight=false;counted=false;}
    else{vec3 t=m3.rgb*(1.-R)/(1.-q);power*=t;share*=(1.-R)/(1.-q);o=p+d*3e-4;}
    if(max(power.r,max(power.g,power.b))<.003)break;continue;
@@ -139,6 +139,11 @@ void main(){
    vec3 k=vec3(1.-h.uv.x-h.uv.y,h.uv),w=vec3(Na.w,Nb.w,Nc.w);vec2 q=vec2(dot(floor(w),k)*.001,dot(fract(w),k)/.9);
    vec4 ink=textureLod(marks,vec2(clamp(q.x,.002,.998),(m2.w+1.-clamp(q.y,.01,.99))*.125),0.);tone=mix(tone,ink.rgb,ink.a);}
   sum+=power*m2.rgb;
+  // What the game paints on: the wire mesh of a grille, weave and grain, and the small mirrors inside a red or yellow lens.
+  int drawn=int(m3.w+.5);
+  if(drawn==11){vec2 q=fract(vec2(p.x+step(.5,fract(p.y*23.))*.0217,p.y)*vec2(23.,46.))-.5;float wire=smoothstep(.27,.38,max(abs(q.x),abs(q.y)));tone=mix(tone*.2,vec3(.026),wire);rough=mix(.9,.3,wire);}
+  else if(drawn==14||drawn==15){vec2 q=vec2(p.x+p.z,p.y)*150.;N=normalize(N+(vec3(grain(q),grain(q+37.),grain(q+71.))-.5)*.7);if(dot(N,d)>-.02)N=G;}
+  else if(drawn==12||drawn==10){vec3 q=p*(drawn==12?620.:420.);N=normalize(N+(vec3(grain(q.xy+q.zz),grain(q.zy+41.),grain(q.xz+q.yy+83.))-.5)*(drawn==12?.22:.16));if(dot(N,d)>-.02)N=G;}
   vec3 V=-d;float c=max(dot(N,V),1e-3);
   if(coat>0.){ // Clear lacquer over everything else.
    float a=max(m1.w*m1.w,1e-4);vec3 m=facet(V,N,a);float f=fresnel(dot(V,m),.045)*coat,q=clamp(f*2.,.25,.75);

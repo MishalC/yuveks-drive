@@ -1,6 +1,6 @@
 # The street bike: a 150 cc machine of the sort that fills Colombo's roads, with its rider. Run through cars-blender.py.
 WR=.30;WZ=.66
-stuff('fork','1d1e20',.34,.5);stuff('alloy','8b8f92',.38,.85);stuff('enginecase','3a3c3f',.5,.7);stuff('enginedark','17181a',.55,.4);stuff('fin','5d6165',.48,.8);stuff('seatvinyl','141416',.5,code='cloth');stuff('spring','a3121a',.35);stuff('chain','4d4a44',.5,.8);stuff('jacket','20242b',.8,code='cloth');stuff('jeans','26324a',.9,code='cloth');stuff('exhaust','17181a',.45,.5);stuff('wheelpaint','151618',.34,.4);stuff('muffler','8d9194',.3,1);stuff('dial','0a0c0e',.1);stuff('graphite','16181b',.28)
+stuff('fork','34373b',.34,.5);stuff('alloy','8b8f92',.38,.85);stuff('enginecase','595c60',.5,.7);stuff('enginedark','17181a',.55,.4);stuff('fin','5d6165',.48,.8);stuff('seatvinyl','141416',.5,code='cloth');stuff('spring','a3121a',.35);stuff('chain','4d4a44',.5,.8);stuff('jacket','20242b',.8,code='cloth');stuff('jeans','26324a',.9,code='cloth');stuff('exhaust','17181a',.45,.5);stuff('wheelpaint','151618',.34,.4);stuff('muffler','8d9194',.3,1);stuff('dial','0a0c0e',.1);stuff('graphite','16181b',.28)
 M=Model();H=np.hypot
 def rings(rows,mat,n=24,group='body',ends=True,p=.8,flip=False):
  # A body made of closed cross sections along its length: (z, centre y, half width, half height above, below).
@@ -110,7 +110,7 @@ for e in (1,-1):blink(np.array([e*.160,.752,-.868]),-1,e);blink(np.array([e*.200
 # ------------------------------------------------------------ rear: swing arm, springs, chain
 for e in (1,-1):
  M.tube([(e*.092,.345,-.17),(e*.098,.325,-.42),(e*.100,WR,-.69)],[(.020,.028),(.016,.024),(.015,.022)],'enginedark',8);M.lathe([(0,.014*e),(.015,.012*e),(.017,0)],(e*.112,WR,-WZ),'x','steel',8,flip=e>0);M.box((e*.106,WR,-.70),(.005,.018,.026),'alloy',.003,1)
- a,b=np.array([e*.128,.345,-.575]),np.array([e*.118,.745,-.430]);d=unit(b-a);u=unit(np.cross(d,[1,0,0]));v=np.cross(d,u);L=np.linalg.norm(b-a);M.tube([a,a+d*L*.45],.018,'enginedark',10);M.tube([a+d*L*.4,b],.009,'chrome',8);M.tube([a+d*.012,a+d*.030],.030,'alloy',12);M.tube([b-d*.060,b-d*.020],[.030,.026],'enginedark',12)
+ a,b=np.array([e*.128,.345,-.575]),np.array([e*.118,.745,-.430]);d=unit(b-a);u=unit(np.cross(d,[1,0,0]));v=np.cross(d,u);L=np.linalg.norm(b-a);M.tube([a,a+d*L*.45],.018,'enginedark',10);M.tube([a+d*L*.4,b],.009,'chrome',8);M.tube([a+d*.012,a+d*.030],.030,'alloy',12);M.tube([b-d*.060,b-d*.020],[.030,.026],'enginedark',12);M.tube([b-[e*.034,-.006,0],b+[e*.013,0,0]],.0125,'steel',8) # what the spring hangs from
  k=np.linspace(0,1,72);M.tube([a+d*(.035+(L-.095)*t)+(u*math.cos(t*7.5*2*pi)+v*math.sin(t*7.5*2*pi))*.0275 for t in k],.0052,'spring',5)
 M.tube([(-.10,.335,-.19),(.10,.335,-.19)],.018,'enginedark',8);M.tube([(-.10,WR,-WZ),(.10,WR,-WZ)],.011,'steel',8)
 cx=.078;r1,r2=.034,.082;a,b=np.array([cx,.345,-.135]),np.array([cx,WR,-WZ]);chain=[a+np.array([0,math.cos(t)*r1,math.sin(t)*r1]) for t in np.linspace(pi,0,7)]+[b+np.array([0,math.cos(t)*r2,-math.sin(t)*r2]) for t in np.linspace(0,pi,13)]

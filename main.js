@@ -41,20 +41,22 @@ let choices=[
  ['tuk','Tuk Tuk','Three-wheeler','Classic red','#ee422d',18,4.6,.29]
 ]
 let sel=+sessionStorage.car||0,atlas,buttons=[]
+// Pictures of the vehicles as the chosen look draws them.
+const shown=(key,size)=>key+(wantPhoto?'Photo':'')+size+'.webp'
 function choose(i){
  sel=i;let [key,title,type,color,hex]=choices[i]
- $('#model').textContent=title;$('#vehicle').src=key+'Front.webp';$('#type span').textContent=type+'  ·  '+color;$('#type i').style.background=hex
+ $('#model').textContent=title;$('#vehicle').src=shown(key,'Front');$('#type span').textContent=type+'  ·  '+color;$('#type i').style.background=hex
  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
 }
 choices.forEach(([key,title],i)=>{
- let el=document.createElement('button');el.innerHTML='<img src="'+key+'Small.webp" alt="">'+title;el.onclick=()=>choose(i);buttons.push(el);$('#go').before(el)
+ let el=document.createElement('button');el.innerHTML='<img src="'+shown(key,'Small')+'" alt="">'+title;el.onclick=()=>choose(i);buttons.push(el);$('#go').before(el)
 })
 choose(sel)
 // The other large pictures come quietly, once the page has settled.
-addEventListener('load',()=>setTimeout(()=>$('#garage').hidden||choices.forEach(([key],i)=>{if(i!==sel)Object.assign(new Image(),{fetchPriority:'low',src:key+'Front.webp'})}),1200))
+addEventListener('load',()=>setTimeout(()=>$('#garage').hidden||choices.forEach(([key],i)=>{if(i!==sel)Object.assign(new Image(),{fetchPriority:'low',src:shown(key,'Front')})}),1200))
 const ready=fetch('atlas.json').then(res=>res.json()).then(a=>{atlas=a;a.starts.forEach(([name],i)=>$('#area').add(new Option(name,i)));$('#area').value=sessionStorage.place||0})
 $('#return').onclick=()=>location.reload()
-const nav=createNav({ready,atlas:()=>atlas})
+const nav=createNav({ready,atlas:()=>atlas,slow:()=>sel>1})
 $('#go').onclick=async()=>{
  $('#load').hidden=false
  try{await ready;sessionStorage.car=sel;sessionStorage.place=$('#area').value;$('#garage').hidden=true;await start()}
