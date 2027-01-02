@@ -9,15 +9,16 @@ export const SHEET={mango:q(0,0,2,2),fine:q(2,0,2,2),small:q(0,2,1,1),petals:q(1
 
 export function drawSheet(){
  const S=SIZE,tone=new Float32Array(S*S).fill(.42),nx=new Float32Array(S*S),ny=new Float32Array(S*S),a=new Float32Array(S*S)
- let seed=7;const r=()=>(seed=seed*16807%2147483647)/2147483647
+ const edge=new Float32Array(50);let seed=7;const r=()=>(seed=seed*16807%2147483647)/2147483647
  const mix=(u,v,t)=>u+(v-u)*t,clamp=v=>min(1,max(0,v))
  // One leaf. x, y: its foot in the piece (0 to 1). angle: 0 points up. len, wide: as shares of the piece height.
  function leaf([L,B,W,H],x,y,angle,len,wide,{shape=t=>pow(sin(PI*pow(t,.8)),.75),light=.5,fold=.5,tip=[0,0],bend=0,veins=0,rib=.16,wrap=false,curl=.3,cut=null}={}){
   const X=L*S,Y=B*S,w=W*S,h=H*S,c=cos(angle),s=sin(angle),l=len*h,half=wide*h*.5,px=X+x*w,py=Y+y*h,far=l+half+abs(bend)*l
   const x0=max(wrap?-1e9:X+1,floor(px+min(0,s*l)-half-abs(bend)*l-2)),x1=min(wrap?1e9:X+w-2,px+max(0,s*l)+half+abs(bend)*l+2),y0=max(Y+(wrap?0:1),floor(py+min(0,c*l)-half-abs(bend)*l-2)),y1=min(Y+h-2,py+max(0,c*l)+half+abs(bend)*l+2)
+  for(let i=0;i<50;i++)edge[i]=half*shape(min(1,i/48))
   for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
    const dx=i+.5-px,dy=j+.5-py,t=(dx*s+dy*c)/l;if(t<0||t>1)continue
-   const q=dx*c-dy*s-bend*l*t*t,e=half*shape(t),room=e-abs(q);if(room<-.6)continue
+   const q=dx*c-dy*s-bend*l*t*t,f=t*48|0,e=edge[f]+(edge[f+1]-edge[f])*(t*48-f),room=e-abs(q);if(room<-.6)continue
    let cover=clamp(room+.6);if(cut)cover*=cut(t,q/max(e,1));if(cover<=.01)continue
    const k=wrap?floor(j)*S+X+((i-X)%w+w)%w:j*S+i,v=q/max(e,1),mid=exp(-pow(q/max(1.1,half*.07),2)),side=v<0?-1:1
    let g=light*(1+rib*2.2*mid*(1-t*.6)-.16*v*v+.1*(t-.4));if(veins)g*=1+.07*sin((t*l/h*veins-abs(v)*.9)*PI*2)*(1-mid)
@@ -27,14 +28,17 @@ export function drawSheet(){
  }
  const stalk=(P,x,y,angle,len,wide,light=.36)=>leaf(P,x,y,angle,len,wide,{shape:t=>1-t*.5,light,fold:.3,rib:0,curl:0})
  const wild=k=>[(r()-.5)*k,(r()-.5)*k]
- // Mango twig: a loose bunch of long leaves that start at different heights and mostly follow the stalk.
- {const P=SHEET.mango;stalk(P,.5,0,.03,.5,.016)
-  for(let i=0;i<25;i++){const t=i/24,y=.02+t*.5*(.75+.5*r()),g=(i%2?1:-1)*(.12+r()*1.2*(1-t*.35))+(r()-.5)*.2,l=.3+r()*.17;leaf(P,.5+(r()-.5)*.05,y,g,min(l,(.97-y)/max(.3,cos(g))),.066+r()*.022,{light:(.33+t*.2)*(.82+r()*.4),tip:wild(1.1),bend:(r()-.5)*.3+(g>0?.1:-.1),veins:20,fold:.45,shape:t=>pow(sin(PI*pow(t,.86)),.7)*(1-.25*t)})}}
+ // A spray of leaves that fills an uneven round patch, dark ones behind, so a bunch never shows a star outline.
+ const spray=(P,n,{len,wide,turn,sides,light,veins,shape})=>{
+  const rim=[r()*6.3,r()*6.3,r()*6.3];for(const g of [-.42,-.16,.1,.38])stalk(P,.5,0,g,.6,.012,.28)
+  for(let i=0;i<n;i++){const t=i/n,o=r()*6.3,k=sqrt(r())*(.36+.05*sin(o*2+rim[0])+.05*sin(o*3+rim[1])+.03*sin(o*5+rim[2])),x=.5+k*sin(o)*1.02,y=.5+k*cos(o),out=Math.atan2(x-.5,y+.12)*turn+(r()-.5)*sides,l=len*(.75+.5*r()),c=cos(out)*l*.5,q=sin(out)*l*.5
+   leaf(P,min(.97,max(.03,x-q)),max(.01,y-c),out,min(l,(.985-max(.01,y-c))/max(.3,cos(out))),wide*(.8+.4*r()),{light:(light+.2*t)*(.8+.42*r()),tip:wild(1.15),bend:(r()-.5)*.34,veins,fold:.42,shape})}}
+ // Mango: long leaves. Street tree, hedge and climber: short oval ones.
+ spray(SHEET.mango,58,{len:.27,wide:.058,turn:1.25,sides:1.5,light:.31,veins:16,shape:t=>pow(sin(PI*pow(t,.86)),.7)*(1-.25*t)})
  // Rain tree twig: three feathered leaves, each a fan of side feathers with small paired leaflets.
  {const P=SHEET.fine,feather=(x,y,g,l,base)=>{stalk(P,x,y,g,l,.005,.3);const lean=wild(.6);for(let j=0;j<9;j++)for(const s of [-1,1]){const t=.12+j/9*.86,X=x+sin(g)*l*t,Y=y+cos(g)*l*t;leaf(P,X,Y,g+s*(1.1-.25*t),.04+.014*t,.026+.006*t,{light:base*(.8+r()*.42),tip:[lean[0]+(r()-.5)*.6,lean[1]+(r()-.5)*.6],fold:.15,rib:.05,shape:t=>pow(sin(PI*clamp(t*.94+.03)),.55)})}}
   stalk(P,.5,0,0,.32,.012,.28);for(const [x,y,g,l] of [[.5,.03,-.85,.44],[.5,.05,.8,.46],[.5,.14,-.36,.6],[.5,.18,.4,.58],[.5,.28,.02,.52]]){stalk(P,x,y,g,l,.009,.28);for(let i=0;i<4;i++)for(const s of [-1,1]){const t=.28+i*.22+r()*.06;feather(x+sin(g)*l*t,y+cos(g)*l*t,g+s*(.95-.14*i)+(r()-.5)*.25,.2-.018*i+r()*.05,.33+.1*t+r()*.14)}feather(x+sin(g)*l,y+cos(g)*l,g,.15,.5)}}
- // Oval leaves on a forked twig, for hedges, climbers and street trees.
- {const P=SHEET.small;for(const [x,y,g,l] of [[.5,.0,-.62,.62],[.5,.08,.6,.62],[.5,.0,.03,.82]]){stalk(P,x,y,g,l,.014,.3);for(let i=0;i<11;i++){const t=.16+i*.08+r()*.03,s=i%2?1:-1;leaf(P,x+sin(g)*l*t,y+cos(g)*l*t,g+s*(.95-.05*i)+(r()-.5)*.8,.17+r()*.07,.09+r()*.03,{light:(.32+t*.2)*(.8+r()*.42),tip:wild(1.1),fold:.3,bend:(r()-.5)*.25,veins:14})}}}
+ spray(SHEET.small,46,{len:.19,wide:.096,turn:1.1,sides:2.3,light:.31,veins:12,shape:t=>pow(sin(PI*pow(t,.8)),.75)})
  // Bougainvillea: papery bracts in threes.
  {const P=SHEET.petals;for(let i=0;i<26;i++){const g=r()*6.3,k=sqrt(r())*.38,x=.5+k*sin(g),y=.5+k*cos(g),o=r()*6.3,l=.34+r()*.32;for(let j=0;j<3;j++)leaf(P,x,y,o+j*2.094+(r()-.5)*.3,.125+r()*.03,.1,{light:l*(.88+r()*.24),tip:wild(1.1),fold:.35,veins:16,rib:.1,shape:t=>pow(sin(PI*pow(t,.72)),.62)})}}
  // A tuft of grass, and a low broad-leaved weed.

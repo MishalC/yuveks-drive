@@ -62,7 +62,7 @@ function tree(level,{seed,R,H,base,low=-.3,clumps,size,cards,leaf,piece,tint,fre
    const d=unit(add(add(m.out(),way,level?.75:.5),[0,1,0],umbrella?.25:.12));if(umbrella&&d[1]<-.1)d[1]*=.3
    const o=add(c,[d[0]*k,d[1]*k*flat,d[2]*k],(level===2?.1:.15)+(level?.2:.5)*m.r()),e=hypot(o[0]/R,(o[1]-mid)/H,o[2]/R),up=d[1]*.5+.5
    const ao=(.26+.74*smooth(.3,1.02,e))*(.52+.48*up)*(umbrella?.62+.38*smooth(-.3,.5,(o[1]-c[1])/k+.3):1),vol=unit(add(add(tinted(d,.7),way,.75),[0,.28,0])),face=unit(add(add(m.out(),d,.55),[0,1,0],.75))
-   const wild=.84+.32*m.r(),f=smooth(.55,1,young)*up,col=tint.map((v,q)=>v*shade*wild*(1+(fresh[q]-1)*f));if(m.r()<old)col.splice(0,3,tint[1]*2.1,tint[1]*1.7,tint[2])
+   const wild=.84+.32*m.r(),f=smooth(.55,1,young)*up,col=tint.map((v,q)=>v*shade*wild*(1+(fresh[q]-1)*f));if(m.r()<old)col.splice(0,3,tint[1]*1.45,tint[1]*1.3,tint[2])
    const len=leaf*grow*(.78+.44*m.r());m.card(o,add(add(d,m.out(),.55),[0,-1,0],droop),face,len,len*(.85+.3*m.r()),also&&m.r()<share?also:piece,col,{ao,vol,soft:level?.75:.58,droop:level?0:.08})
   }
  }
@@ -112,7 +112,7 @@ function trunk(level,{wide,foot,rings,tint,bend=.5}){
 function banana(level){
  const m=maker(41),s=chance(67),[L,B,W,H]=SHEET.banana
  for(const [x,z,h] of [[0,0,2.5],[.75,.3,1.9],[-.5,.65,2.2],[-.25,-.7,1.5],[.5,-.55,1]].slice(0,level===2?3:5)){
-  const lean=[x*.16,0,z*.16];m.limb([[x,0,z,.14],[x+lean[0]*.5,h*.5,z+lean[2]*.5,.115],[x+lean[0],h,z+lean[2],.07]],level?4:7,mix([.1,.13,.04],[.17,.1,.05],s()*.6),{wood:0,ao:p=>.45+.4*p[1]/h,own:.4})
+  const lean=[x*.16,0,z*.16];m.limb([[x,0,z,.125],[x+lean[0]*.1,h*.12,z+lean[2]*.1,.1],[x+lean[0]*.5,h*.5,z+lean[2]*.5,.085],[x+lean[0],h,z+lean[2],.05]],level?4:7,mix([.1,.13,.04],[.17,.1,.05],s()*.6),{wood:0,ao:p=>.45+.4*p[1]/h,own:.4})
   const n=level===2?5:8;for(let i=0;i<n;i++){
    const old=i/(n-1),a=i*2.39996+s()*.5+x*3,l=(1.25+.85*(h/2.5))*(.85+.3*s()),e0=1.42-old*1.05+s()*.12,bend=.45+1.45*sqrt(old)+.4*s(),rows=level===2?2:level?4:8,A=[sin(a),0,cos(a)],side=[cos(a),0,-sin(a)],col=mix([.066,.135,.027],old>.9&&s()<.6?[.2,.14,.06]:[.09,.15,.03],s()*.6+.4*old),w=.27*(.85+.3*s())
    let p=add([x+lean[0],h-.06,z+lean[2]],A,.03),was;const stalkTo=.2
@@ -129,12 +129,12 @@ function banana(level){
 // Frangipani: bare grey forks that split again and again, with leaves and white flowers only at the ends.
 function frangipani(level){
  const m=maker(91),s=chance(23),ends=[]
- const split=(p,d,l,w,n)=>{const q=add(p,d,l),h=add(mix(p,q,.5),[0,-1,0],l*.05);m.limb([[...p,w],[...h,w*.9],[...q,w*.82]],level?3:w>.05?7:5,BARK.grey,{ao:.5+.3*(4-n)/4,sway:n<2?.3:0});if(!n){ends.push([q,d]);return}
+ const split=(p,d,l,w,n)=>{const q=add(p,d,l),h=add(mix(p,q,.5),[0,-1,0],l*.05);if(level<2||n>1)m.limb([[...p,w],[...h,w*.9],[...q,w*.82]],level?3:w>.05?7:5,BARK.grey,{ao:.5+.3*(4-n)/4,sway:n<2?.3:0});if(!n){ends.push([q,d]);return}
   const k=n===4?4:n===1&&s()<.4?3:2,a0=s()*6.3,x=unit(cross(d,[.3,.2,1])),y=cross(d,x);for(let i=0;i<k;i++){const a=a0+i/k*PI*2,o=.62+.25*s();split(q,unit(add(add(add(tinted(d,1),x,cos(a)*o*1.15),y,sin(a)*o*1.15),[0,1,0],.18)),l*(.68+.2*s()),w*.68,n-1)}}
  split([0,0,0],unit([.08,1,.05]),1.05,.13,4)
  for(const [p,d] of ends){
-  const n=level===2?3:level?5:10,a0=s()*6.3,vol=unit(add(unit([p[0],p[1]-2,p[2]]),d)),shade=.85+.3*s()
-  for(let i=0;i<n;i++){const a=a0+i*2.39996,x=unit(cross(d,[.2,.1,1])),y=cross(d,x),away=add(tinted(x,cos(a)),y,sin(a)),o=.55+.7*(i/n);m.card(add(p,d,-.05*i/n),add(add(tinted(d,1-o*.72),away,o),[0,-1,0],.1),add(tinted(d,1),away,-.3),(.3+.1*s())*(level?1.3:1),(.095+.02*s())*[1,1.7,2.8][level],'long',tinted([.06,.11,.026],shade*(.85+.3*s())),{ao:.55+.45*smooth(1.4,3.2,p[1]),vol,soft:.3,rows:level?1:3,droop:.25,sway:.5,own:.6})}
+  const n=level===2?2:level?5:10,a0=s()*6.3,vol=unit(add(unit([p[0],p[1]-2,p[2]]),d)),shade=.85+.3*s()
+  for(let i=0;i<n;i++){const a=a0+i*2.39996,x=unit(cross(d,[.2,.1,1])),y=cross(d,x),away=add(tinted(x,cos(a)),y,sin(a)),o=.55+.7*(i/n);m.card(add(p,d,-.05*i/n),add(add(tinted(d,1-o*.72),away,o),[0,-1,0],.1),add(tinted(d,1),away,-.3),(.3+.1*s())*(level?1.3:1),(.095+.02*s())*[1,1.7,3.6][level],'long',tinted([.06,.11,.026],shade*(.85+.3*s())),{ao:.55+.45*smooth(1.4,3.2,p[1]),vol,soft:.3,rows:level?1:3,droop:.25,sway:.5,own:.6})}
   if(s()<.62)for(let i=0;i<(level?1:2);i++)m.card(add(add(p,d,.05),m.out(),.03),add(tinted(d,.25),m.out(),.5),add(d,m.out(),.4),.24*(level?1.25:1),.24*(level?1.25:1),'flower',[.62,.58,.46],{ao:1,vol,soft:.3,own:0,sway:.5})
  }
  return m.geometry()

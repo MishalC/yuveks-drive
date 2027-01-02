@@ -49,7 +49,7 @@ void main(){
  vec3 M=N*(seen*2.-1.),sky=skyGlow(mix(M,N,.3))*ao,glowing=c*vec3(1.25,1.3,.45);
  // Light through the leaf is strongest when you look towards the sun.
  vec3 light=c*(SUN*lit*same+sky)+leaf*glowing*(SUN*lit*(through*.75+.22)*(.35+1.1*pow(max(dot(V,S),0.),3.))+.3*sky);
- vec3 H=normalize(S-V);float shine=pow(max(abs(dot(N,H)),0.),28.)*.55*lit+.0;
+ vec3 H=normalize(S-V);float shine=pow(max(abs(dot(N,H)),0.),28.)*.55*lit;
  float rimlight=pow(1.-min(1.,abs(front)),4.);light+=leaf*(SUN*shine*.12+skyGlow(reflect(V,M))*rimlight*.2*ao);
  gl_FragColor=vec4(light*.31830989,1.);
 }`
@@ -88,7 +88,7 @@ export function createPlants({s,cam,surf,street,near,shore}){
   o.name=name;o.count=0;o.visible=false;o.frustumCulled=false;o.matrixAutoUpdate=false;o.boundingSphere=new T.Sphere();o.receiveShadow=!only;o.castShadow=!!only;if(only){o.customDepthMaterial=cast;o.layers.set(1)}else o.renderOrder=-1
   s.add(o);return {o,now:[],was:[]}
  }
- const kinds=Object.fromEntries(Object.entries(shapes).map(([name,k])=>{const give=GIVE[name]||0;return [name,{...k,name,reach:k.ends.at(-1),beds:k.levels.map((g,i)=>bed(name+i,g,material(i?k.ends[i-1]:0,k.ends[i],give))),shade:k.shade===false?null:bed(name+' shadow',k.levels[min(1,k.levels.length-1)],hidden,true)}]}))
+ const kinds=Object.fromEntries(Object.entries(shapes).map(([name,k])=>{const give=GIVE[name]||0;return [name,{...k,name,past:(k.ends.at(-1)*1.06)**2,beds:k.levels.map((g,i)=>bed(name+i,g,material(i?k.ends[i-1]:0,k.ends[i],give))),shade:k.shade===false?null:bed(name+' shadow',k.levels[min(1,k.levels.length-1)],hidden,true)}]}))
 
  // Everything growing in one map cell, with the walls, water and rails that nothing may stand on.
  const plots=new Set();let plot=null,loose=[]
@@ -124,8 +124,8 @@ export function createPlants({s,cam,surf,street,near,shore}){
  // Nothing stands on a road, in a wall, in water, on rails or in another plant.
  const free=(x,z,road,wall,own=0)=>x>coast(z)+5&&!street?.covers(x,z)&&near(x,z).best>=road&&!walled(x,z,wall)&&!plot.spots.some(q=>hypot(q[0]-x,q[1]-z)<q[2]+own)&&!railed(x,z)
 
- function put(name,x,y,z,size,{yaw=0,tall=1,lean=[0,0],color=[1,1,1],road=1,wall=0,wide=size}={}){
-  const c=cos(yaw),n=sin(yaw),o={k:kinds[name],x,y,z,size:max(size,wide),m:[wide*c,0,-wide*n,0,lean[0],size*tall,lean[1],0,wide*n,0,wide*c,0,x,y,z,1],color,road,wall,sure:false}
+ function put(name,x,y,z,size,{yaw=0,tall=1,lean=[0,0],color=[1,1,1],road=1,wall=0,wide=size,on=null}={}){
+  const c=cos(yaw),n=sin(yaw),o={k:kinds[name],x,y,z,size:max(size,wide),m:[wide*c,0,-wide*n,0,lean[0],size*tall,lean[1],0,wide*n,0,wide*c,0,x,y,z,1],color,road,wall,on,sure:false}
   ;(plot?plot.plants:loose).push(o);return o
  }
  const shadeOf=(r,k=.16)=>{const v=1-k+2*k*r(),y=(r()-.4)*k;return [v*(1+y),v,v*(1-y)]}
@@ -133,10 +133,10 @@ export function createPlants({s,cam,surf,street,near,shore}){
  const grow={
   coconut(x,z,r,k=1,rule){
    const h=(6.6+r()*4.6)*k,a=r()*6.3,w=.92+r()*.35,slope=[(r()-.35)*1.5,(r()-.5)*1.1],top=[x+w*.5*cos(a)+slope[0],z-w*.5*sin(a)+slope[1]]
-   put('coconutTrunk',x,-.12,z,w,{yaw:a,tall:h/w,lean:slope,color:shadeOf(r),...rule}).size=h*.5
-   put('coconut',top[0],h-.2,top[1],(.86+r()*.3),{yaw:r()*6.3,lean:[slope[0]/h*.6,slope[1]/h*.6],color:shadeOf(r),...rule,road:-9,wall:-9})
+   const on=put('coconutTrunk',x,-.12,z,w,{yaw:a,tall:h/w,lean:slope,color:shadeOf(r),...rule});on.size=h*.5
+   put('coconut',top[0],h-.2,top[1],(.86+r()*.3),{yaw:r()*6.3,lean:[slope[0]/h*.6,slope[1]/h*.6],color:shadeOf(r),on})
   },
-  areca(x,z,r,k=1,rule){const h=(4.6+r()*4.2)*k,a=r()*6.3,slope=[(r()-.5)*.6,(r()-.5)*.6];put('arecaTrunk',x,-.1,z,1,{yaw:a,tall:h,lean:slope,color:shadeOf(r),...rule}).size=h*.5;put('areca',x+.12*cos(a)+slope[0],h+.72,z-.12*sin(a)+slope[1],.85+r()*.35,{yaw:r()*6.3,color:shadeOf(r),...rule,road:-9,wall:-9})},
+  areca(x,z,r,k=1,rule){const h=(4.6+r()*4.2)*k,a=r()*6.3,slope=[(r()-.5)*.6,(r()-.5)*.6];const on=put('arecaTrunk',x,-.1,z,1,{yaw:a,tall:h,lean:slope,color:shadeOf(r),...rule});on.size=h*.5;put('areca',x+.12*cos(a)+slope[0],h+.72,z-.12*sin(a)+slope[1],.85+r()*.35,{yaw:r()*6.3,color:shadeOf(r),on})},
   simple:(name,low,more)=>(x,z,r,k=1,rule)=>{const size=(low+r()*more)*k;put(name,x,-.05,z,size,{yaw:r()*6.3,wide:size*(.9+r()*.25),lean:[(r()-.5)*size*.14,(r()-.5)*size*.14],color:shadeOf(r),...rule})},
   climber(x,z,r,k=1,rule){const size=(.7+r()*.45)*k;put('climber',x,-.05,z,size,{yaw:r()*6.3,wide:size*(.9+r()*.5),color:BLOOM[floor(r()*BLOOM.length)],...rule})}
  }
@@ -180,7 +180,7 @@ export function createPlants({s,cam,surf,street,near,shore}){
    for(let i=0,n=name==='coconut'?1+floor(r()*3.5):1;i<n;i++)sow(name,X+(i?(r()-.5)*11:0),Z+(i?(r()-.5)*11:0),r,name==='rain'?.9:1.05,1.5)
   }
   for(let i=0,n={leafy:7,suburb:9,city:4,coast:3,market:0}[here];i<n;i++)sow(choose(OPEN[here],r()),cell.i*160+r()*160,cell.j*160+r()*160,r,1.1,3)
-  plot.plants.push(...loose);loose=[];for(const o of plot.plants){o.reach=hypot(o.x-plot.x,o.z-plot.z);plot.far=max(plot.far||0,o.reach)}
+  plot.plants.push(...loose);loose=[];for(const o of plot.plants)plot.far=max(plot.far||0,hypot(o.x-plot.x,o.z-plot.z))
   plot.spots=[];plot=null
  }
  // Hedge, climbers or nothing between a house and its road, and weeds at the foot of the front wall.
@@ -209,6 +209,8 @@ export function createPlants({s,cam,surf,street,near,shore}){
   for(let i=0;i<left*3&&left>0;i++){const x=x0+r()*(x1-x0),z=z0+r()*(z1-z0);let inside=false;for(let i=0,j=p.length-1;i<p.length;j=i++)if(p[i][1]>z!==p[j][1]>z&&x<(p[j][0]-p[i][0])*(z-p[i][1])/(p[j][1]-p[i][1])+p[i][0])inside=!inside;if(inside&&sow(choose(list,r()),x,z,r,1+r()*.3,.5))left--}
  }
 
+ // A palm's crown goes with its trunk.
+ const check=o=>{if(!o.sure){o.sure=true;o.gone=o.on?check(o.on):o.road>-9&&(near(o.x,o.z).best<o.road||o.wall>-9&&walled(o.x,o.z,o.wall))}return o.gone}
  // Chooses what to draw and how finely. Called about ten times a second.
  const ball=new T.Sphere()
  function update(view){
@@ -218,13 +220,13 @@ export function createPlants({s,cam,surf,street,near,shore}){
    if(!g.root.parent&&g!==plot&&g.done){plots.delete(g);continue}g.done=!!g.root.parent
    if(hypot(g.x-X,g.z-Z)>(g.far||0)+330)continue
    for(const o of g.plants){
-    const k=o.k,d=hypot(o.x-X,o.z-Z);if(d>k.reach*1.06)continue
+    const k=o.k,a=o.x-X,b=o.z-Z;if(a*a+b*b>k.past)continue;const d=sqrt(a*a+b*b)
     // By now every road and wall around it has arrived, so look once more before it comes close.
-    if(!o.sure&&d<170){o.sure=true;if(o.road>-9&&(near(o.x,o.z).best<o.road||o.wall>-9&&walled(o.x,o.z,o.wall)))o.gone=true}
+    if(!o.sure&&d<170)check(o)
     if(o.gone)continue
     if(k.shade&&d<104)k.shade.now.push(o)
     ball.center.set(o.x,o.y+k.tall*o.size,o.z);ball.radius=k.wide*o.size+1+d*.05;if(!view.intersectsSphere(ball))continue
-    o.d=d;k.beds.forEach((b,i)=>{if((i===0||d>k.ends[i-1]*.9-3)&&d<k.ends[i]*1.06+3)b.now.push(o)})
+    o.d=d;for(let i=0;i<k.ends.length;i++)if((i===0||d>k.ends[i-1]*.9-3)&&d<k.ends[i]*1.06+3)k.beds[i].now.push(o)
    }
   }
   for(const k of Object.values(kinds))for(const b of k.shade?[...k.beds,k.shade]:k.beds){
@@ -235,7 +237,7 @@ export function createPlants({s,cam,surf,street,near,shore}){
   }
  }
  return {roadside,build,update,
-  palm(x,z){const r=dice(x,z);grow.coconut(x,z,r,1,{road:-9,wall:-9})},
+  palm(x,z){const r=dice(x,z);grow.coconut(x,z,r,.88,{road:-9,wall:-9})},
   tree(x,z,k){const r=dice(x,z);grow[r()<.55?'mango':'almond'](x,z,r,k*.85,{road:-9,wall:-9})},
   bush(x,z){const r=dice(x,z);put('climber',x,-.05,z,.9+r()*.15,{yaw:r()*6.3,color:BLOOM[floor(r()*BLOOM.length)],road:-9,wall:-9})}}
 }
