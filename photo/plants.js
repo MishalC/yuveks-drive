@@ -116,7 +116,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   o.name=name;o.count=0;o.visible=false;o.frustumCulled=false;o.matrixAutoUpdate=false;o.boundingSphere=new T.Sphere();o.receiveShadow=!only;o.castShadow=!!only;if(only){o.customDepthMaterial=cast(warp);o.layers.set(1)}else o.renderOrder=-1
   s.add(o);return {o,now:[],was:[]}
  }
- const kinds=Object.fromEntries(Object.entries(shapes).map(([name,k])=>{const give=GIVE[name]||0;return [name,{...k,name,past:(k.ends.at(-1)*1.06)**2,beds:k.levels.map((g,i)=>bed(name+i,g,material(i?k.ends[i-1]:0,k.ends[i],give,k))),shade:k.shade===false?null:bed(name+' shadow',k.levels[k.crown?k.levels.length-1:min(1,k.levels.length-1)],hidden,true,k.warp)}]}))
+ const kinds=Object.fromEntries(Object.entries(shapes).map(([name,k])=>{const give=GIVE[name]||0;return [name,{...k,name,past:(k.ends.at(-1)*1.06)**2,beds:k.levels.map((g,i)=>bed(name+i,g,material(i?k.ends[i-1]:0,k.ends[i],give,k))),shade:k.shade===false?null:bed(name+' shadow',k.levels.at(-1),hidden,true,k.warp)}]}))
 
  // Everything growing in one map cell, with the walls, water and rails that nothing may stand on.
  const plots=new Set();let plot=null,loose=[]
@@ -151,12 +151,13 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  function railed(x,z){for(const g of plots)if(abs(g.x-x)<260&&abs(g.z-z)<260)for(const t of g.rails){const f=min(t.d,max(0,(x-t.x)*sin(t.a)+(z-t.z)*cos(t.a)));if(hypot(x-t.x-sin(t.a)*f,z-t.z-cos(t.a)*f)<3)return true}return false}
  // Nothing stands on a road, in a wall, in water, on rails or in another plant. own: how wide it is. Below 0 it is a pavement tree:
  // those go first, garden trees give way, and only a lamp or another pavement tree keeps one out (the last number of a spot).
- const free=(x,z,road,wall,own=0)=>x>coast(z)+5&&!street?.covers(x,z)&&near(x,z).best>=road&&!walled(x,z,wall)&&!plot.spots.some(q=>hypot(q[0]-x,q[1]-z)<(own<0?q[3]||1.6:q[2]+own))&&!railed(x,z)
+ const free=(x,z,road,wall,own=0)=>x>coast(z)+5&&!street?.covers(x,z)&&near(x,z).best>=road&&!walled(x,z,wall)&&!plot.spots.some(q=>hypot(q[0]-x,q[1]-z)<(own<0?q[3]===7?7:q[3]?-own:1.6:q[2]+own))&&!railed(x,z)
 
  function put(name,x,y,z,size,{yaw=0,tall=1,lean=[0,0],color=[1,1,1],road=1,wall=0,wide=size,on=null}={}){
   const c=cos(yaw),n=sin(yaw),o={k:kinds[name],x,y,z,size:max(size,wide),m:[wide*c,0,-wide*n,0,lean[0],size*tall,lean[1],0,wide*n,0,wide*c,0,x,y,z,1],color,road,wall,on,sure:false}
   ;(plot?plot.plants:loose).push(o);return o
  }
+ const TALL=new Set(['shade','rain','fig','ironwood'])
  const shadeOf=(r,k=.16)=>{const v=1-k+2*k*r(),y=(r()-.4)*k;return [v*(1+y),v,v*(1-y)]}
  // Each of these plants one thing. k is its size beside an ordinary one.
  const grow={
@@ -175,8 +176,8 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  // Plants one thing if there is room. Bananas and areca palms like company.
  function sow(name,x,z,r,k=1,more=0,how={}){
   if(!name||name==='nothing')return false
-  const [road,wall,own]=ROOM[name],{first,...rest}=how,w=wall*k;if(!free(x,z,road+more,w,first?-1:own*.85))return false
-  grow[name](x,z,r,k,{...rest,road:min(road,road+more)-.3,wall:w*.6});plot.spots.push([x,z,own*.85,first?4:0])
+  const [road,wall,own]=ROOM[name],{first,...rest}=how,w=wall*k;if(!free(x,z,road+more,w,first?-first:own*.85))return false
+  grow[name](x,z,r,k,{...rest,road:min(road,road+more)-.3,wall:w*.6});plot.spots.push([x,z,own*.85,first?4:0,TALL.has(name)])
   if(name==='areca')for(let i=0,n=floor(r()*3.4);i<n;i++){const a=r()*6.3,X=x+cos(a)*(.9+r()),Z=z+sin(a)*(.9+r());if(free(X,Z,road,wall))grow.areca(X,Z,r,k*(.65+r()*.4),{road:road-.3,wall:.4})}
   return true
  }
@@ -197,7 +198,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
     const gap=avenue==='rain'?15:8;for(let t=-11+r()*3;t<11;t+=gap*(1.05+.4*r())){if(r()<.2)continue;const [X,Z]=at(t,V+.5+r()*.7+(avenue==='rain'?.5:0),g);sow(avenue,X,Z,r,.95,-.9,{cut:.95})}
    }else if(g>0){
     // The same spots as ever, so a main road never loses a tree. Where the big one has no room a smaller one stands.
-    const along=(r()-.5)*11,pick=choose(STREET[here],r()),[X,Z]=at(along,2.1+(pick==='rain'?.9+r()*1.3:r()*1.1)),big=w>=9&&here!=='market'&&(pick==='mango'||pick==='almond'&&r()<.6),how={cut:.95,first:true}
+    const along=(r()-.5)*11,pick=choose(STREET[here],r()),[X,Z]=at(along,2.1+(pick==='rain'?.9+r()*1.3:r()*1.1)),big=w>=8&&here!=='market'&&(pick==='mango'||pick==='almond'&&r()<.6),how={cut:.95,first:4}
     if((big&&sow('shade',X,Z,r,1,-.7,how)||sow(pick,X,Z,r,pick==='mango'||pick==='almond'?1.25:1,-.7,how))&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3)
    }else if(here==='leafy'&&w>=6){const [X,Z]=at((r()-.5)*5+11,3.1+r()*1.6,g);sow(choose(STREET.leafy,r()),X,Z,r,1,-.4)}
    if(r()<(here==='leafy'?.62:.66)){
@@ -218,6 +219,14 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   const offMain=(x,z)=>wide.every(u=>{const f=min(u.d,max(0,(x-u.x)*sin(u.a)+(z-u.z)*cos(u.a)));return hypot(x-u.x-sin(u.a)*f,z-u.z-cos(u.a)*f)-u.w/2>11})
   for(const g of cell.items)if(g.k==='g')park(g)
   const edge=[cell.i*160,cell.j*160,cell.i*160+160,cell.j*160+160];for(const g of greens)if(g.x0<edge[2]&&g.x1>edge[0]&&g.z0<edge[3]&&g.z1>edge[1])row(g.p,edge,here,40)
+  // A main road without a big tree on some stretch gets one wherever there is room, on the paving or in front of a house.
+  for(const q of roads){
+   if(q.w<8||q.n==='Marine Drive'||q.n?.includes('Galle Face'))continue;const odds={leafy:.8,suburb:.8,city:.8,coast:.35,market:0}[zone(q.x,q.z)],r=dice(q.x,q.z,21)
+   for(const g of [1,-1])for(let t=min(q.d/2,6);t<q.d;t+=17){
+    const at=(t,o)=>[q.x+sin(q.a)*t+g*cos(q.a)*(q.w/2+o),q.z+cos(q.a)*t-g*sin(q.a)*(q.w/2+o)],[X,Z]=at(t,3.5);if(r()>odds||plot.spots.some(s=>s[4]&&hypot(s[0]-X,s[1]-Z)<12))continue
+    for(let i=0;i<9;i++){const [X,Z]=at(t+(r()-.5)*15,2.3+r()*r()*6);if(sow('shade',X,Z,r,i<5?1:.86,-.7,{cut:.95,first:9}))break}
+   }
+  }
   for(const q of houses){
    if(plot.plants.length>most)break
    let cx=0,cz=0,far=0;for(const [x,z] of q.p){cx+=x/q.p.length;cz+=z/q.p.length}for(const [x,z] of q.p)far=max(far,hypot(x-cx,z-cz))
