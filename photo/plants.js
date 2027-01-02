@@ -53,7 +53,7 @@ void main(){
   if(textureGrad(outline,vAt,gx*.6,gy*.6).r<.5)discard;vec3 t=textureGrad(leaves,vAt,gx*.6,gy*.6).rgb;
   vec2 k=t.gb*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.85);
   // Inside a crown leaves are darker and bluer. Bright leaves are the yellow ones.
-  c*=crown>.5?mix(vec3(.86,.97,1.1),vec3(1.12,1.03,.82),clamp(t.r*1.1+ao*.35-.15,0.,1.))*(t.r*t.r*4.+.08):mix(vec3(.9,.97,1.),vec3(1.12,1.04,.86),t.r)*(t.r*t.r*2.6+.35);
+  c*=crown>.5?mix(vec3(.88,1.,.94),vec3(1.12,1.03,.82),clamp(t.r*1.1+ao*.35-.15,0.,1.))*(t.r*t.r*4.+.08):mix(vec3(.9,.97,1.),vec3(1.12,1.04,.86),t.r)*(t.r*t.r*2.6+.35);
  }else{
   vec2 k=textureGrad(barkN,vAt,gx,gy).xy*2.-1.;N=normalize(N+(X*k.x+cross(N,X)*k.y)*.9);c*=textureGrad(barkC,vAt,gx,gy).rgb/vec3(.354,.299,.24);
  }
@@ -85,14 +85,15 @@ const choose=(list,v)=>{let sum=0;for(const k in list)sum+=list[k];v*=sum;for(co
 // The coast north of the mapped shoreline, as [north to south, sea edge].
 const COAST=[[-30000,2000],[-27000,1900],[-26000,-1400],[-24000,-750],[-20000,0],[-18000,600],[-14000,1350],[-12000,1750],[-10000,1800],[-8500,1100],[-7000,300],[-6000,-1150],[-5000,-1600],[-4000,-1180],[-3200,-620]]
 const BLOOM=[[.62,.03,.28],[.66,.05,.16],[.78,.2,.03],[.72,.68,.56],[.4,.045,.4],[.62,.03,.28]]
-const GIVE={mango:.03,almond:.04,rain:.04,fig:.04,ironwood:.03,neem:.05,coconut:.09,areca:.06,banana:.05,frangipani:.02,hedge:.008,climber:.02,weeds:.02}
+const GIVE={mango:.03,shade:.035,almond:.04,rain:.04,fig:.04,ironwood:.03,neem:.05,coconut:.09,areca:.06,banana:.05,frangipani:.02,hedge:.008,climber:.02,weeds:.02}
 // What grows where. Each number is a weight. STREET stands on the pavement or the strip beside it, BEHIND just inside the garden walls.
-const STREET={leafy:{ironwood:5,neem:1,almond:1,rain:1},coast:{coconut:7,neem:1,frangipani:.5},market:{neem:1,nothing:9},city:{neem:3,ironwood:.8,almond:.6,nothing:6},suburb:{neem:1.6,coconut:.5,almond:.5,nothing:7}}
-const BEHIND={leafy:{rain:2.6,fig:1.3,mango:4,almond:2.6},coast:{coconut:5,almond:2,mango:1.2},market:{almond:1,nothing:7},city:{mango:4,almond:3,fig:.6,coconut:1.2,rain:.3,nothing:1},suburb:{mango:4,almond:2.2,coconut:2.6,fig:.7,banana:.7,areca:.6}}
-const GARDEN={leafy:{mango:3.4,almond:2,shrub:2,frangipani:1.2,areca:1.6,climber:1.2,coconut:.8},coast:{coconut:5,shrub:1,frangipani:1,climber:.8,areca:1,banana:.5},market:{areca:1,nothing:20},city:{mango:2.6,almond:1,shrub:1.6,areca:1.4,climber:.8,frangipani:.6,coconut:1.5,banana:.7,nothing:2},suburb:{coconut:2.8,mango:3.2,banana:2,shrub:1.8,areca:1.6,almond:1.4,frangipani:.6,climber:.9}}
+// On the pavement most broad trees are the old shade trees (see roadside).
+const STREET={leafy:{rain:6,mango:2.5,almond:1.5},coast:{coconut:7,almond:2.5,neem:.5},market:{almond:2,coconut:.6,nothing:8},city:{almond:3.5,mango:3,rain:.8,coconut:1.2,nothing:2},suburb:{mango:3,coconut:2.6,almond:2.2,areca:.8,nothing:2.2}}
+const BEHIND={leafy:{rain:2.6,fig:1.3,shade:1.6,mango:4,almond:2.6},coast:{coconut:5,almond:2,mango:1.2},market:{almond:1,nothing:7},city:{shade:2.6,mango:3.4,almond:2.4,fig:.6,coconut:1.2,rain:.3,nothing:1},suburb:{shade:2.6,mango:3.6,almond:2,coconut:2,fig:.7,banana:.7,areca:.5}}
+const GARDEN={leafy:{mango:3.4,almond:2,shrub:2,frangipani:1.2,areca:1.6,climber:.35,coconut:.8},coast:{coconut:5,shrub:1,frangipani:1,climber:.3,areca:1,banana:.5},market:{areca:1,nothing:20},city:{mango:2.6,almond:1,shrub:1.6,areca:1.4,climber:.2,frangipani:.6,coconut:1.5,banana:.7,nothing:2},suburb:{coconut:2.8,mango:3.2,banana:2,shrub:1.8,areca:1.6,almond:1.4,frangipani:.6,climber:.25}}
 const OPEN={leafy:{rain:3,mango:3,almond:2.4,fig:.5},coast:{coconut:1},market:{nothing:1},city:{mango:2.4,almond:2,coconut:1,fig:.3},suburb:{coconut:3,mango:2.6,almond:1.8,fig:.5,banana:.6}}
 // Metres each kind keeps from a road edge, from a wall, and from the next tree.
-const ROOM={mango:[2.6,2.3,2.6],almond:[2.4,2.1,2.4],fig:[3.1,4,5],ironwood:[1.5,1.9,2],neem:[1.5,1.5,2],rain:[2.8,4.6,5.5],coconut:[1.8,1.2,.8],areca:[1.6,.8,.8],banana:[2.4,1.5,1],frangipani:[2.2,1.6,1],climber:[2,.7,.8],shrub:[2,.6,.7]}
+const ROOM={mango:[2.6,2.3,2.6],shade:[2.2,2.9,3.4],almond:[2.4,2.1,2.4],fig:[3.1,4,5],ironwood:[1.5,1.9,2],neem:[1.5,1.5,2],rain:[2.8,4.6,5.5],coconut:[1.8,1.2,.8],areca:[1.6,.8,.8],banana:[2.4,1.5,1],frangipani:[2.2,1.6,1],climber:[4.2,.5,.8],shrub:[2,.6,.7]}
 // How wide the paving and garden strip beside a road is. The garden wall stands right behind it (the same rule as in buildings.js).
 const verge=w=>w>=9?2.1:w>6?1.5:1
 // A garden shrub is green, or the red and yellow of croton and cordyline.
@@ -144,8 +145,9 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   return false
  }
  function railed(x,z){for(const g of plots)if(abs(g.x-x)<260&&abs(g.z-z)<260)for(const t of g.rails){const f=min(t.d,max(0,(x-t.x)*sin(t.a)+(z-t.z)*cos(t.a)));if(hypot(x-t.x-sin(t.a)*f,z-t.z-cos(t.a)*f)<3)return true}return false}
- // Nothing stands on a road, in a wall, in water, on rails or in another plant.
- const free=(x,z,road,wall,own=0)=>x>coast(z)+5&&!street?.covers(x,z)&&near(x,z).best>=road&&!walled(x,z,wall)&&!plot.spots.some(q=>hypot(q[0]-x,q[1]-z)<q[2]+own)&&!railed(x,z)
+ // Nothing stands on a road, in a wall, in water, on rails or in another plant. own: how wide it is. Below 0 it is a pavement tree:
+ // those go first, garden trees give way, and only a lamp or another pavement tree keeps one out (the last number of a spot).
+ const free=(x,z,road,wall,own=0)=>x>coast(z)+5&&!street?.covers(x,z)&&near(x,z).best>=road&&!walled(x,z,wall)&&!plot.spots.some(q=>hypot(q[0]-x,q[1]-z)<(own<0?q[3]||1.6:q[2]+own))&&!railed(x,z)
 
  function put(name,x,y,z,size,{yaw=0,tall=1,lean=[0,0],color=[1,1,1],road=1,wall=0,wide=size,on=null}={}){
   const c=cos(yaw),n=sin(yaw),o={k:kinds[name],x,y,z,size:max(size,wide),m:[wide*c,0,-wide*n,0,lean[0],size*tall,lean[1],0,wide*n,0,wide*c,0,x,y,z,1],color,road,wall,on,sure:false}
@@ -162,15 +164,15 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   areca(x,z,r,k=1,rule){const h=(4.6+r()*4.2)*k,a=r()*6.3,slope=[(r()-.5)*.6,(r()-.5)*.6];const on=put('arecaTrunk',x,-.1,z,1,{yaw:a,tall:h,lean:slope,color:shadeOf(r),...rule});on.size=h*.5;put('areca',x+.12*cos(a)+slope[0],h+.72,z-.12*sin(a)+slope[1],.85+r()*.35,{yaw:r()*6.3,color:shadeOf(r),on})},
   // Trees differ in height as well as in spread, and lean a little, towards the road where a rule says so.
   simple:(name,low,more)=>(x,z,r,k=1,{to=[0,0],cut=1,...rule}={})=>{const size=(low+r()*more)*k;put(name,x,-.05,z,size,{yaw:r()*6.3,wide:size*(.86+r()*.34),tall:(.86+r()*.3)*cut,lean:[((r()-.5)*.16+to[0])*size,((r()-.5)*.16+to[1])*size],color:shadeOf(r),...rule})},
-  climber(x,z,r,k=1,rule){const size=(.7+r()*.45)*k;put('climber',x,-.05,z,size,{yaw:r()*6.3,wide:size*(.9+r()*.5),color:BLOOM[floor(r()*BLOOM.length)],...rule})}
+  climber(x,z,r,k=1,rule){const size=.38+r()*.16;put('climber',x,-.05,z,size,{yaw:r()*6.3,wide:size*(1.2+r()*.6),color:BLOOM[floor(r()*BLOOM.length)],...rule})}
  }
- Object.assign(grow,{mango:grow.simple('mango',.72,.62),almond:grow.simple('almond',.72,.55),fig:grow.simple('fig',.78,.4),ironwood:grow.simple('ironwood',.72,.4),neem:grow.simple('neem',.8,.4),rain:grow.simple('rain',.78,.34),
+ Object.assign(grow,{mango:grow.simple('mango',.72,.62),almond:grow.simple('almond',.72,.55),fig:grow.simple('fig',.78,.4),shade:grow.simple('shade',.86,.42),ironwood:grow.simple('ironwood',.72,.4),neem:grow.simple('neem',.8,.4),rain:grow.simple('rain',.78,.34),
   shrub(x,z,r,k=1,rule){const size=(.6+r()*.7)*k;put('shrub',x,-.05,z,size,{yaw:r()*6.3,wide:size*(.9+r()*.4),color:LEAVES[floor(r()*LEAVES.length)],...rule})},banana:grow.simple('banana',.85,.4),frangipani:grow.simple('frangipani',.85,.45)})
  // Plants one thing if there is room. Bananas and areca palms like company.
  function sow(name,x,z,r,k=1,more=0,how={}){
   if(!name||name==='nothing')return false
-  const [road,wall,own]=ROOM[name],w=wall*k;if(!free(x,z,road+more,w,own*.85))return false
-  grow[name](x,z,r,k,{...how,road:min(road,road+more)-.3,wall:w*.6});plot.spots.push([x,z,own*.85])
+  const [road,wall,own]=ROOM[name],{first,...rest}=how,w=wall*k;if(!free(x,z,road+more,w,first?-1:own*.85))return false
+  grow[name](x,z,r,k,{...rest,road:min(road,road+more)-.3,wall:w*.6});plot.spots.push([x,z,own*.85,first?4:0])
   if(name==='areca')for(let i=0,n=floor(r()*3.4);i<n;i++){const a=r()*6.3,X=x+cos(a)*(.9+r()),Z=z+sin(a)*(.9+r());if(free(X,Z,road,wall))grow.areca(X,Z,r,k*(.65+r()*.4),{road:road-.3,wall:.4})}
   return true
  }
@@ -180,7 +182,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
  function roadside(x,z,q,cell){
   open(cell);const r=dice(x,z),{a,w,n,d}=q,side=(x-q.x)*cos(a)-(z-q.z)*sin(a)>0?1:-1,here=zone(x,z),ax=sin(a),az=cos(a),ox=side*cos(a),oz=-side*sin(a)
   // Keep clear of the lamp, and of whatever stands behind it, across the road.
-  if(w>=9){const k=2*(w/2+2.1)+1.6;plot.spots.push([x-ox*k,z-oz*k,5])}
+  if(w>=9){const k=2*(w/2+2.1)+1.6;plot.spots.push([x-ox*k,z-oz*k,5,7])}
   // t metres along the road, o metres out from its edge, on this side (1) or across (-1).
   const at=(t,o,g=1)=>{const k=g>0?o-2.1:-(w+2.1+o);return [x+ax*t+ox*k,z+az*t+oz*k]}
   if(n==='Marine Drive'||n.includes('Galle Face')){const [X,Z]=at((r()-.5)*5,2.1+r()*.5);if(sow('coconut',X,Z,r,1,-.7)&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3);return true}
@@ -189,10 +191,14 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   for(const g of [1,-1]){
    if(avenue){
     const gap=avenue==='rain'?15:8;for(let t=-11+r()*3;t<11;t+=gap*(.85+.4*r())){if(r()<.2)continue;const [X,Z]=at(t,V+.5+r()*.7+(avenue==='rain'?.5:0),g);sow(avenue,X,Z,r,.95,-.9,{cut:.95})}
-   }else if(g>0){const [X,Z]=at((r()-.5)*16,2+r()*.5),name=choose(STREET[here],r());if(sow(name,X,Z,r,.95,-.7,{cut:.9})&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3)}
+   }else if(g>0){
+    // The same spots as ever, so a main road never loses a tree. Where the big one has no room a smaller one stands.
+    const along=(r()-.5)*11,pick=choose(STREET[here],r()),[X,Z]=at(along,2.1+(pick==='rain'?.9+r()*1.3:r()*1.1)),big=w>=9&&here!=='market'&&(pick==='mango'||pick==='almond'&&r()<.6),how={cut:.95,first:true}
+    if((big&&sow('shade',X,Z,r,1,-.7,how)||sow(pick,X,Z,r,pick==='mango'||pick==='almond'?1.25:1,-.7,how))&&r()<.6)tuft(X+.3*ox,Z+.3*oz,r()*6.3)
+   }else if(here==='leafy'&&w>=6){const [X,Z]=at((r()-.5)*5+11,3.1+r()*1.6,g);sow(choose(STREET.leafy,r()),X,Z,r,1,-.4)}
    if(r()<(here==='leafy'?.85:.72)){
     const name=choose(BEHIND[here],r()),[X,Z]=at((r()-.5)*20,V+1.2+r()*r()*5+(name==='fig'||name==='rain'?1.4:0),g),how={to:[-g*ox*.1*r(),-g*oz*.1*r()]}
-    sow(name,X,Z,r,1,-.4,how)||(name==='mango'||name==='almond'||name==='fig')&&sow(name==='fig'?'mango':name,X,Z,r,.68,-.4,how)
+    sow(name,X,Z,r,1,-.4,how)||(name==='mango'||name==='almond'||name==='fig'||name==='shade')&&sow(name==='fig'||name==='shade'?'mango':name,X,Z,r,.72,-.4,how)
    }
    // Weeds where the paving ends.
    if(here!=='market')for(let i=0,k=r()*5;i<k;i++){const [X,Z]=at((r()-.5)*22,V+.02+r()*.1,g);if(near(X,Z).best>V-.25)tuft(X,Z,Math.atan2(-g*ox,-g*oz),r())}
@@ -203,7 +209,9 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
 
  function build(cell){
   open(cell);const r=dice(cell.i*3.7,cell.j*5.3,7),here=zone(plot.x,plot.z),houses=cell.items.filter(q=>q.k==='b'&&q.p.length>2&&!street?.ownsHouse(q)),roads=cell.items.filter(q=>q.k==='r'&&q.d>6)
-  const most=plot.plants.length+260
+  const most=plot.plants.length+260,wide=roads.filter(u=>u.w>=9)
+  // Shops on a main road have paved ground in front. Bushes keep off it.
+  const offMain=(x,z)=>wide.every(u=>{const f=min(u.d,max(0,(x-u.x)*sin(u.a)+(z-u.z)*cos(u.a)));return hypot(x-u.x-sin(u.a)*f,z-u.z-cos(u.a)*f)-u.w/2>11})
   for(const g of cell.items)if(g.k==='g')park(g)
   const edge=[cell.i*160,cell.j*160,cell.i*160+160,cell.j*160+160];for(const g of greens)if(g.x0<edge[2]&&g.x1>edge[0]&&g.z0<edge[3]&&g.z1>edge[1])row(g.p,edge,here,40)
   for(const q of houses){
@@ -211,7 +219,7 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
    let cx=0,cz=0,far=0;for(const [x,z] of q.p){cx+=x/q.p.length;cz+=z/q.p.length}for(const [x,z] of q.p)far=max(far,hypot(x-cx,z-cz))
    const r=dice(cx,cz,3),area=zone(cx,cz);if(far>45||area==='market'&&r()<.8)continue
    frontage(q,cx,cz,area,roads,r)
-   for(let i=0,n={leafy:6,suburb:6,coast:2,city:4,market:1}[area];i<n;i++){const a=r()*6.3,k=far*(.75+.3*r())+1.2+r()*4.5;sow(choose(GARDEN[area],r()),cx+k*cos(a),cz+k*sin(a),r,.72+r()*.5,.4)}
+   for(let i=0,n={leafy:6,suburb:6,coast:2,city:4,market:1}[area];i<n;i++){const a=r()*6.3,k=far*(.75+.3*r())+1.2+r()*4.5,name=choose(GARDEN[area],r()),x=cx+k*cos(a),z=cz+k*sin(a);if(name!=='shrub'&&name!=='climber'||area==='leafy'||offMain(x,z))sow(name,x,z,r,.72+r()*.5,.4)}
   }
   // Trees standing further back, and on the open land between houses.
   for(const q of roads){
@@ -230,11 +238,12 @@ export function createPlants({r,s,cam,surf,street,near,shore}){
   const ax=sin(t.a),az=cos(t.a),side=(cx-t.x)*az-(cz-t.z)*ax>0?1:-1,nx=side*az,nz=-side*ax;let s0=1e9,s1=-1e9,gap=1e9
   for(const [x,z] of q.p){const s=(x-t.x)*ax+(z-t.z)*az;s0=min(s0,s);s1=max(s1,s);gap=min(gap,(x-t.x)*nx+(z-t.z)*nz-t.w/2)}
   if(gap>3.9&&gap<22&&area!=='market'){
-   const v=r(),want={leafy:[.45,.65],suburb:[.3,.5],coast:[.12,.3],city:[.1,.2]}[area],o=t.w/2+2.8,gate=s0+(s1-s0)*(.25+.5*r());s0=max(0,s0-1.5);s1=min(t.d,s1+1.5)
+   const v=r(),want={leafy:[.45,.53],suburb:[.3,.38],coast:[.12,.18],city:[.1,.1]}[area],o=t.w/2+2.8,gate=s0+(s1-s0)*(.25+.5*r());s0=max(0,s0-1.5);s1=min(t.d,s1+1.5)
    if(v<want[0])for(let s=s0+1;s<=s1-.9;s+=1.95){if(abs(s-gate)<2.3)continue;const x=t.x+ax*s+nx*o,z=t.z+az*s+nz*o;if(free(x,z,2,.5,.2)&&near(x-ax,z-az).best>1.9&&near(x+ax,z+az).best>1.9)put('hedge',x,-.06,z,.92+.1*r(),{yaw:t.a+(r()<.5?PI/2:-PI/2),color:shadeOf(r,.1),road:1.6,wall:.2})}
-   else if(v<want[1])for(let i=0;i<2;i++){const s=s0+(s1-s0)*r(),x=t.x+ax*s+nx*(o+.3),z=t.z+az*s+nz*(o+.3);if(free(x,z,2.1,.6,.9)){grow.climber(x,z,r,1,{road:1.7,wall:.3});plot.spots.push([x,z,1])}}
+   else if(v<want[1])for(let i=0;i<2;i++){const s=s0+(s1-s0)*r(),O=t.w/2+verge(t.w)+1.1,x=t.x+ax*s+nx*O,z=t.z+az*s+nz*O;if(gap>5&&!(t.w>=9&&gap<11)&&free(x,z,2.1,.6,.9)){grow.climber(x,z,r,1,{road:1.7,wall:.3});plot.spots.push([x,z,1])}}
   }
-  if(gap>2.6&&gap<22&&area!=='market')for(let i=0,k=r()*3.4;i<k;i++){const s=s0+(s1-s0)*r(),o=t.w/2+verge(t.w)+.8+r()*.8;sow(r()<.7?'shrub':'areca',t.x+ax*s+nx*o,t.z+az*s+nz*o,r,.9,-.5)}
+  const shops=t.w>=9&&gap<11&&area!=='leafy'
+  if(gap>2.6&&gap<22&&area!=='market'&&!shops)for(let i=0,k=r()*3.4;i<k;i++){const s=s0+(s1-s0)*r(),o=t.w/2+verge(t.w)+.8+r()*.8;sow(r()<.7?'shrub':'areca',t.x+ax*s+nx*o,t.z+az*s+nz*o,r,.9,-.5)}
   if(best>24)return
   let turn=0;for(let i=0,p=q.p;i<p.length;i++){const [a,b]=p[i],[c,d]=p[(i+1)%p.length];turn+=a*d-c*b}
   for(let i=0,p=q.p,n=0;i<p.length&&n<9;i++){
